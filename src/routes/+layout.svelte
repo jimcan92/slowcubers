@@ -1,15 +1,12 @@
 <script lang="ts">
-	import './layout.css';
+	import '../app.css';
 	import { page } from '$app/state';
-	import { ModeWatcher } from 'mode-watcher';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import StoreIcon from '@lucide/svelte/icons/store';
 	import UserIcon from '@lucide/svelte/icons/user';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Separator } from '#lib/components/ui/separator/index.js';
-	import { Toaster } from '#lib/components/ui/sonner/index.js';
-	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
+	import ThemePicker from '#lib/components/ThemePicker.svelte';
+	import Toaster from '#lib/components/Toaster.svelte';
 
 	let { children } = $props();
 
@@ -21,42 +18,45 @@
 	];
 </script>
 
-<ModeWatcher />
-<Toaster />
-
-<div class="flex min-h-dvh flex-col">
-	<header class="sticky top-0 z-10 bg-background/80 backdrop-blur">
-		<div class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2">
-			<a href="/" class="flex items-center gap-2 font-bold">
-				<img src="/favicon.svg" alt="" class="size-7" />
-				<span>SlowCubers</span>
-			</a>
+<div class="flex min-h-dvh flex-col bg-base-100">
+	<header class="sticky top-0 z-10 border-b border-base-300 bg-base-100/80 backdrop-blur">
+		<div class="navbar mx-auto max-w-5xl px-4">
+			<div class="flex-1">
+				<a href="/" class="btn btn-ghost px-2 text-lg font-bold">
+					<img src="/favicon.svg" alt="" class="size-7" />
+					SlowCubers
+				</a>
+			</div>
 			<nav class="flex items-center gap-1">
 				{#each nav as item (item.href)}
 					{@const active = page.url.pathname.startsWith(item.href)}
-					<Button
+					<a
 						href={item.href}
-						variant={active ? 'secondary' : 'ghost'}
+						class={['btn btn-ghost px-2 sm:px-3', active && 'btn-active text-primary']}
 						aria-current={active ? 'page' : undefined}
 						aria-label={item.label}
 					>
-						<item.icon data-icon="inline-start" />
+						<item.icon class="size-4" />
 						<span class="hidden sm:inline">{item.label}</span>
-					</Button>
+					</a>
 				{/each}
-				<ThemeToggle />
+				<ThemePicker />
 			</nav>
 		</div>
-		<Separator />
 	</header>
 
 	<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
 		{@render children()}
 	</main>
 
-	<Separator />
-	<footer class="px-4 py-4 text-center text-xs text-muted-foreground">
-		SlowCubers · a community for cubers in the Philippines and beyond. Scrambles by
-		<a class="underline" href="https://js.cubing.net/cubing/" rel="noopener">cubing.js</a>.
+	<footer class="footer footer-center border-t border-base-300 p-4 text-xs text-base-content/60">
+		<aside>
+			<p>
+				SlowCubers · a community for cubers in the Philippines and beyond. Scrambles by
+				<a class="link" href="https://js.cubing.net/cubing/" rel="noopener">cubing.js</a>.
+			</p>
+		</aside>
 	</footer>
 </div>
+
+<Toaster />

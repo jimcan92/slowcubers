@@ -1,19 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { toast } from 'svelte-sonner';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 	import TimerIcon from '@lucide/svelte/icons/timer';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
-	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
-	import { Kbd } from '#lib/components/ui/kbd/index.js';
-	import { cn } from '#lib/utils.ts';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { EVENTS, type EventId } from '#lib/timer/events.ts';
 	import { session } from '#lib/timer/session.svelte.ts';
 	import { formatResult, resultOf, type Solve } from '#lib/timer/stats.ts';
@@ -26,6 +19,7 @@
 	let scrambling = $state(false);
 	let phase = $state<Phase>('idle');
 	let elapsed = $state(0);
+	let confirmClear = $state(false);
 
 	let startedAt = 0;
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -51,7 +45,7 @@
 			scramble = (await randomScrambleForEvent(event)).toString();
 		} catch {
 			scramble = '';
-			toast.error('Could not generate a scramble. Try again.');
+			toasts.show('Could not generate a scramble. Try again.', { kind: 'error' });
 		} finally {
 			scrambling = false;
 		}
@@ -92,7 +86,7 @@
 	function onKeydown(e: KeyboardEvent) {
 		if (e.repeat) return;
 		const target = e.target as HTMLElement;
-		if (phase !== 'running' && target.closest('input, select, textarea, button, [role="combobox"], [role="menu"]')) return;
+		if (phase !== 'running' && target.closest('input, select, textarea, button, [role="button"], dialog')) return;
 		if (phase === 'running' || e.code === 'Space') {
 			e.preventDefault();
 			press();
@@ -103,8 +97,11 @@
 		if (e.code === 'Space') release();
 	}
 
-	function changeEvent(value: string) {
-		event = value as EventId;
+	function togglePenalty(s: Solve, penalty: '+2' | 'dnf') {
+		session.setPenalty(s.id, s.penalty === penalty ? 'none' : penalty);
+	}
+
+	function changeEvent() {
 		phase = 'idle';
 		elapsed = 0;
 		nextScramble();
@@ -117,15 +114,13 @@
 
 	function removeSolve(s: Solve) {
 		session.remove(s.id);
-		toast('Solve deleted', {
-			action: { label: 'Undo', onClick: () => session.restore(s) }
-		});
+		toasts.show('Solve deleted', { action: { label: 'Undo', run: () => session.restore(s) } });
 	}
 
 	function clearSession() {
 		const count = solves.length;
 		session.clear(event);
-		toast.success(`Cleared ${count} ${eventLabel} solve${count === 1 ? '' : 's'}`);
+		toasts.show(`Cleared ${count} ${eventLabel} solve${count === 1 ? '' : 's'}`, { kind: 'success' });
 	}
 
 	onMount(() => {
@@ -143,34 +138,29 @@
 <div class="grid gap-6 lg:grid-cols-[1fr_20rem]">
 	<section class="flex flex-col gap-4">
 		<div class="flex items-center gap-2">
-			<Select.Root type="single" value={event} onValueChange={changeEvent}>
-				<Select.Trigger class="w-36" aria-label="Event">{eventLabel}</Select.Trigger>
-				<Select.Content>
-					<Select.Group>
-						{#each EVENTS as e (e.id)}
-							<Select.Item value={e.id} label={e.label}>{e.label}</Select.Item>
-						{/each}
-					</Select.Group>
-				</Select.Content>
-			</Select.Root>
-			<Button variant="outline" onclick={nextScramble} disabled={scrambling} aria-label="New scramble">
-				<RefreshCwIcon data-icon="inline-start" class={cn(scrambling && 'animate-spin')} />
+			<select class="select w-36" aria-label="Event" bind:value={event} onchange={changeEvent}>
+				{#each EVENTS as e (e.id)}
+					<option value={e.id}>{e.label}</option>
+				{/each}
+			</select>
+			<button class="btn btn-outline" onclick={nextScramble} disabled={scrambling} aria-label="New scramble">
+				<RefreshCwIcon class={['size-4', scrambling && 'animate-spin']} />
 				<span class="hidden sm:inline">New scramble</span>
-			</Button>
+			</button>
 		</div>
 
-		<Card.Root>
-			<Card.Content>
-				<p class="min-h-14 font-mono text-lg leading-relaxed break-words sm:text-xl">
+		<div class="card border border-base-300 bg-base-100">
+			<div class="card-body">
+				<p class="scramble min-h-14 font-mono text-lg leading-relaxed break-words sm:text-xl">
 					{scramble || (scrambling ? 'Generating scramble…' : '')}
 				</p>
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</div>
 
-		<!-- A custom press pad: no shadcn component covers a hold-to-start timer surface. -->
+		<!-- A custom press pad: daisyUI has no hold-to-start timer surface. -->
 		<button
 			type="button"
-			class="flex h-56 w-full touch-none flex-col items-center justify-center gap-3 rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 select-none sm:h-72"
+			class="flex h-56 w-full touch-none flex-col items-center justify-center gap-3 rounded-box border border-base-300 bg-base-200 select-none sm:h-72"
 			onpointerdown={(e) => {
 				e.preventDefault();
 				press();
@@ -180,110 +170,86 @@
 			aria-label="Timer: hold space or press here, release to start, press again to stop"
 		>
 			<span
-				class={cn(
+				class={[
 					'font-mono text-6xl font-bold tabular-nums transition-colors sm:text-8xl',
-					phase === 'holding' && 'text-destructive',
-					phase === 'ready' && 'text-primary'
-				)}
+					phase === 'holding' && 'text-error',
+					phase === 'ready' && 'text-success'
+				]}
 			>
 				{formatResult(Math.round(elapsed))}
 			</span>
-			<span class="text-sm text-muted-foreground">
+			<span class="text-sm text-base-content/60">
 				{#if phase === 'running'}Press any key or tap to stop
 				{:else if phase === 'ready'}Release to start
-				{:else}Hold <Kbd>Space</Kbd> (or press here) until it turns teal, then release{/if}
+				{:else}Hold <kbd class="kbd kbd-sm">Space</kbd> (or press here) until it turns green, then release{/if}
 			</span>
 		</button>
 	</section>
 
 	<aside class="flex flex-col gap-4">
-		<Card.Root size="sm">
-			<Card.Header>
-				<Card.Title>{eventLabel} stats</Card.Title>
-			</Card.Header>
-			<Card.Content>
-				<dl class="grid grid-cols-2 gap-3 text-sm">
+		<div class="card border border-base-300 bg-base-100">
+			<div class="card-body gap-3 p-4">
+				<h2 class="card-title text-base">{eventLabel} stats</h2>
+				<dl class="stats-grid grid grid-cols-2 gap-3 text-sm">
 					{#each stats as s (s.label)}
 						<div>
-							<dt class="text-muted-foreground">{s.label}</dt>
+							<dt class="text-base-content/60">{s.label}</dt>
 							<dd class="font-mono text-lg">{s.value}</dd>
 						</div>
 					{/each}
 				</dl>
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</div>
 
-		<Card.Root size="sm">
-			<Card.Header>
-				<Card.Title>Session</Card.Title>
-				<Card.Description>Saved in this browser until accounts launch.</Card.Description>
-				{#if solves.length}
-					<Card.Action>
-						<AlertDialog.Root>
-							<AlertDialog.Trigger>
-								{#snippet child({ props })}
-									<Button {...props} variant="ghost" size="sm">
-										<Trash2Icon data-icon="inline-start" />Clear
-									</Button>
-								{/snippet}
-							</AlertDialog.Trigger>
-							<AlertDialog.Content>
-								<AlertDialog.Header>
-									<AlertDialog.Title>Clear {solves.length} {eventLabel} solves?</AlertDialog.Title>
-									<AlertDialog.Description>
-										This deletes every {eventLabel} solve in this browser. It can't be undone.
-									</AlertDialog.Description>
-								</AlertDialog.Header>
-								<AlertDialog.Footer>
-									<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-									<AlertDialog.Action variant="destructive" onclick={clearSession}>Clear solves</AlertDialog.Action>
-								</AlertDialog.Footer>
-							</AlertDialog.Content>
-						</AlertDialog.Root>
-					</Card.Action>
-				{/if}
-			</Card.Header>
-			<Card.Content>
+		<div class="card border border-base-300 bg-base-100">
+			<div class="card-body gap-3 p-4">
+				<div class="flex items-start justify-between gap-2">
+					<div>
+						<h2 class="card-title text-base">Session</h2>
+						<p class="text-sm text-base-content/60">Saved in this browser until accounts launch.</p>
+					</div>
+					{#if solves.length}
+						<button class="btn btn-ghost btn-sm" onclick={() => (confirmClear = true)}>
+							<Trash2Icon class="size-4" />Clear
+						</button>
+					{/if}
+				</div>
 				{#if solves.length === 0}
-					<Empty.Root>
-						<Empty.Header>
-							<Empty.Media variant="icon"><TimerIcon /></Empty.Media>
-							<Empty.Title>No solves yet</Empty.Title>
-							<Empty.Description>Your {eventLabel} times will show up here.</Empty.Description>
-						</Empty.Header>
-					</Empty.Root>
+					<EmptyState icon={TimerIcon} title="No solves yet" body="Your {eventLabel} times will show up here." />
 				{:else}
 					<div class="max-h-96 overflow-y-auto">
-						<Table.Root>
-							<Table.Body>
+						<table class="table table-sm">
+							<tbody>
 								{#each solves as s, i (s.id)}
-									<Table.Row>
-										<Table.Cell class="w-8 text-right text-muted-foreground">{solves.length - i}</Table.Cell>
-										<Table.Cell class="font-mono" title={s.scramble}>{displayResult(s)}</Table.Cell>
-										<Table.Cell class="text-right">
+									<tr class="hover:bg-base-200">
+										<td class="w-8 text-right text-base-content/50">{solves.length - i}</td>
+										<td class="font-mono" title={s.scramble}>{displayResult(s)}</td>
+										<td>
 											<div class="flex items-center justify-end gap-1">
-												<ToggleGroup.Root
-													type="single"
-													size="sm"
-													value={s.penalty === 'none' ? '' : s.penalty}
-													onValueChange={(v) => session.setPenalty(s.id, (v || 'none') as Solve['penalty'])}
-													aria-label="Penalty"
-												>
-													<ToggleGroup.Item value="+2">+2</ToggleGroup.Item>
-													<ToggleGroup.Item value="dnf">DNF</ToggleGroup.Item>
-												</ToggleGroup.Root>
-												<Button variant="ghost" size="icon-sm" onclick={() => removeSolve(s)} aria-label="Delete solve">
-													<XIcon />
-												</Button>
+												<div class="join" role="group" aria-label="Penalty">
+													<button class={['btn join-item btn-xs', s.penalty === '+2' && 'btn-warning']} aria-pressed={s.penalty === '+2'} onclick={() => togglePenalty(s, '+2')}>+2</button>
+													<button class={['btn join-item btn-xs', s.penalty === 'dnf' && 'btn-error']} aria-pressed={s.penalty === 'dnf'} onclick={() => togglePenalty(s, 'dnf')}>DNF</button>
+												</div>
+												<button class="btn btn-ghost btn-square btn-xs" onclick={() => removeSolve(s)} aria-label="Delete solve">
+													<XIcon class="size-4" />
+												</button>
 											</div>
-										</Table.Cell>
-									</Table.Row>
+										</td>
+									</tr>
 								{/each}
-							</Table.Body>
-						</Table.Root>
+							</tbody>
+						</table>
 					</div>
 				{/if}
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</div>
 	</aside>
 </div>
+
+<ConfirmDialog
+	bind:open={confirmClear}
+	title="Clear {solves.length} {eventLabel} solves?"
+	message="This deletes every {eventLabel} solve in this browser. It can't be undone."
+	confirmLabel="Clear solves"
+	onconfirm={clearSession}
+/>

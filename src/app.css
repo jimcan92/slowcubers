@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+@plugin 'daisyui' {
+	themes:
+		light --default,
+		dark --prefersdark,
+		cupcake,
+		synthwave,
+		forest;
+}
+
+@theme {
+	--font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+}
+
+button:not(:disabled),
+[role='button']:not(:disabled) {
+	cursor: pointer;
+}
