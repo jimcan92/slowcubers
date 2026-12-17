@@ -4,3 +4,7 @@ build
 data/
 .env*
 !.env.example
+.briefs/
+test-results/
+playwright-report/
+coverage/
