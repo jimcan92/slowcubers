@@ -2,8 +2,8 @@
 // Module worker that runs tnoodle-rs (wasm). Its calls block for up to ~1 s
 // (table builds on the first 4x4/BLD scramble), so they never run on the UI thread.
 // Requests are handled one at a time, in order.
-import init, { drawScramble, scramble } from '#lib/vendor/tnoodle/tnoodle_wasm.js';
-import wasmUrl from '#lib/vendor/tnoodle/tnoodle_wasm_bg.wasm?url';
+import init, { drawScramble, scramble } from '@jimcan92/tnoodle-rs';
+import wasmUrl from '@jimcan92/tnoodle-rs/tnoodle_wasm_bg.wasm?url';
 import type { ScramblerRequest, ScramblerResponse } from './scrambler.ts';
 
 declare const self: DedicatedWorkerGlobalScope;

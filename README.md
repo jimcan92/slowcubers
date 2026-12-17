@@ -35,7 +35,8 @@ components in `src/lib/components/`.
 
 Scrambles and the scramble preview come from [tnoodle-rs](https://github.com/jimcan92/tnoodle-rs),
 a Rust port of the WCA's [TNoodle](https://github.com/thewca/tnoodle), compiled to wasm and
-vendored in `src/lib/vendor/tnoodle/` (see its README to refresh). It runs in a module worker
+installed as the package `@jimcan92/tnoodle-rs`, currently from the tnoodle-rs GitHub release tarball
+(v0.1.1; switch to the npm registry version once it is published there). It runs in a module worker
 (`src/lib/timer/scrambler.worker.ts`), so the UI never blocks; `src/lib/timer/scrambler.ts` is
 the client. Event ids map to tnoodle keys in `src/lib/timer/events.ts`.
 Do not copy code from csTimer (GPL-3.0).

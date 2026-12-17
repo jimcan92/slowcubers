@@ -64,6 +64,7 @@
 		"@electric-sql/pglite": "^0.6.3",
 		"@fontsource-variable/inter": "^5.3.2",
 		"@fontsource-variable/jetbrains-mono": "^5.3.1",
+		"@jimcan92/tnoodle-rs": "https://github.com/jimcan92/tnoodle-rs/releases/download/v0.1.1/jimcan92-tnoodle-rs-0.1.1.tgz",
 		"better-auth": "^1.7.30",
 		"dexie": "^4.4.7",
 		"drizzle-orm": "^0.45.4",

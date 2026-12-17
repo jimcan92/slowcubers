@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EVENTS, tnoodleKey } from './events.ts';
 
-// Puzzle keys in the vendored tnoodle-rs registry (`puzzles()`), plus nothing else.
+// Puzzle keys in the tnoodle-rs registry (@jimcan92/tnoodle-rs) (`puzzles()`), plus nothing else.
 const TNOODLE_KEYS = new Set([
 	'222',
 	'333',
