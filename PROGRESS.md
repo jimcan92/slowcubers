@@ -8,7 +8,7 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
 - [x] P0 Foundation (2026-12-17, deployed timer-only)
 - [x] P1 Timer (2026-12-17)
 - [x] P2 Accounts (2026-12-17; security review by gemini pending/slow)
-- [ ] P3 WCA
+- [x] P3 WCA (2026-12-17, deployed)
 - [ ] P4 Leaderboards
 - [ ] Gate 1 private beta (user)
 - [ ] P5 Store
@@ -56,3 +56,12 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
   /api/health db=up, RSS ~89 MB. Login still hidden (no Google/FB keys yet).
   P3 WCA started: claude-backend-wca (.briefs/p3-wca.md). WCA redirect URI changes to /me/wca/callback.
   Gemini security review of P2 still running (rate-limited free tier).
+- 2026-12-17 14:58: server OOM (a 7.2 GB "MainThread" process, likely the Gemini CLI review) killed all sessions mid-P3.
+  Resumed 15:07. Gemini (free-tier quota) and dsh (no balance) unavailable; Codex limited until ~18:05.
+- 2026-12-17 ~15:40: P3 finished by Claude subagent claude-backend-wca (continuation): fixed accounts.int public-keys
+  allowlist, optional export_version/export_format_version in export metadata, guard that fails an import with 0 PH
+  persons, dispute success alert hidden after reload (app bug), e2e import call CSRF 403 (test bug).
+  Manager verified: test:int 78/78, full e2e 226 passed / 2 skipped. Commit 26c75e9, pushed, redeployed:
+  migration 0004 applied on Supabase, health db=up RSS ~88 MB.
+  NOT done: deploy/jobs timers not installed (first real WCA import should be watched manually: memory, file names);
+  WCA OAuth app keys still a user step; security review of P2/P3 still pending (Gemini/dsh unavailable).
