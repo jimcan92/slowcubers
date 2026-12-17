@@ -15,8 +15,11 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
 
 ## Stack
 
-SvelteKit 3 + Svelte 5 runes, Tailwind 4, `@lucide/svelte`, adapter-node, pnpm. Same
-layout as `vending-stats`: imports use `#lib/*` with file extensions.
+SvelteKit 3 + Svelte 5 runes, Tailwind 4, shadcn-svelte (style `nova`, teal primary),
+`mode-watcher` (light/dark/system), `svelte-sonner`, `@lucide/svelte`, adapter-node, pnpm.
+Imports use `#lib/*` with file extensions; shadcn setup copied from `cad` (also Kit 3).
+Theme variables live in `src/routes/layout.css`. Add components with
+`pnpm dlx shadcn-svelte@latest add <name>`.
 
 Scrambles come from [cubing.js](https://github.com/cubing/cubing.js) (MPL-2.0), used
 unmodified as an npm dependency. Do not copy code from csTimer (GPL-3.0). The Rust TNoodle

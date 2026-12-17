@@ -55,6 +55,12 @@ class Session {
 		this.save();
 	}
 
+	restore(solve: Solve) {
+		if (this.solves.some((s) => s.id === solve.id)) return;
+		this.solves = [...this.solves, solve].sort((a, b) => a.at - b.at);
+		this.save();
+	}
+
 	clear(event: EventId) {
 		this.solves = this.solves.filter((s) => s.event !== event);
 		this.save();
