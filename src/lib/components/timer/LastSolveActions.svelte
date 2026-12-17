@@ -24,10 +24,7 @@
 <div class="join self-center" role="group" aria-label="Last solve">
 	<button
 		type="button"
-		class={[
-			'btn join-item min-h-11 min-w-11',
-			solve.penalty === 'plus2' ? 'btn-warning' : 'btn-outline'
-		]}
+		class={['btn join-item', solve.penalty === 'plus2' ? 'btn-warning' : 'btn-outline']}
 		aria-pressed={solve.penalty === 'plus2'}
 		onclick={(e) => {
 			toggle('plus2');
@@ -38,10 +35,7 @@
 	</button>
 	<button
 		type="button"
-		class={[
-			'btn join-item min-h-11 min-w-11',
-			solve.penalty === 'dnf' ? 'btn-error' : 'btn-outline'
-		]}
+		class={['btn join-item', solve.penalty === 'dnf' ? 'btn-error' : 'btn-outline']}
 		aria-pressed={solve.penalty === 'dnf'}
 		onclick={(e) => {
 			toggle('dnf');
@@ -52,7 +46,7 @@
 	</button>
 	<button
 		type="button"
-		class="btn btn-outline join-item min-h-11 min-w-11"
+		class="btn btn-outline join-item"
 		onclick={(e) => {
 			ondelete();
 			blurOnPointer(e);

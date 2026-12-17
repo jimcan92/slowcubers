@@ -84,7 +84,7 @@
 		</figcaption>
 	</figure>
 	<details class="collapse-arrow collapse border border-base-300 bg-base-100">
-		<summary class="collapse-title min-h-0 py-2 text-sm font-medium">PB history as a table</summary>
+		<summary class="collapse-title">PB history as a table</summary>
 		<div class="collapse-content overflow-x-auto">
 			<table class="table table-sm" data-testid="pb-table">
 				<thead>

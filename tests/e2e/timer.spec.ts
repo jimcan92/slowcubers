@@ -20,6 +20,14 @@ async function open(page: Page, { inspection = true } = {}) {
 const time = (page: Page) => page.getByTestId('time');
 const label = (page: Page) => page.getByTestId('phase-label');
 
+/** Open the "<Event> solves" collapse (closed by default). A pointer click leaves no focus on it. */
+async function showSolves(page: Page) {
+	const panel = page.getByTestId('solves-panel');
+	if (await panel.evaluate((el) => (el as HTMLDetailsElement).open)) return;
+	await panel.locator('summary').click();
+	await expect(panel).toHaveAttribute('open');
+}
+
 for (const action of ['close drawer', 'choose theme']) {
 	test(`Space starts the timer after a pointer ${action}`, async ({ page }) => {
 		await page.addInitScript(() =>
@@ -75,6 +83,7 @@ async function keyboardSolve(page: Page, ms: number) {
 
 test('hold, solve 2 s, stop: shows 2.00, saves and survives a reload', async ({ page }) => {
 	await open(page, { inspection: false });
+	await showSolves(page);
 	await expect(page.getByTestId('empty')).toBeVisible();
 	await expect(page.getByTestId('scramble')).not.toHaveText('');
 
@@ -102,6 +111,7 @@ test('hold, solve 2 s, stop: shows 2.00, saves and survives a reload', async ({ 
 	await expect(page.getByTestId('recent-solves')).toContainText('2.00');
 
 	await page.reload();
+	await showSolves(page);
 	await expect(page.getByTestId('recent-solves')).toContainText('2.00');
 });
 
@@ -109,11 +119,17 @@ test('hide time while solving: no digits while running, final time after the sto
 	page
 }) => {
 	await open(page, { inspection: false });
-	const toggle = page.getByRole('checkbox', { name: 'Hide time while solving' });
+	const gear = page.getByRole('button', { name: 'Timer settings' });
+	await gear.click();
+	const dialog = page.getByRole('dialog', { name: 'Timer settings' });
+	await expect(dialog).toBeVisible();
+	const toggle = dialog.getByRole('checkbox', { name: 'Hide time while solving' });
 	await expect(toggle).not.toBeChecked();
 	await toggle.check();
-	// Space on a focused toggle flips it; move focus off it before timing.
-	await toggle.blur();
+	// A pointer close must not leave focus on the gear, so Space starts the timer.
+	await dialog.getByRole('button', { name: 'Done' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(gear).not.toBeFocused();
 	expect(
 		JSON.parse((await page.evaluate((k) => localStorage.getItem(k), SETTINGS)) ?? '{}')
 	).toMatchObject({ hideTime: true });
@@ -160,6 +176,7 @@ test('inspection: 8 and 12 second cues, +2 and DNF at the boundaries', async ({ 
 	await page.keyboard.up('Space');
 	await page.clock.runFor(17_050);
 	await expect(time(page)).toHaveText('DNF');
+	await showSolves(page);
 	await expect(page.getByTestId('recent-solves')).toContainText('DNF');
 });
 
@@ -170,12 +187,15 @@ test('Escape cancels inspection', async ({ page }) => {
 	await expect(label(page)).toHaveText('Inspecting 15');
 	await page.keyboard.press('Escape');
 	await expect(time(page)).toHaveText('0.00');
+	await showSolves(page);
 	await expect(page.getByTestId('empty')).toBeVisible();
 });
 
 test('touch: tap and hold the timer area', async ({ page }, info) => {
 	test.skip(info.project.name !== 'pixel7', 'touch flow runs on the Pixel 7 project');
 	await open(page, { inspection: false });
+	await showSolves(page);
+	await expect(page.getByTestId('empty')).toBeVisible();
 	await expect(label(page)).toHaveText('Tap and hold to start');
 	const pad = page.getByTestId('time').locator('xpath=..');
 	const touch = { pointerType: 'touch', pointerId: 1, isPrimary: true, bubbles: true };
@@ -188,6 +208,7 @@ test('touch: tap and hold the timer area', async ({ page }, info) => {
 	await pad.dispatchEvent('pointerup', touch);
 	await expect(time(page)).toHaveText('1.50');
 	await expect(page.getByTestId('empty')).toBeHidden();
+	await expect(page.getByTestId('recent-solves')).toContainText('1.50');
 });
 
 test('switching the event changes the scramble', async ({ page }) => {
@@ -204,6 +225,7 @@ test('/stats shows Ao5 after 5 solves', async ({ page }) => {
 	await open(page, { inspection: false });
 	for (const ms of [10_000, 11_000, 12_000, 13_000, 14_000]) await keyboardSolve(page, ms);
 	// Wait for the last IndexedDB write before leaving the page.
+	await showSolves(page);
 	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(5);
 	await page.goto('/stats');
 	const ao5 = page.locator('[data-stat="Ao5"]');
@@ -215,6 +237,7 @@ test('keyboard only: timer and stats with Tab, Space and Enter', async ({ page }
 	await open(page, { inspection: false });
 	await keyboardSolve(page, 4321);
 	await expect(time(page)).toHaveText('4.32');
+	// Counted while the solves collapse stays closed: no pointer in this test.
 	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(1);
 
 	await page.goto('/stats');
@@ -262,6 +285,7 @@ test('offline: the timer loads and saves after one online visit', async ({ page,
 	await expect(label(page)).toHaveText('Solving');
 	await page.waitForTimeout(300);
 	await page.keyboard.press('KeyS');
+	await showSolves(page);
 	await expect(page.getByTestId('recent-solves')).toBeVisible();
 	await context.setOffline(false);
 });

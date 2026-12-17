@@ -45,7 +45,7 @@
 >
 	<summary
 		bind:this={trigger}
-		class="btn btn-ghost btn-square min-h-11 min-w-11"
+		class="btn btn-ghost btn-square"
 		{onkeydown}
 		aria-label="Theme"
 		title="Theme"
@@ -58,7 +58,7 @@
 	>
 		<li>
 			<button
-				class={['min-h-11', theme.current === SYSTEM && 'menu-active']}
+				class={[theme.current === SYSTEM && 'menu-active']}
 				aria-current={theme.current === SYSTEM ? 'true' : undefined}
 				{onkeydown}
 				onclick={(e) => choose(SYSTEM, e)}
@@ -71,7 +71,7 @@
 		{#each THEMES as t (t.id)}
 			<li>
 				<button
-					class={['min-h-11', theme.current === t.id && 'menu-active']}
+					class={[theme.current === t.id && 'menu-active']}
 					aria-current={theme.current === t.id ? 'true' : undefined}
 					{onkeydown}
 					onclick={(e) => choose(t.id, e)}

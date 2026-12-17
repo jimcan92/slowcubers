@@ -266,7 +266,7 @@
 	data-phase={phase}
 	aria-disabled={disabled && (phase === 'idle' || phase === 'stopped') ? 'true' : undefined}
 	class={[
-		'btn h-auto w-full flex-1 touch-none flex-col gap-2 px-4 py-8 select-none',
+		'card card-border w-full flex-1 touch-none items-center justify-center gap-2 bg-base-200 px-4 py-8 select-none',
 		phase === 'running' || phase === 'inspecting' || phase === 'holding' || phase === 'ready'
 			? 'min-h-[calc(100dvh-2rem)]'
 			: 'min-h-56 sm:min-h-72',
@@ -288,7 +288,7 @@
 	>
 		{display}
 	</span>
-	<span class="text-center text-base font-medium whitespace-normal" data-testid="phase-label">
+	<span class="text-center font-medium" data-testid="phase-label">
 		{label}
 	</span>
 	{#if warning}

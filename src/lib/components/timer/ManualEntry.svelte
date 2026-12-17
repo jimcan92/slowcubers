@@ -31,7 +31,7 @@
 		<label class="floating-label">
 			<span>Moves</span>
 			<input
-				class={['input w-32 font-mono text-2xl', error && 'input-error']}
+				class={['input w-32 font-mono', error && 'input-error']}
 				type="number"
 				inputmode="numeric"
 				min="1"

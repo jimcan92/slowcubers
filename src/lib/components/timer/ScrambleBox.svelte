@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import XIcon from '@lucide/svelte/icons/x';
 
@@ -11,18 +12,23 @@
 <div class="card card-border bg-base-100">
 	<div class="card-body flex-row items-start gap-2 p-3">
 		{#if scramble}
-			<button
-				type="button"
-				class="btn btn-ghost h-auto min-h-14 min-w-0 flex-1 justify-start text-left font-mono text-lg leading-relaxed break-words whitespace-normal sm:text-xl"
-				aria-label="Scramble: {scramble}. Show larger"
+			<p
+				class="min-w-0 flex-1 self-center font-mono text-lg leading-relaxed break-words sm:text-xl"
 				data-testid="scramble"
-				onclick={() => dialog?.showModal()}
 			>
 				{scramble}
+			</p>
+			<button
+				type="button"
+				class="btn btn-square btn-ghost"
+				aria-label="Show scramble larger"
+				onclick={() => dialog?.showModal()}
+			>
+				<Maximize2Icon class="size-5" />
 			</button>
 		{:else}
 			<p
-				class="min-h-14 flex-1 font-mono text-lg text-base-content/70"
+				class="flex-1 self-center font-mono text-lg text-base-content/70"
 				data-testid="scramble-loading"
 			>
 				{loading ? 'Generating scramble…' : 'No scramble'}
@@ -30,7 +36,7 @@
 		{/if}
 		<button
 			type="button"
-			class="btn btn-square btn-ghost min-h-11 min-w-11"
+			class="btn btn-square btn-ghost"
 			aria-label="New scramble"
 			onclick={onnext}
 			disabled={loading}
@@ -43,7 +49,7 @@
 <dialog bind:this={dialog} class="modal" aria-label="Scramble">
 	<div class="modal-box max-w-3xl">
 		<form method="dialog" class="flex justify-end">
-			<button class="btn btn-square btn-ghost min-h-11 min-w-11" aria-label="Close">
+			<button class="btn btn-square btn-ghost" aria-label="Close">
 				<XIcon class="size-5" />
 			</button>
 		</form>

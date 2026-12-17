@@ -9,13 +9,13 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -- hrefs are resolve()d in nav.ts -->
 
 <nav aria-label="Main" data-testid="drawer-nav">
-	<ul class="menu w-full gap-1 p-0">
+	<ul class="menu menu-lg w-full p-0">
 		{#each items as item (item.label)}
 			{@const active = isActive(item, pathname)}
 			<li>
 				<a
 					href={item.href}
-					class={['min-h-11 text-base', active && 'menu-active']}
+					class={[active && 'menu-active']}
 					aria-current={active ? 'page' : undefined}
 				>
 					<item.icon class="size-5" aria-hidden="true" />

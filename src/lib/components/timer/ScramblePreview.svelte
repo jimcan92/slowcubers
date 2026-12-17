@@ -39,7 +39,7 @@
 	{open}
 	ontoggle={(e) => ontoggle(e.currentTarget.open)}
 >
-	<summary class="collapse-title min-h-0 py-3 text-sm font-medium">Scramble preview</summary>
+	<summary class="collapse-title">Scramble preview</summary>
 	<div class="collapse-content">
 		{#if failed}
 			<p class="text-sm text-base-content/70">The preview could not load.</p>

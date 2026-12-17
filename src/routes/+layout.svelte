@@ -67,11 +67,7 @@
 </script>
 
 {#snippet brand()}
-	<a
-		href={resolve('/')}
-		class="btn min-h-11 px-2 text-lg font-bold btn-ghost"
-		aria-label="SlowCubers home"
-	>
+	<a href={resolve('/')} class="btn text-lg btn-ghost" aria-label="SlowCubers home">
 		<img src="/favicon.svg" alt="" class="size-7" />
 		SlowCubers
 	</a>
@@ -80,13 +76,9 @@
 {#snippet legal(cls: string)}
 	<nav aria-label="Legal" class={cls}>
 		{#each LEGAL_LINKS as l (l.href)}
-			<a class="link link-hover inline-flex min-h-11 items-center" href={l.href}>{l.label}</a>
+			<a class="link link-hover" href={l.href}>{l.label}</a>
 		{/each}
-		<a
-			class="link link-hover inline-flex min-h-11 items-center"
-			href="https://github.com/jimcan92/slowcubers"
-			rel="noopener"
-		>
+		<a class="link link-hover" href="https://github.com/jimcan92/slowcubers" rel="noopener">
 			Source code (AGPL-3.0)
 		</a>
 	</nav>
@@ -112,11 +104,11 @@
 	<div class="drawer-content flex min-h-dvh min-w-0 flex-col" inert={menuOpen}>
 		{#if !ui.focus}
 			<header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
-				<div class="navbar min-h-14 gap-2 px-2">
+				<div class="navbar gap-2">
 					<button
 						bind:this={menuTrigger}
 						type="button"
-						class="drawer-button btn btn-ghost btn-square min-h-11 min-w-11"
+						class="drawer-button btn btn-ghost btn-square"
 						aria-label="Open menu"
 						aria-expanded={menuOpen}
 						aria-controls="navigation-menu"
@@ -159,7 +151,7 @@
 				{@render brand()}
 				<button
 					bind:this={closeButton}
-					class="btn btn-ghost btn-square min-h-11 min-w-11"
+					class="btn btn-ghost btn-square"
 					aria-label="Close menu"
 					onclick={closeMenu}
 				>
@@ -170,10 +162,10 @@
 			<nav aria-label="Legal" class="mt-auto">
 				<ul class="menu menu-sm w-full p-0">
 					{#each LEGAL_LINKS as l (l.href)}
-						<li><a class="min-h-11" href={l.href}>{l.label}</a></li>
+						<li><a href={l.href}>{l.label}</a></li>
 					{/each}
 					<li>
-						<a class="min-h-11" href="https://github.com/jimcan92/slowcubers" rel="noopener">
+						<a href="https://github.com/jimcan92/slowcubers" rel="noopener">
 							Source code (AGPL-3.0)
 						</a>
 					</li>

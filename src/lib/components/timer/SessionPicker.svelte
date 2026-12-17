@@ -40,9 +40,9 @@
 </script>
 
 <div class="flex items-center gap-1">
-	<label class="select w-auto min-w-52 min-h-11">
+	<label class="select w-52">
 		<span class="label">Session</span>
-		<select class="min-h-11" {value} onchange={(e) => onselect(e.currentTarget.value)}>
+		<select {value} onchange={(e) => onselect(e.currentTarget.value)}>
 			{#each sessions as s (s.id)}
 				<option value={s.id}>{s.name}</option>
 			{/each}
@@ -50,7 +50,7 @@
 	</label>
 	<button
 		type="button"
-		class="btn btn-square btn-ghost min-h-11 min-w-11"
+		class="btn btn-square btn-ghost"
 		aria-label="New session"
 		onclick={() => open('create')}
 	>
@@ -58,7 +58,7 @@
 	</button>
 	<button
 		type="button"
-		class="btn btn-square btn-ghost min-h-11 min-w-11"
+		class="btn btn-square btn-ghost"
 		aria-label="Rename session"
 		onclick={() => open('rename')}
 		disabled={!current}
