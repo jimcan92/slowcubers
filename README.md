@@ -8,7 +8,7 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
 
 ## Status (Phase 0: foundation)
 
-- `/` timer: cubing.js scrambles for all WCA events, hold-space or touch to start, +2/DNF,
+- `/` timer: TNoodle scrambles (tnoodle-rs, wasm) for all WCA events, hold-space or touch to start, +2/DNF,
   Ao5/Ao12/PB. Solves are kept in `localStorage` for now (Phase 1 rewrites it).
 - Layout: bottom dock on phones (Timer, Stats, Ranks, Store, Me), left sidebar from 1024 px,
   offline banner, focus mode (`ui.focus`) that hides all navigation while timing.
@@ -33,12 +33,26 @@ To add one, list it in `src/app.css` and in `THEMES` in `src/lib/states/theme.sv
 before first paint by the script in `src/app.html`. Toasts and the confirm dialog are daisyUI
 components in `src/lib/components/`.
 
-Scrambles come from [cubing.js](https://github.com/cubing/cubing.js) (MPL-2.0), used
-unmodified as an npm dependency. Do not copy code from csTimer (GPL-3.0). The Rust TNoodle
-port in `~/dev/projects/tnoodle-rs` is a separate project.
+Scrambles and the scramble preview come from [tnoodle-rs](https://github.com/jimcan92/tnoodle-rs),
+a Rust port of the WCA's [TNoodle](https://github.com/thewca/tnoodle), compiled to wasm and
+vendored in `src/lib/vendor/tnoodle/` (see its README to refresh). It runs in a module worker
+(`src/lib/timer/scrambler.worker.ts`), so the UI never blocks; `src/lib/timer/scrambler.ts` is
+the client. Event ids map to tnoodle keys in `src/lib/timer/events.ts`.
+Do not copy code from csTimer (GPL-3.0).
 
-`vite.config.ts` sets `build.modulePreload: false`: Vite's preload helper reads `document`,
-which crashes cubing.js's scramble worker chunks.
+`vite.config.ts` keeps `build.modulePreload: false` (Vite's preload helper reads `document`,
+which crashes worker chunks that share it).
+
+## License
+
+SlowCubers is free software under the GNU Affero General Public License v3.0 or later
+(AGPL-3.0-or-later, see `LICENSE`). If you run a modified version for others, you must
+offer them its source. Source: https://github.com/jimcan92/slowcubers.
+
+Credits (see `NOTICE`): tnoodle-rs (AGPL-3.0-or-later), a port of TNoodle (AGPL-3.0) and
+tnoodle-lib (GPL-3.0) by Jeremy Fleischman, Chen Shuang, Gregor Billing, Clément Gallet,
+Lucas Garron, Levi Gibson, Luis J. Iáñez and the WCA Software Team. Unofficial; not
+endorsed by the WCA.
 
 ## Commands
 

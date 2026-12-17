@@ -1,0 +1,22 @@
+SlowCubers
+Copyright (C) 2026 the SlowCubers contributors
+
+SlowCubers is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (AGPL-3.0-or-later). See LICENSE. The source code is at
+https://github.com/jimcan92/slowcubers.
+
+This program bundles third-party code:
+
+tnoodle-rs (src/lib/vendor/tnoodle/, compiled to WebAssembly)
+  https://github.com/jimcan92/tnoodle-rs
+  License: AGPL-3.0-or-later
+  A Rust port of TNoodle, https://github.com/thewca/tnoodle (AGPL-3.0), and of
+  tnoodle-lib (GPL-3.0), by Jeremy Fleischman, Chen Shuang, Gregor Billing,
+  Clément Gallet, Lucas Garron, Levi Gibson, Luis J. Iáñez and the WCA Software
+  Team.
+
+SlowCubers and tnoodle-rs are unofficial and are not endorsed by the World Cube
+Association (WCA). Scrambles generated here are not official competition
+scrambles.

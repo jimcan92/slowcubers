@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { puzzleOf } from '#lib/timer/events.ts';
+	import { eventLabel } from '#lib/timer/events.ts';
+	import { drawScramble } from '#lib/timer/scrambler.ts';
 
 	let {
 		eventId,
@@ -9,34 +10,24 @@
 	}: { eventId: string; scramble: string; open: boolean; ontoggle: (open: boolean) => void } =
 		$props();
 
-	let host = $state<HTMLDivElement>();
+	// TNoodle's SVG, shown through an <img> data URL: it never becomes live DOM.
+	let src = $state<string>();
 	let failed = $state(false);
-	let player: (HTMLElement & { alg: string; puzzle: string }) | undefined;
 
 	$effect(() => {
-		if (!open || !host) return;
-		const target = host;
-		const puzzle = puzzleOf(eventId);
+		if (!open) return;
+		const id = eventId;
 		const alg = scramble;
 		let alive = true;
-		import('cubing/twisty')
-			.then(({ TwistyPlayer }) => {
-				if (!alive) return;
-				if (!player) {
-					player = new TwistyPlayer({
-						background: 'none',
-						controlPanel: 'none',
-						hintFacelets: 'none',
-						visualization: '2D'
-					}) as unknown as typeof player;
-					player!.style.width = '100%';
-					player!.style.height = '12rem';
-					target.replaceChildren(player!);
-				}
-				player!.puzzle = puzzle;
-				player!.alg = alg;
+		src = undefined;
+		failed = false;
+		drawScramble(id, alg)
+			.then((svg) => {
+				if (alive) src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 			})
-			.catch(() => (failed = true));
+			.catch(() => {
+				if (alive) failed = true;
+			});
 		return () => {
 			alive = false;
 		};
@@ -52,7 +43,15 @@
 	<div class="collapse-content">
 		{#if failed}
 			<p class="text-sm text-base-content/70">The preview could not load.</p>
+		{:else if src}
+			<img
+				{src}
+				alt="{eventLabel(eventId)} after this scramble"
+				class="h-48 w-full object-contain"
+				data-testid="scramble-image"
+			/>
+		{:else}
+			<div class="h-48 w-full" role="status" aria-label="Drawing the scramble"></div>
 		{/if}
-		<div bind:this={host} aria-hidden="true"></div>
 	</div>
 </details>

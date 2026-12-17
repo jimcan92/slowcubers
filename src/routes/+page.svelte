@@ -13,6 +13,7 @@
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
 	import { eventLabel, isManualEvent, usesInspection, type EventId } from '#lib/timer/events.ts';
+	import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
 	import type { Phase, SolveResult } from '#lib/timer/machine.ts';
 	import { formatFor, formatSolve } from '#lib/timer/stats.ts';
 
@@ -21,8 +22,6 @@
 	let touch = $state(false);
 	let padSolveId = $state<string>();
 	let scrambleRun = 0;
-
-	let randomScrambleForEvent: ((e: string) => Promise<{ toString(): string }>) | undefined;
 
 	const manual = $derived(isManualEvent(timer.eventId));
 	const recent = $derived(timer.solves.slice(-12).reverse());
@@ -39,8 +38,7 @@
 		scramble = '';
 		scrambling = true;
 		try {
-			randomScrambleForEvent ??= (await import('cubing/scramble')).randomScrambleForEvent;
-			const s = (await randomScrambleForEvent(eventId)).toString();
+			const s = await getScramble(eventId);
 			if (run === scrambleRun) scramble = s;
 		} catch {
 			if (run === scrambleRun)
@@ -52,6 +50,8 @@
 
 	function onphase(p: Phase) {
 		ui.focus = p === 'inspecting' || p === 'holding' || p === 'ready' || p === 'running';
+		// Make the next scramble while the user solves, so it shows as soon as they stop.
+		if (p === 'running') prefetchScramble(timer.eventId);
 	}
 
 	async function onsolve(result: SolveResult, source: 'timer' | 'manual' = 'timer') {

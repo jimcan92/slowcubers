@@ -65,3 +65,4 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
   migration 0004 applied on Supabase, health db=up RSS ~88 MB.
   NOT done: deploy/jobs timers not installed (first real WCA import should be watched manually: memory, file names);
   WCA OAuth app keys still a user step; security review of P2/P3 still pending (Gemini/dsh unavailable).
+- 2026-12-17: cubing.js replaced by vendored tnoodle-rs wasm (3d75c48) in a module worker for scrambles + preview SVG (src/lib/timer/scrambler*.ts, src/lib/vendor/tnoodle/); next scramble prefetched while solving; SlowCubers now AGPL-3.0-or-later (LICENSE, NOTICE, footer source link). check/lint/test 187/build/e2e 230 passed+4 skipped. Not committed or deployed.

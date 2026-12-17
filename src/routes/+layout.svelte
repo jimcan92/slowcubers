@@ -46,6 +46,9 @@
 		{#each LEGAL_LINKS as l (l.href)}
 			<a class="link link-hover" href={l.href}>{l.label}</a>
 		{/each}
+		<a class="link link-hover" href="https://github.com/jimcan92/slowcubers" rel="noopener">
+			Source code (AGPL-3.0)
+		</a>
 	</nav>
 {/snippet}
 

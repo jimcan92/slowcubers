@@ -5,7 +5,7 @@ import {
 	type MachineOptions,
 	type SolveResult
 } from './machine.ts';
-import { eventLabel, isEventId, puzzleOf, usesInspection } from './events.ts';
+import { eventLabel, isEventId, tnoodleKey, usesInspection } from './events.ts';
 
 function setup(opts: MachineOptions = {}) {
 	let t = 0;
@@ -239,8 +239,8 @@ describe('events', () => {
 		expect(isEventId('nope')).toBe(false);
 		expect(eventLabel('333fm')).toBe('3x3 FMC');
 		expect(eventLabel('nope')).toBe('nope');
-		expect(puzzleOf('sq1')).toBe('square1');
-		expect(puzzleOf('nope')).toBe('3x3x3');
+		expect(tnoodleKey('sq1')).toBe('sq1');
+		expect(tnoodleKey('nope')).toBe('333');
 	});
 
 	it('BLD and FMC skip inspection', () => {

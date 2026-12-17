@@ -38,9 +38,9 @@ export default defineConfig({
 			}
 		})
 	],
-	// cubing.js runs its scramblers in module workers.
+	// The tnoodle-rs scrambler (src/lib/timer/scrambler.worker.ts) is a module worker.
 	worker: { format: 'es' },
-	optimizeDeps: { exclude: ['cubing'] },
-	// Vite's preload helper touches `document`, which crashes cubing.js's worker chunks.
+	// Kept from the cubing.js days: Vite's preload helper touches `document`, which would
+	// crash a worker chunk that ever ends up sharing it.
 	build: { modulePreload: false }
 });
