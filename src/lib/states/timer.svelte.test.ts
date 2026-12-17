@@ -50,7 +50,8 @@ describe('TimerState', () => {
 		const saved = JSON.parse(localStorage.getItem('slowcubers:timer-current') ?? '{}');
 		expect(saved.eventId).toBe('222');
 
-		t.saveSettings({ inspection: false });
+		expect(t.settings.hideTime).toBe(false);
+		t.saveSettings({ inspection: false, hideTime: true });
 		expect(JSON.parse(localStorage.getItem('slowcubers:timer-settings') ?? '{}').inspection).toBe(
 			false
 		);
@@ -60,6 +61,7 @@ describe('TimerState', () => {
 		expect(again.eventId).toBe('222');
 		expect(again.solves).toHaveLength(1);
 		expect(again.settings.inspection).toBe(false);
+		expect(again.settings.hideTime).toBe(true);
 	});
 
 	it('throws when used before init', async () => {

@@ -8,9 +8,7 @@
 		<script nonce="%sveltekit.nonce%">
 			// Apply the saved theme before first paint so the page doesn't flash.
 			try {
-				const old = { light: 'slowcubers-light', dark: 'slowcubers-dark' };
-				let t = localStorage.getItem('slowcubers:theme');
-				if (t && old[t]) localStorage.setItem('slowcubers:theme', (t = old[t]));
+				const t = localStorage.getItem('slowcubers:theme');
 				if (t) document.documentElement.setAttribute('data-theme', t);
 			} catch {}
 		</script>

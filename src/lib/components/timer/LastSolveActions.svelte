@@ -21,10 +21,13 @@
 	}
 </script>
 
-<div class="flex items-center justify-center gap-2" role="group" aria-label="Last solve">
+<div class="join self-center" role="group" aria-label="Last solve">
 	<button
 		type="button"
-		class={['btn btn-sm', solve.penalty === 'plus2' ? 'btn-warning' : 'btn-outline']}
+		class={[
+			'btn join-item min-h-11 min-w-11',
+			solve.penalty === 'plus2' ? 'btn-warning' : 'btn-outline'
+		]}
 		aria-pressed={solve.penalty === 'plus2'}
 		onclick={(e) => {
 			toggle('plus2');
@@ -35,7 +38,10 @@
 	</button>
 	<button
 		type="button"
-		class={['btn btn-sm', solve.penalty === 'dnf' ? 'btn-error' : 'btn-outline']}
+		class={[
+			'btn join-item min-h-11 min-w-11',
+			solve.penalty === 'dnf' ? 'btn-error' : 'btn-outline'
+		]}
 		aria-pressed={solve.penalty === 'dnf'}
 		onclick={(e) => {
 			toggle('dnf');
@@ -46,7 +52,7 @@
 	</button>
 	<button
 		type="button"
-		class="btn btn-outline btn-sm"
+		class="btn btn-outline join-item min-h-11 min-w-11"
 		onclick={(e) => {
 			ondelete();
 			blurOnPointer(e);

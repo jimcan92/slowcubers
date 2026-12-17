@@ -9,8 +9,8 @@ function current() {
 describe('AppNav', () => {
 	afterEach(cleanup);
 
-	it('renders the 5 tabs in the dock', () => {
-		render(AppNav, { pathname: '/', variant: 'dock' });
+	it('renders the 5 menu links', () => {
+		render(AppNav, { pathname: '/' });
 		const labels = screen.getAllByRole('link').map((a) => a.textContent?.trim());
 		expect(labels).toEqual(['Timer', 'Stats', 'Ranks', 'Store', 'Me']);
 	});
@@ -23,22 +23,22 @@ describe('AppNav', () => {
 		['/me/settings', 'Me'],
 		['/login', 'Me']
 	])('marks %s as %s', (pathname, label) => {
-		render(AppNav, { pathname, variant: 'dock' });
+		render(AppNav, { pathname });
 		const active = current();
 		expect(active).toHaveLength(1);
 		expect(active[0].textContent?.trim()).toBe(label);
 	});
 
 	it('does not mark Timer for other pages', () => {
-		render(AppNav, { pathname: '/privacy', variant: 'sidebar' });
+		render(AppNav, { pathname: '/privacy' });
 		expect(current()).toHaveLength(0);
 	});
 
 	it('links Me to login when logged out and settings when logged in', () => {
-		const { unmount } = render(AppNav, { pathname: '/', variant: 'sidebar' });
+		const { unmount } = render(AppNav, { pathname: '/' });
 		expect(screen.getByRole('link', { name: 'Me' }).getAttribute('href')).toBe('/login');
 		unmount();
-		render(AppNav, { pathname: '/', variant: 'sidebar', loggedIn: true });
+		render(AppNav, { pathname: '/', loggedIn: true });
 		expect(screen.getByRole('link', { name: 'Me' }).getAttribute('href')).toBe('/me/settings');
 	});
 });

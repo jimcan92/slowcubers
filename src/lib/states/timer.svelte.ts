@@ -23,6 +23,8 @@ export interface TimerSettings {
 	inspection: boolean;
 	sound: boolean;
 	preview: boolean;
+	/** Show a placeholder instead of the running time. */
+	hideTime: boolean;
 }
 
 const SETTINGS_KEY = 'slowcubers:timer-settings';
@@ -43,7 +45,12 @@ export class TimerState {
 	sessions = $state<StoredSession[]>([]);
 	/** Current session's solves, oldest first. */
 	solves = $state<StoredSolve[]>([]);
-	settings = $state<TimerSettings>({ inspection: true, sound: true, preview: false });
+	settings = $state<TimerSettings>({
+		inspection: true,
+		sound: true,
+		preview: false,
+		hideTime: false
+	});
 	loaded = $state(false);
 	/** Server sync state; `off` when logged out. */
 	syncStatus = $state<SyncStatus | 'off'>('off');
@@ -109,7 +116,8 @@ export class TimerState {
 			// Preview starts collapsed on phones.
 			preview:
 				saved.preview ??
-				(typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches)
+				(typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches),
+			hideTime: saved.hideTime ?? false
 		};
 		this.db = this.makeDb();
 		try {

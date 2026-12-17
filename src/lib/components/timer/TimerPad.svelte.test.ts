@@ -220,4 +220,22 @@ describe('TimerPad', () => {
 		space('up');
 		expect(label()).toBe('Hold Space to start');
 	});
+	it('hides the running time when hideTime is on, but shows inspection and the result', () => {
+		const { button } = setup({ hideTime: true });
+		space('down');
+		space('up');
+		expect(time()).toBe('15');
+		space('down');
+		advance(300);
+		space('up');
+		expect(label()).toBe('Solving');
+		advance(1234);
+		expect(time()).toBe('Solving');
+		expect(button.textContent).not.toMatch(/\d/);
+		expect(announce()).toBe('');
+		fireEvent.keyDown(window, { code: 'KeyS', key: 's' });
+		flushSync();
+		expect(time()).toBe('1.23');
+		expect(announce()).toBe('Time 1.23');
+	});
 });

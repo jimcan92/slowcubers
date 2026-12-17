@@ -108,8 +108,8 @@
 
 <h1 class="sr-only">Timer</h1>
 
-<div class={['grid gap-4', !ui.focus && 'lg:grid-cols-[1fr_18rem]']}>
-	<section class="flex min-w-0 flex-col gap-3" aria-label="Timer">
+<div class={['grid flex-1 gap-4', !ui.focus && 'lg:grid-cols-[minmax(0,1fr)_22rem]']}>
+	<section class="flex lg:min-h-[calc(100dvh-6rem)] min-w-0 flex-col gap-3" aria-label="Timer">
 		{#if !ui.focus}
 			<div class="flex flex-wrap items-center gap-2">
 				<EventPicker value={timer.eventId} onchange={changeEvent} />
@@ -135,6 +135,7 @@
 				inspection={usesInspection(timer.eventId, timer.settings.inspection)}
 				disabled={!scramble}
 				sound={timer.settings.sound}
+				hideTime={timer.settings.hideTime}
 				{touch}
 				{stoppedText}
 				{onphase}
@@ -151,18 +152,24 @@
 				/>
 			{/if}
 
-			<dl class="grid grid-cols-3 gap-2 text-center" data-testid="quick-stats">
-				<div class="rounded-box bg-base-200 p-2">
-					<dt class="text-xs text-base-content/70">Ao5</dt>
-					<dd class="font-mono text-lg tabular-nums">{fmt(timer.stats.ao5.current)}</dd>
+			<dl class="stats w-full bg-base-200 text-center" data-testid="quick-stats">
+				<div class="stat min-w-0 px-2 py-3">
+					<dt class="stat-title text-base-content">Ao5</dt>
+					<dd class="stat-value font-mono text-lg tabular-nums sm:text-2xl">
+						{fmt(timer.stats.ao5.current)}
+					</dd>
 				</div>
-				<div class="rounded-box bg-base-200 p-2">
-					<dt class="text-xs text-base-content/70">Ao12</dt>
-					<dd class="font-mono text-lg tabular-nums">{fmt(timer.stats.ao12.current)}</dd>
+				<div class="stat min-w-0 px-2 py-3">
+					<dt class="stat-title text-base-content">Ao12</dt>
+					<dd class="stat-value font-mono text-lg tabular-nums sm:text-2xl">
+						{fmt(timer.stats.ao12.current)}
+					</dd>
 				</div>
-				<div class="rounded-box bg-base-200 p-2">
-					<dt class="text-xs text-base-content/70">PB single</dt>
-					<dd class="font-mono text-lg tabular-nums">{fmt(timer.stats.single.best)}</dd>
+				<div class="stat min-w-0 px-2 py-3">
+					<dt class="stat-title text-base-content">PB single</dt>
+					<dd class="stat-value font-mono text-lg tabular-nums sm:text-2xl">
+						{fmt(timer.stats.single.best)}
+					</dd>
 				</div>
 			</dl>
 
@@ -187,23 +194,23 @@
 
 	{#if !ui.focus && timer.loaded}
 		<aside class="flex flex-col gap-4" aria-label="Session">
-			<div class="card border border-base-300 bg-base-100">
+			<div class="card card-border bg-base-100">
 				<div class="card-body gap-3 p-4">
 					<div class="flex items-center justify-between gap-2">
 						<h2 class="card-title text-base">{eventLabel(timer.eventId)} solves</h2>
-						<a class="link text-sm" href={resolve('/stats')}>All stats</a>
+						<a class="link inline-flex min-h-11 items-center text-sm" href={resolve('/stats')}>
+							All stats
+						</a>
 					</div>
 					{#if recent.length === 0}
 						<p class="text-sm text-base-content/70" data-testid="empty">
-							{touch
-								? 'No solves yet. Tap and hold to start.'
-								: 'No solves yet. Press space to start.'}
+							No solves yet. Your times show up here.
 						</p>
 					{:else}
-						<ol class="flex flex-col gap-1" data-testid="recent-solves">
+						<ol class="list" data-testid="recent-solves">
 							{#each recent as s, i (s.clientId)}
-								<li class="flex justify-between font-mono text-sm tabular-nums">
-									<span class="text-base-content/70">{timer.solves.length - i}.</span>
+								<li class="list-row grid-cols-[1fr_auto] px-0 py-2 font-mono text-sm tabular-nums">
+									<span class="text-base-content">{timer.solves.length - i}.</span>
 									<span>{formatSolve(timer.eventId, s)}</span>
 								</li>
 							{/each}
@@ -212,28 +219,43 @@
 				</div>
 			</div>
 
-			<fieldset class="fieldset rounded-box border border-base-300 bg-base-100 p-4">
-				<legend class="fieldset-legend">Timer settings</legend>
-				<label class="label justify-between text-base-content">
-					WCA inspection (15 s)
-					<input
-						type="checkbox"
-						class="toggle"
-						checked={timer.settings.inspection}
-						onchange={(e) => timer.saveSettings({ inspection: e.currentTarget.checked })}
-					/>
-				</label>
-				<label class="label justify-between text-base-content">
-					Sound cues
-					<input
-						type="checkbox"
-						class="toggle"
-						checked={timer.settings.sound}
-						onchange={(e) => timer.saveSettings({ sound: e.currentTarget.checked })}
-					/>
-				</label>
-				<p class="text-xs text-base-content/70">Hold time is 0.3 s. BLD events skip inspection.</p>
-			</fieldset>
+			<div class="card card-border bg-base-100">
+				<div class="card-body p-4">
+					<fieldset class="fieldset">
+						<legend class="fieldset-legend">Timer settings</legend>
+						<label class="label min-h-11 justify-between text-base-content">
+							WCA inspection (15 s)
+							<input
+								type="checkbox"
+								class="toggle"
+								checked={timer.settings.inspection}
+								onchange={(e) => timer.saveSettings({ inspection: e.currentTarget.checked })}
+							/>
+						</label>
+						<label class="label min-h-11 justify-between text-base-content">
+							Sound cues
+							<input
+								type="checkbox"
+								class="toggle"
+								checked={timer.settings.sound}
+								onchange={(e) => timer.saveSettings({ sound: e.currentTarget.checked })}
+							/>
+						</label>
+						<label class="label min-h-11 justify-between text-base-content">
+							Hide time while solving
+							<input
+								type="checkbox"
+								class="toggle"
+								checked={timer.settings.hideTime}
+								onchange={(e) => timer.saveSettings({ hideTime: e.currentTarget.checked })}
+							/>
+						</label>
+						<p class="text-xs text-base-content/70">
+							Hold time is 0.3 s. BLD events skip inspection.
+						</p>
+					</fieldset>
+				</div>
+			</div>
 		</aside>
 	{/if}
 </div>

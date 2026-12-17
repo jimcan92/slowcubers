@@ -20,6 +20,47 @@ async function open(page: Page, { inspection = true } = {}) {
 const time = (page: Page) => page.getByTestId('time');
 const label = (page: Page) => page.getByTestId('phase-label');
 
+for (const action of ['close drawer', 'choose theme']) {
+	test(`Space starts the timer after a pointer ${action}`, async ({ page }) => {
+		await page.addInitScript(() =>
+			localStorage.setItem(
+				'slowcubers:timer-settings',
+				JSON.stringify({ inspection: false, sound: false, preview: false })
+			)
+		);
+		await page.goto('/');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		if (action === 'close drawer') {
+			await page.getByRole('button', { name: 'Open menu' }).click();
+			const close = page.getByRole('button', { name: 'Close menu', exact: true });
+			await expect(close).toBeFocused();
+			await close.click();
+			await expect(page.locator('.drawer-content')).not.toHaveAttribute('inert');
+		} else {
+			await page.getByLabel('Theme', { exact: true }).click();
+			await page.getByRole('button', { name: 'SlowCubers Dark', exact: true }).click();
+		}
+		await page.keyboard.down('Space');
+		await expect(label(page)).toHaveText('Release to start');
+		await page.keyboard.up('Space');
+		await expect(label(page)).toHaveText('Solving');
+		await page.keyboard.press('KeyS');
+	});
+}
+
+test('phone timer is large and a long penalized result fits', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 800 });
+	await open(page, { inspection: false });
+	await expect(time(page)).toHaveCSS('font-size', '72px');
+	await keyboardSolve(page, 752560);
+	await page.getByRole('button', { name: '+2', exact: true }).click();
+	await expect(time(page)).toHaveText('12:34.56+');
+	const bounds = await time(page).boundingBox();
+	expect(bounds).not.toBeNull();
+	expect(bounds!.x).toBeGreaterThanOrEqual(0);
+	expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(360);
+});
+
 /** Hold Space 0.3 s, release, solve for `ms`, stop with another key. */
 async function keyboardSolve(page: Page, ms: number) {
 	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
@@ -62,6 +103,33 @@ test('hold, solve 2 s, stop: shows 2.00, saves and survives a reload', async ({ 
 
 	await page.reload();
 	await expect(page.getByTestId('recent-solves')).toContainText('2.00');
+});
+
+test('hide time while solving: no digits while running, final time after the stop', async ({
+	page
+}) => {
+	await open(page, { inspection: false });
+	const toggle = page.getByRole('checkbox', { name: 'Hide time while solving' });
+	await expect(toggle).not.toBeChecked();
+	await toggle.check();
+	// Space on a focused toggle flips it; move focus off it before timing.
+	await toggle.blur();
+	expect(
+		JSON.parse((await page.evaluate((k) => localStorage.getItem(k), SETTINGS)) ?? '{}')
+	).toMatchObject({ hideTime: true });
+
+	await page.keyboard.down('Space');
+	await page.clock.runFor(300);
+	await page.keyboard.up('Space');
+	await expect(label(page)).toHaveText('Solving');
+	await page.clock.runFor(1500);
+	await expect(time(page)).toHaveText('Solving');
+	await expect(time(page)).not.toHaveText(/\d/);
+	await expect(page.getByTestId('announce')).toHaveText('');
+	await page.clock.runFor(500);
+	await page.keyboard.press('KeyS');
+	await expect(time(page)).toHaveText('2.00');
+	await expect(page.getByTestId('announce')).toHaveText('Time 2.00');
 });
 
 test('inspection: 8 and 12 second cues, +2 and DNF at the boundaries', async ({ page }) => {

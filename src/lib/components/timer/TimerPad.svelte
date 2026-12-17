@@ -16,6 +16,7 @@
 		touch = false,
 		now,
 		stoppedText,
+		hideTime = false,
 		onsolve,
 		onphase
 	}: {
@@ -29,6 +30,8 @@
 		now?: () => number;
 		/** Shown in place of the result after a stop, e.g. once a penalty is edited. */
 		stoppedText?: string;
+		/** Show "Solving" instead of the running time. Inspection and the final time still show. */
+		hideTime?: boolean;
 		onsolve?: (result: SolveResult) => void;
 		onphase?: (phase: Phase) => void;
 	} = $props();
@@ -219,6 +222,7 @@
 
 	const display = $derived.by(() => {
 		if (fromInspection) return secondsLeft > 0 ? String(secondsLeft) : '+2';
+		if (phase === 'running' && hideTime) return 'Solving';
 		if (phase === 'running') return formatResult(Math.floor(runningMs / 10) * 10);
 		if (phase === 'stopped' && result) {
 			if (stoppedText) return stoppedText;
@@ -262,9 +266,9 @@
 	data-phase={phase}
 	aria-disabled={disabled && (phase === 'idle' || phase === 'stopped') ? 'true' : undefined}
 	class={[
-		'flex w-full touch-none flex-col items-center justify-center gap-2 rounded-box border border-base-300 bg-base-200 px-4 select-none',
+		'btn h-auto w-full flex-1 touch-none flex-col gap-2 px-4 py-8 select-none',
 		phase === 'running' || phase === 'inspecting' || phase === 'holding' || phase === 'ready'
-			? 'min-h-[60dvh]'
+			? 'min-h-[calc(100dvh-2rem)]'
 			: 'min-h-56 sm:min-h-72',
 		disabled && phase === 'idle' && 'cursor-wait'
 	]}
@@ -275,7 +279,8 @@
 >
 	<span
 		class={[
-			'font-mono text-7xl leading-none font-bold tabular-nums sm:text-9xl',
+			'font-mono leading-none font-bold tabular-nums',
+			display.length > 6 ? 'text-5xl sm:text-7xl lg:text-8xl' : 'text-7xl sm:text-8xl lg:text-9xl',
 			phase === 'holding' && 'text-error',
 			phase === 'ready' && 'text-success'
 		]}
@@ -283,7 +288,9 @@
 	>
 		{display}
 	</span>
-	<span class="text-base font-medium" data-testid="phase-label">{label}</span>
+	<span class="text-center text-base font-medium whitespace-normal" data-testid="phase-label">
+		{label}
+	</span>
 	{#if warning}
 		<span class="badge badge-lg badge-warning" data-testid="warning">{warning}</span>
 	{/if}

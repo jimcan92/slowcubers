@@ -71,32 +71,71 @@ test('pages carry x-robots-tag noindex', async ({ request }) => {
 	expect(res.headers()['x-robots-tag'] ?? '').toContain('noindex');
 });
 
-test.describe('phone 360px', () => {
-	test.use({ viewport: { width: 360, height: 740 } });
+for (const width of [360, 1280]) {
+	test.describe(`drawer at ${width}px`, () => {
+		test.use({ viewport: { width, height: 800 } });
+		test('opens five links, marks the active route and closes after navigation', async ({
+			page
+		}) => {
+			await page.goto('/store');
+			const trigger = page.getByRole('button', { name: 'Open menu' });
+			const nav = page.getByTestId('drawer-nav');
+			await expect(trigger).toBeVisible();
+			await expect(nav).toBeHidden();
+			await trigger.click();
+			await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toBeFocused();
+			await expect(nav).toBeVisible();
+			await expect(nav.getByRole('link')).toHaveCount(5);
+			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Store/);
+			await nav.getByRole('link', { name: 'Stats', exact: true }).click();
+			await expect(page).toHaveURL(/\/stats$/);
+			await expect(nav).toBeHidden();
+			await expect(page.locator('#main-drawer')).not.toBeChecked();
+		});
+		test('supports keyboard opening and Escape closing', async ({ page }) => {
+			await page.goto('/privacy');
+			const toggle = page.getByRole('button', { name: 'Open menu' });
+			await toggle.focus();
+			await page.keyboard.press('Space');
+			await expect(page.getByTestId('drawer-nav')).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(page.getByTestId('drawer-nav')).toBeHidden();
+			await expect(toggle).toBeFocused();
+		});
+		test('tabbing past Theme leaves its closed choices out of the tab order', async ({ page }) => {
+			await page.goto('/stats');
+			await expect(page.locator('.drawer-content')).not.toHaveAttribute('inert');
+			await expect(page.locator('#main-drawer')).not.toBeChecked();
+			const picker = page.locator('header .dropdown');
+			await picker.getByLabel('Theme', { exact: true }).focus();
+			await page.keyboard.press('Tab');
+			await expect(picker).not.toHaveAttribute('open');
+			await expect(picker.locator('ul')).toBeHidden();
+			await expect(page.locator('main :focus')).toHaveCount(1);
+			await expect(page.locator('.drawer-side')).toHaveAttribute('inert');
+		});
+	});
+}
 
-	test('dock shows 5 tabs and the sidebar is hidden', async ({ page }) => {
+for (const id of ['light', 'dark']) {
+	test(`built-in ${id} theme persists through reload`, async ({ page }) => {
 		await page.goto('/privacy');
-		const dock = page.getByTestId('dock');
-		await expect(dock).toBeVisible();
-		await expect(dock.getByRole('link')).toHaveCount(5);
-		await expect(page.getByTestId('sidebar')).toBeHidden();
+		await expect(page.locator('.drawer-content')).not.toHaveAttribute('inert');
+		await expect(page.locator('#main-drawer')).not.toBeChecked();
+		const picker = page.locator('header .dropdown');
+		await picker.getByLabel('Theme', { exact: true }).click();
+		await expect(picker.locator('li')).toHaveCount(38);
+		await picker
+			.getByRole('button', { name: id === 'light' ? 'Light' : 'Dark', exact: true })
+			.click();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', id);
+		await page.reload();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', id);
+		await picker.getByLabel('Theme', { exact: true }).click();
+		await picker.getByRole('button', { name: 'System', exact: true }).click();
+		await expect(page.locator('html')).not.toHaveAttribute('data-theme');
 	});
-
-	test('active tab is marked', async ({ page }) => {
-		await page.goto('/store');
-		await expect(page.getByTestId('dock').locator('[aria-current="page"]')).toHaveText(/Store/);
-	});
-});
-
-test.describe('desktop 1280px', () => {
-	test.use({ viewport: { width: 1280, height: 800 } });
-
-	test('sidebar is visible and the dock is hidden', async ({ page }) => {
-		await page.goto('/privacy');
-		await expect(page.getByTestId('sidebar')).toBeVisible();
-		await expect(page.getByTestId('dock')).toBeHidden();
-	});
-});
+}
 
 test('login has no password field', async ({ page }) => {
 	await page.goto('/login');

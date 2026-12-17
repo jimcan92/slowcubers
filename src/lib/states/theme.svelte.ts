@@ -1,24 +1,53 @@
 /** Keep in sync with the themes in src/app.css. */
 export const THEMES = [
-	{ id: 'slowcubers-light', label: 'Light' },
-	{ id: 'slowcubers-dark', label: 'Dark' },
+	{ id: 'slowcubers-light', label: 'SlowCubers Light' },
+	{ id: 'slowcubers-dark', label: 'SlowCubers Dark' },
+	{ id: 'light', label: 'Light' },
+	{ id: 'dark', label: 'Dark' },
 	{ id: 'cupcake', label: 'Cupcake' },
+	{ id: 'bumblebee', label: 'Bumblebee' },
+	{ id: 'emerald', label: 'Emerald' },
+	{ id: 'corporate', label: 'Corporate' },
 	{ id: 'synthwave', label: 'Synthwave' },
-	{ id: 'forest', label: 'Forest' }
+	{ id: 'retro', label: 'Retro' },
+	{ id: 'cyberpunk', label: 'Cyberpunk' },
+	{ id: 'valentine', label: 'Valentine' },
+	{ id: 'halloween', label: 'Halloween' },
+	{ id: 'garden', label: 'Garden' },
+	{ id: 'forest', label: 'Forest' },
+	{ id: 'aqua', label: 'Aqua' },
+	{ id: 'lofi', label: 'Lo-Fi' },
+	{ id: 'pastel', label: 'Pastel' },
+	{ id: 'fantasy', label: 'Fantasy' },
+	{ id: 'wireframe', label: 'Wireframe' },
+	{ id: 'black', label: 'Black' },
+	{ id: 'luxury', label: 'Luxury' },
+	{ id: 'dracula', label: 'Dracula' },
+	{ id: 'cmyk', label: 'CMYK' },
+	{ id: 'autumn', label: 'Autumn' },
+	{ id: 'business', label: 'Business' },
+	{ id: 'acid', label: 'Acid' },
+	{ id: 'lemonade', label: 'Lemonade' },
+	{ id: 'night', label: 'Night' },
+	{ id: 'coffee', label: 'Coffee' },
+	{ id: 'winter', label: 'Winter' },
+	{ id: 'dim', label: 'Dim' },
+	{ id: 'nord', label: 'Nord' },
+	{ id: 'sunset', label: 'Sunset' },
+	{ id: 'caramellatte', label: 'Caramellatte' },
+	{ id: 'abyss', label: 'Abyss' },
+	{ id: 'silk', label: 'Silk' }
 ] as const;
 
 export const SYSTEM = 'system';
 const KEY = 'slowcubers:theme';
-const LEGACY: Record<string, string> = { light: 'slowcubers-light', dark: 'slowcubers-dark' };
 
 class ThemeState {
 	/** A theme id, or `system` to follow the OS light/dark setting. */
 	current = $state<string>(SYSTEM);
 
 	load() {
-		const saved = localStorage.getItem(KEY);
-		if (saved && LEGACY[saved]) this.set(LEGACY[saved]);
-		else this.current = saved ?? SYSTEM;
+		this.current = localStorage.getItem(KEY) ?? SYSTEM;
 	}
 
 	set(id: string) {
