@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily: SlowCubers WCA results import (PH persons + ranks)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Manila
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

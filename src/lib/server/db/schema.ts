@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
 	bigint,
 	boolean,
+	jsonb,
 	check,
 	date,
 	index,
@@ -125,7 +126,8 @@ export const reportTarget = pgEnum('report_target', [
 	'pb',
 	'profile',
 	'listing',
-	'rating'
+	'rating',
+	'wca_link'
 ]);
 export const reportReason = pgEnum('report_reason', [
 	'scam',
@@ -144,6 +146,7 @@ export const consentKind = pgEnum('consent_kind', [
 	'store_rules'
 ]);
 export const dataRequestKind = pgEnum('data_request_kind', ['export', 'delete', 'fb_delete']);
+export const jobStatus = pgEnum('job_status', ['ok', 'failed', 'skipped']);
 export const dataRequestStatus = pgEnum('data_request_status', ['received', 'in_progress', 'done']);
 
 // ---------------------------------------------------------------- places, schools, events
@@ -581,6 +584,22 @@ export const auditLog = pgTable(
 		createdAt: createdAt()
 	},
 	(t) => [index('audit_log_created_idx').on(t.createdAt)]
+);
+
+// ---------------------------------------------------------------- jobs
+
+/** One row per scheduled job run; the last 50 per job are kept. */
+export const jobRuns = pgTable(
+	'job_runs',
+	{
+		id: bigId(),
+		name: text('name').notNull(),
+		startedAt: ts('started_at').notNull(),
+		finishedAt: ts('finished_at').notNull().defaultNow(),
+		status: jobStatus('status').notNull(),
+		detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({})
+	},
+	(t) => [index('job_runs_name_started_idx').on(t.name, t.startedAt)]
 );
 
 export type User = typeof user.$inferSelect;

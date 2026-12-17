@@ -1,0 +1,20 @@
+# systemd USER unit; install steps in deploy/jobs/README.md. Started by slowcubers-wca-import.timer.
+[Unit]
+Description=SlowCubers WCA results import (PH persons + ranks)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/dev/projects/slowcubers
+EnvironmentFile=-%h/.config/slowcubers/env
+Environment=PATH=%h/.nvm/versions/node/v24.4.1/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--max-old-space-size=160
+Environment=WCA_WORK_DIR=%h/.cache/slowcubers/wca
+ExecStart=%h/dev/projects/slowcubers/node_modules/.bin/tsx scripts/jobs/wca-import.ts
+MemoryMax=300M
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3600
+UMask=0077

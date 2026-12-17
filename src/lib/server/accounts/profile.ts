@@ -3,6 +3,13 @@ import { countryName } from '#lib/geo/countries.ts';
 import { schema, type Db } from '../db/index.ts';
 import { placeChain, publicPlaceLabel } from '../places.ts';
 import { currentPbs } from '../solves.ts';
+import { wcaAttribution, wcaPersonUrl } from '../wca/format.ts';
+import {
+	activeLinkFor,
+	latestExportDate,
+	officialPerson,
+	type OfficialResult
+} from '../wca/links.ts';
 
 export interface PublicPb {
 	eventId: string;
@@ -20,6 +27,32 @@ export interface PublicProfile {
 	place: string | null;
 	school: string | null;
 	pbs: PublicPb[];
+	wca: PublicWca | null;
+}
+
+/** Official WCA data on a profile; null when nothing is linked or the member hides it. */
+export interface PublicWca {
+	wcaId: string;
+	url: string;
+	ph: boolean;
+	results: OfficialResult[];
+	attribution: string | null;
+}
+
+async function publicWca(db: Db, userId: string, hidden: boolean): Promise<PublicWca | null> {
+	if (hidden) return null;
+	const link = await activeLinkFor(db, userId);
+	if (!link) return null;
+	const official = await officialPerson(db, link.wcaId);
+	const results = official && !official.missingSince ? official.results : [];
+	const exportDate = results.length > 0 ? await latestExportDate(db) : null;
+	return {
+		wcaId: link.wcaId,
+		url: wcaPersonUrl(link.wcaId),
+		ph: official?.countryId === 'Philippines',
+		results,
+		attribution: exportDate ? wcaAttribution(exportDate) : null
+	};
 }
 
 export function initials(name: string): string {
@@ -104,6 +137,7 @@ export async function loadPublicProfile(db: Db, handle: string): Promise<PublicP
 				? publicPlaceLabel(await placeChain(db, p.psgcCode))
 				: countryName(p.countryCode),
 		school,
-		pbs
+		pbs,
+		wca: await publicWca(db, p.userId, p.hideWcaId)
 	};
 }

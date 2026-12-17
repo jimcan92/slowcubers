@@ -1,0 +1,411 @@
+import { spawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
+import { mkdir, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import { and, desc, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { schema, type Db } from '../db/index.ts';
+import { wcaBaseUrl, WCA_TIMEOUT_MS } from './oauth.ts';
+import { WCA_PH_COUNTRY } from './official.ts';
+
+/**
+ * Imports Philippine persons and ranks (plus any linked WCA ID) from the WCA public results
+ * export (format v2.0.2, TSV). The zip is streamed to disk and read entry by entry with
+ * `unzip -p`, line by line, so memory stays low.
+ */
+
+export const JOB_NAME = 'wca-import';
+export const KEEP_RUNS = 50;
+const BATCH = 500;
+const DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1000;
+
+export const FILES = {
+	persons: 'WCA_export_persons.tsv',
+	ranksSingle: 'WCA_export_ranks_single.tsv',
+	ranksAverage: 'WCA_export_ranks_average.tsv'
+} as const;
+
+const PERSON_COLUMNS = ['name', 'wca_id', 'sub_id', 'country_id'] as const;
+const RANK_COLUMNS = ['best', 'person_id', 'event_id', 'country_rank'] as const;
+
+export const metadataSchema = z.object({
+	export_date: z.string().min(10),
+	// The API documents only export_date, sql_url and tsv_url; reject a version only when one is given.
+	export_version: z
+		.string()
+		.regex(/^v?2\./, 'unsupported export version')
+		.optional(),
+	export_format_version: z
+		.string()
+		.regex(/^v?2\./, 'unsupported export version')
+		.optional(),
+	tsv_url: z.url()
+});
+export type ExportMetadata = z.infer<typeof metadataSchema>;
+
+export interface ImportOptions {
+	db: Db;
+	fetchImpl?: typeof fetch;
+	workDir?: string;
+	force?: boolean;
+	baseUrl?: string;
+	log?: (msg: string) => void;
+}
+
+export interface ImportResult {
+	status: 'ok' | 'failed' | 'skipped';
+	detail: Record<string, unknown>;
+}
+
+export const defaultWorkDir = () => join(homedir(), '.cache', 'slowcubers', 'wca');
+
+// ---------------------------------------------------------------- TSV parsing
+
+/** Splits one TSV line (the export has no quoting; a trailing CR is dropped). */
+export function parseTsvLine(line: string): string[] {
+	return (line.endsWith('\r') ? line.slice(0, -1) : line).split('\t');
+}
+
+/** Column positions by name; throws when a required column is missing. */
+export function headerIndex<K extends string>(
+	header: string[],
+	required: readonly K[],
+	file: string
+): Record<K, number> {
+	const out = {} as Record<K, number>;
+	for (const col of required) {
+		const i = header.indexOf(col);
+		if (i < 0) throw new Error(`${file}: missing column ${col}`);
+		out[col] = i;
+	}
+	return out;
+}
+
+/** Positive integer or null (0 / negative / blank in the export mean "no result"). */
+export function toResult(value: string | undefined): number | null {
+	if (!value) return null;
+	const n = Number(value);
+	return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** Reads an entry of the zip as lines without extracting it. */
+async function* zipLines(zipPath: string, entry: string): AsyncGenerator<string> {
+	const child = spawn('unzip', ['-p', zipPath, entry], { stdio: ['ignore', 'pipe', 'pipe'] });
+	let stderr = '';
+	child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-500)));
+	const exit = new Promise<number>((resolve, reject) => {
+		child.on('error', reject);
+		child.on('close', (code) => resolve(code ?? 1));
+	});
+	const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
+	try {
+		for await (const line of rl) yield line;
+	} finally {
+		rl.close();
+		if (child.exitCode === null) child.kill();
+	}
+	const code = await exit;
+	if (code !== 0) throw new Error(`unzip ${entry} failed (${code}): ${stderr.trim()}`);
+}
+
+// ---------------------------------------------------------------- network
+
+async function fetchMetadata(fetchImpl: typeof fetch, baseUrl: string): Promise<ExportMetadata> {
+	const res = await fetchImpl(`${baseUrl}/api/v0/export/public`, {
+		headers: { accept: 'application/json' },
+		signal: AbortSignal.timeout(WCA_TIMEOUT_MS)
+	});
+	if (!res.ok) throw new Error(`export metadata: HTTP ${res.status}`);
+	return metadataSchema.parse(await res.json());
+}
+
+async function download(fetchImpl: typeof fetch, url: string, file: string): Promise<number> {
+	const res = await fetchImpl(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+	if (!res.ok || !res.body) throw new Error(`export download: HTTP ${res.status}`);
+	let bytes = 0;
+	const body = Readable.fromWeb(res.body as unknown as NodeReadableStream);
+	body.on('data', (chunk: Buffer) => (bytes += chunk.length));
+	await pipeline(body, createWriteStream(file));
+	return bytes;
+}
+
+// ---------------------------------------------------------------- job_runs
+
+async function lastOkExportDate(db: Db): Promise<string | null> {
+	const [row] = await db
+		.select({ detail: schema.jobRuns.detail })
+		.from(schema.jobRuns)
+		.where(and(eq(schema.jobRuns.name, JOB_NAME), eq(schema.jobRuns.status, 'ok')))
+		.orderBy(desc(schema.jobRuns.startedAt), desc(schema.jobRuns.id))
+		.limit(1);
+	const d = row?.detail?.exportDate;
+	return typeof d === 'string' ? d : null;
+}
+
+export async function recordRun(
+	db: Db,
+	name: string,
+	startedAt: Date,
+	status: 'ok' | 'failed' | 'skipped',
+	detail: Record<string, unknown>
+): Promise<void> {
+	await db.insert(schema.jobRuns).values({ name, startedAt, status, detail });
+	const keep = db
+		.select({ id: schema.jobRuns.id })
+		.from(schema.jobRuns)
+		.where(eq(schema.jobRuns.name, name))
+		.orderBy(desc(schema.jobRuns.startedAt), desc(schema.jobRuns.id))
+		.limit(KEEP_RUNS);
+	await db
+		.delete(schema.jobRuns)
+		.where(and(eq(schema.jobRuns.name, name), notInArray(schema.jobRuns.id, keep)));
+}
+
+// ---------------------------------------------------------------- import steps
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+async function importPersons(
+	db: Db,
+	zip: string,
+	exportDate: string,
+	linked: Set<string>
+): Promise<{ keep: Set<string>; persons: number; ph: number }> {
+	const keep = new Set<string>();
+	let ph = 0;
+	await db.transaction(async (tx) => {
+		let idx: Record<(typeof PERSON_COLUMNS)[number], number> | null = null;
+		let batch: (typeof schema.wcaPersons.$inferInsert)[] = [];
+		const flush = async () => {
+			if (batch.length === 0) return;
+			await upsertPersons(tx, batch);
+			batch = [];
+		};
+		for await (const line of zipLines(zip, FILES.persons)) {
+			const cols = parseTsvLine(line);
+			if (!idx) {
+				idx = headerIndex(cols, PERSON_COLUMNS, FILES.persons);
+				continue;
+			}
+			if (cols[idx.sub_id] !== '1') continue;
+			const wcaId = cols[idx.wca_id];
+			const countryId = cols[idx.country_id];
+			if (countryId !== WCA_PH_COUNTRY && !linked.has(wcaId)) continue;
+			if (!/^[0-9]{4}[A-Z]{4}[0-9]{2}$/.test(wcaId) || keep.has(wcaId)) continue;
+			keep.add(wcaId);
+			if (countryId === WCA_PH_COUNTRY) ph++;
+			batch.push({
+				wcaId,
+				name: cols[idx.name].slice(0, 200),
+				countryId,
+				exportDate,
+				missingSince: null
+			});
+			if (batch.length >= BATCH) await flush();
+		}
+		if (!idx) throw new Error(`${FILES.persons}: empty`);
+		await flush();
+	});
+	return { keep, persons: keep.size, ph };
+}
+
+async function upsertPersons(tx: Tx, rows: (typeof schema.wcaPersons.$inferInsert)[]) {
+	await tx
+		.insert(schema.wcaPersons)
+		.values(rows)
+		.onConflictDoUpdate({
+			target: schema.wcaPersons.wcaId,
+			set: {
+				name: sql`excluded.name`,
+				countryId: sql`excluded.country_id`,
+				exportDate: sql`excluded.export_date`,
+				missingSince: sql`null`
+			}
+		});
+}
+
+async function importRanks(
+	db: Db,
+	zip: string,
+	kind: 'single' | 'average',
+	exportDate: string,
+	keep: Set<string>,
+	events: Set<string>
+): Promise<number> {
+	const file = kind === 'single' ? FILES.ranksSingle : FILES.ranksAverage;
+	let count = 0;
+	await db.transaction(async (tx) => {
+		let idx: Record<(typeof RANK_COLUMNS)[number], number> | null = null;
+		let batch: { wcaId: string; eventId: string; best: number; rank: number | null }[] = [];
+		const flush = async () => {
+			if (batch.length === 0) return;
+			if (kind === 'single') {
+				await tx
+					.insert(schema.wcaRanks)
+					.values(
+						batch.map((b) => ({
+							wcaId: b.wcaId,
+							eventId: b.eventId,
+							bestSingle: b.best,
+							countryRankSingle: b.rank,
+							bestAverage: null,
+							countryRankAverage: null,
+							exportDate
+						}))
+					)
+					.onConflictDoUpdate({
+						target: [schema.wcaRanks.wcaId, schema.wcaRanks.eventId],
+						set: {
+							bestSingle: sql`excluded.best_single`,
+							countryRankSingle: sql`excluded.country_rank_single`,
+							bestAverage: sql`null`,
+							countryRankAverage: sql`null`,
+							exportDate: sql`excluded.export_date`
+						}
+					});
+			} else {
+				await tx
+					.insert(schema.wcaRanks)
+					.values(
+						batch.map((b) => ({
+							wcaId: b.wcaId,
+							eventId: b.eventId,
+							bestAverage: b.best,
+							countryRankAverage: b.rank,
+							exportDate
+						}))
+					)
+					.onConflictDoUpdate({
+						target: [schema.wcaRanks.wcaId, schema.wcaRanks.eventId],
+						set: {
+							bestAverage: sql`excluded.best_average`,
+							countryRankAverage: sql`excluded.country_rank_average`,
+							exportDate: sql`excluded.export_date`
+						}
+					});
+			}
+			batch = [];
+		};
+		for await (const line of zipLines(zip, file)) {
+			const cols = parseTsvLine(line);
+			if (!idx) {
+				idx = headerIndex(cols, RANK_COLUMNS, file);
+				continue;
+			}
+			const wcaId = cols[idx.person_id];
+			const eventId = cols[idx.event_id];
+			if (!keep.has(wcaId) || !events.has(eventId)) continue;
+			const best = toResult(cols[idx.best]);
+			if (best === null) continue;
+			batch.push({ wcaId, eventId, best, rank: toResult(cols[idx.country_rank]) });
+			count++;
+			if (batch.length >= BATCH) await flush();
+		}
+		if (!idx) throw new Error(`${file}: empty`);
+		await flush();
+	});
+	return count;
+}
+
+/** Removes data this export no longer has; linked IDs that vanished are kept and marked. */
+async function cleanUp(db: Db, exportDate: string, linked: Set<string>) {
+	return db.transaction(async (tx) => {
+		await tx.delete(schema.wcaRanks).where(ne(schema.wcaRanks.exportDate, exportDate));
+		const gone = await tx
+			.select({ wcaId: schema.wcaPersons.wcaId })
+			.from(schema.wcaPersons)
+			.where(ne(schema.wcaPersons.exportDate, exportDate));
+		const missing = gone.map((g) => g.wcaId).filter((id) => linked.has(id));
+		const removed = gone.map((g) => g.wcaId).filter((id) => !linked.has(id));
+		for (let i = 0; i < removed.length; i += BATCH) {
+			await tx
+				.delete(schema.wcaPersons)
+				.where(inArray(schema.wcaPersons.wcaId, removed.slice(i, i + BATCH)));
+		}
+		if (missing.length > 0) {
+			await tx
+				.update(schema.wcaPersons)
+				.set({
+					missingSince: sql`coalesce(${schema.wcaPersons.missingSince}, ${exportDate}::date)`
+				})
+				.where(inArray(schema.wcaPersons.wcaId, missing));
+		}
+		return { removed: removed.length, missing: missing.length };
+	});
+}
+
+// ---------------------------------------------------------------- the job
+
+export async function runWcaImport(opts: ImportOptions): Promise<ImportResult> {
+	const { db } = opts;
+	const fetchImpl = opts.fetchImpl ?? fetch;
+	const baseUrl = (opts.baseUrl ?? wcaBaseUrl()).replace(/\/+$/, '');
+	const workDir = opts.workDir ?? defaultWorkDir();
+	const log = opts.log ?? (() => {});
+	const startedAt = new Date();
+	let zip: string | null = null;
+
+	try {
+		const meta = await fetchMetadata(fetchImpl, baseUrl);
+		const exportDate = meta.export_date.slice(0, 10);
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(exportDate)) throw new Error('bad export_date');
+
+		if (!opts.force && (await lastOkExportDate(db)) === meta.export_date) {
+			const detail = { exportDate: meta.export_date, reason: 'already imported' };
+			await recordRun(db, JOB_NAME, startedAt, 'skipped', detail);
+			log(`wca-import: skipped (${meta.export_date} already imported)`);
+			return { status: 'skipped', detail };
+		}
+
+		await mkdir(workDir, { recursive: true });
+		zip = join(workDir, `wca-export-${exportDate}.tsv.zip`);
+		log(`wca-import: downloading ${meta.tsv_url}`);
+		const bytes = await download(fetchImpl, meta.tsv_url, zip);
+
+		const linked = new Set(
+			(
+				await db
+					.selectDistinct({ wcaId: schema.wcaLinks.wcaId })
+					.from(schema.wcaLinks)
+					.where(eq(schema.wcaLinks.status, 'active'))
+			).map((r) => r.wcaId)
+		);
+		const events = new Set(
+			(await db.select({ id: schema.events.id }).from(schema.events)).map((e) => e.id)
+		);
+
+		const { keep, persons, ph } = await importPersons(db, zip, exportDate, linked);
+		// A broken or truncated export must not wipe the official data in the clean-up step.
+		if (ph === 0) throw new Error(`${FILES.persons}: no Philippine persons`);
+		const ranksSingle = await importRanks(db, zip, 'single', exportDate, keep, events);
+		const ranksAverage = await importRanks(db, zip, 'average', exportDate, keep, events);
+		const { removed, missing } = await cleanUp(db, exportDate, linked);
+
+		await rm(zip, { force: true });
+		const detail = {
+			exportDate: meta.export_date,
+			exportVersion: meta.export_version ?? meta.export_format_version ?? null,
+			bytes,
+			persons,
+			ranksSingle,
+			ranksAverage,
+			removed,
+			missing,
+			rssMb: Math.round(process.memoryUsage().rss / 1024 / 1024)
+		};
+		await recordRun(db, JOB_NAME, startedAt, 'ok', detail);
+		log(`wca-import: ok ${JSON.stringify(detail)}`);
+		return { status: 'ok', detail };
+	} catch (err) {
+		const detail = { error: (err as Error)?.message?.slice(0, 500) ?? String(err) };
+		if (zip) await rm(zip, { force: true }).catch(() => {});
+		await recordRun(db, JOB_NAME, startedAt, 'failed', detail).catch(() => {});
+		log(`wca-import: failed ${detail.error}`);
+		return { status: 'failed', detail };
+	}
+}

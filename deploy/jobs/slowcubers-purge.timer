@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily: SlowCubers purge (accounts past 7 days, old expired listings)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Manila
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

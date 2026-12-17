@@ -277,8 +277,9 @@ describe('public profile /u/[handle]', () => {
 		expect(k1.school).toBeNull();
 		expect(k1.minor).toBe(true);
 		expect(Object.keys(k1).sort()).toEqual(
-			['displayName', 'handle', 'initials', 'minor', 'pbs', 'place', 'school'].sort()
+			['displayName', 'handle', 'initials', 'minor', 'pbs', 'place', 'school', 'wca'].sort()
 		);
+		expect(k1.wca).toBeNull();
 		await db
 			.insert(schema.consents)
 			.values({ userId: kid.userId, kind: 'school_guardian', version: 'x' });

@@ -68,7 +68,7 @@ and create Storage bucket `listing-photos` (Private).
 ## 4. WCA OAuth app (WCA ID claim)
 
 1. Logged in to your WCA account: https://www.worldcubeassociation.org/oauth/applications/new
-2. Name "SlowCubers", redirect URI `https://cubers.jimcan.net/api/auth/oauth2/callback/wca`,
+2. Name "SlowCubers", redirect URI `https://cubers.jimcan.net/me/wca/callback`,
    scopes `public`.
 3. Env file:
 
