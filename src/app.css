@@ -104,3 +104,15 @@ button:not(:disabled),
 		scroll-behavior: auto !important;
 	}
 }
+
+/* Keep focused or scrolled-to elements clear of the phone top bar and bottom dock (WCAG 2.4.11). */
+html {
+	scroll-padding-top: 4.5rem;
+	scroll-padding-bottom: 6rem;
+}
+@media (min-width: 64rem) {
+	html {
+		scroll-padding-top: 1rem;
+		scroll-padding-bottom: 1rem;
+	}
+}

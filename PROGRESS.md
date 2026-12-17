@@ -6,8 +6,8 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
 ## Status
 
 - [x] P0 Foundation (2026-12-17, deployed timer-only)
-- [ ] P1 Timer
-- [ ] P2 Accounts
+- [x] P1 Timer (2026-12-17)
+- [x] P2 Accounts (2026-12-17; security review by gemini pending/slow)
 - [ ] P3 WCA
 - [ ] P4 Leaderboards
 - [ ] Gate 1 private beta (user)
@@ -17,7 +17,11 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
 
 ## Blocked on the user (see USER-STEPS.md)
 
-- Supabase prod + staging projects, Google OAuth client, Meta app, WCA OAuth app, Turnstile key.
+- ~~Supabase~~ DONE by manager at user request 2026-12-17: project `slowcubers` (ap-southeast-1, free).
+  Free plan allows 2 projects and aaccup uses one, so NO staging project: staging/load tests use local PGlite.
+  App role `slowcubers_app` (owns tables -> bypasses RLS); DATABASE_URL in ~/.config/slowcubers/env (aws-1 pooler 6543).
+  Migrations NOT yet applied. Storage service key not available via MCP (user step, needed in P5).
+- Google OAuth client, Meta app, WCA OAuth app, Turnstile key.
 
 ## Log
 
@@ -32,3 +36,18 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
   - e2e server port 4317 (4173 is used by another app). Run Playwright only via safe-build.
   - safe-build builds in .build.* temp dirs: ignored by prettier/eslint/git.
   - listing_photos.order column is named position.
+- 2026-12-17 ~14:05: P1 timer (claude-frontend-timer, brief .briefs/p1-timer.md) and P2 accounts server
+  (claude-backend-accounts, brief .briefs/p2-accounts.md) running in parallel on disjoint files.
+  After both: manager wires client sync (timer Dexie -> /api/solves/sync), runs build + Playwright, commits.
+  data-seed/psgc.json added (1732 PSGC rows).
+- 2026-12-17 14:25: !! Next redeploy enables DB mode and runs db:migrate on Supabase. Only redeploy after P2 is
+  verified and committed. P1 e2e: 15 failures sent back to claude-frontend-timer (logs .briefs/p1-e2e-*.log).
+- 2026-12-17 ~14:45: P2 server done (claude-backend-accounts): int 54/54, unit 131/131. Manager applied config fixes:
+  /data/ ignore anchors (me/data page was being ignored by git!), kit csrf trustedOrigins ['*'] + hooks isCrossSiteForm,
+  removed /u/someone from public route test. Running: P1 e2e rerun (.briefs/p1-e2e-run2.log), client sync glue
+  (claude-frontend-timer), dsh-security read-only review (.briefs/p2-security-run.log). Then: full e2e, commit P1+P2,
+  migrate Supabase, redeploy (DB mode).
+- 2026-12-17 ~15:30: P1+P2 verified by manager: check 0/0, lint ok, unit+component 150/150, int 54/54,
+  Playwright 204 passed + sync 30/30 (repeat 2). Manager fixes: SW caches /__data.json (offline 500), welcome/settings
+  inputs bound to local state (values reset on data refresh), html scroll-padding for dock (WCAG 2.4.11),
+  server accepts timeMs 0 only for DNF, test fixes (notice toast, WCA truncation). Known gap: no pull tombstones.

@@ -12,6 +12,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
+			// Kit's origin check would 403 Meta's data-deletion POST; hooks.server.ts (isCrossSiteForm) enforces it for every other route.
+			csrf: { trustedOrigins: ['*'] },
 			csp: {
 				mode: 'auto',
 				directives: {

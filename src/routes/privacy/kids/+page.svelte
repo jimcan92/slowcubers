@@ -1,14 +1,59 @@
-<svelte:head><title>Privacy for kids · SlowCubers</title></svelte:head>
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import LegalHeader from '#lib/legal/LegalHeader.svelte';
 
-<article class="flex max-w-prose flex-col gap-3">
-	<h1 class="text-2xl font-bold">Privacy for kids</h1>
-	<p class="text-sm text-base-content/70">Last updated: 17 December 2026 · Draft</p>
-	<h2 class="mt-4 text-lg font-semibold">Who can join</h2>
-	<p>You must be 13 or older. If you are 13 to 17, ask a parent or guardian before you join.</p>
-	<h2 class="mt-4 text-lg font-semibold">What others see</h2>
+	let { data } = $props();
+</script>
+
+<svelte:head><title>Privacy for young cubers · SlowCubers</title></svelte:head>
+
+<article class="flex max-w-prose flex-col gap-3 text-lg">
+	<LegalHeader title="Privacy for cubers aged 13 to 17" />
+
+	<p>Hi! Here is what happens to your information on SlowCubers, in plain words.</p>
+
+	<h2 class="mt-4 text-xl font-semibold">What we keep</h2>
+	<ul class="list-disc pl-6">
+		<li>Your name and email from Google or Facebook, so you can log in. Nobody else sees them.</li>
+		<li>Your handle and display name. Use a nickname, not your real full name.</li>
+		<li>That you are 13 to 17. We never ask for your birthday.</li>
+		<li>Your city or province, for local rankings.</li>
+		<li>Your solves and best times.</li>
+	</ul>
+
+	<h2 class="mt-4 text-xl font-semibold">What other people can see</h2>
 	<p>
-		Only your display name. Your school shows only if you turn it on. You cannot sell in the store.
+		Only your display name, handle, best times and your city or province. Your school is hidden
+		unless you turn it on, and you can only turn it on if your parent or guardian knows.
 	</p>
-	<h2 class="mt-4 text-lg font-semibold">Deleting</h2>
-	<p>You can delete your account and all your data at any time from Your data.</p>
+
+	<h2 class="mt-4 text-xl font-semibold">What we never do</h2>
+	<ul class="list-disc pl-6">
+		<li>No ads and no tracking.</li>
+		<li>No private messages with strangers on the site.</li>
+		<li>You cannot sell things in the store until you are 18.</li>
+		<li>We never sell your information.</li>
+	</ul>
+
+	<h2 class="mt-4 text-xl font-semibold">You are in control</h2>
+	<ul class="list-disc pl-6">
+		<li>
+			Change your profile any time in <a class="link" href={resolve('/me/settings')}>Settings</a>.
+		</li>
+		<li>
+			Download or delete everything in <a class="link" href={resolve('/me/data')}>Your data</a>.
+		</li>
+		<li>
+			Something feels wrong, or someone bothers you? Tell a parent or a trusted adult, use the
+			Report button, and write to us at
+			{#if data.dpoEmail}<a class="link" href={`mailto:${data.dpoEmail}`}>
+					{data.dpoEmail}
+				</a>{:else}an address to be announced{/if}.
+		</li>
+	</ul>
+
+	<p class="text-base text-base-content/70">
+		The full version is the <a class="link" href={resolve('/privacy')}>privacy notice</a>. It is
+		fine to read it with a parent.
+	</p>
 </article>

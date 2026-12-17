@@ -4,15 +4,49 @@ import { eq } from 'drizzle-orm';
 import { building } from '$app/env';
 import { getAuth } from '#lib/server/auth.ts';
 import { getDb, schema } from '#lib/server/db/index.ts';
-import { needsOnboardingRedirect, withHeaders } from '#lib/server/security.ts';
+import { isFresh } from '#lib/server/session.ts';
+import {
+	isCrossSiteForm,
+	needsOnboardingRedirect,
+	needsRestoreRedirect,
+	withHeaders
+} from '#lib/server/security.ts';
+
+const redirectTo = (location: string) =>
+	withHeaders(new Response(null, { status: 303, headers: { location } }));
+
+const jsonError = (status: number, code: string, message: string) =>
+	withHeaders(
+		new Response(JSON.stringify({ code, message }), {
+			status,
+			headers: { 'content-type': 'application/json' }
+		})
+	);
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
 	event.locals.session = null;
 	event.locals.profile = null;
 
-	const auth = building ? null : await getAuth();
 	const path = event.url.pathname;
+	if (!building && isCrossSiteForm(event.request, event.url)) {
+		return withHeaders(
+			new Response(`Cross-site ${event.request.method} form submissions are forbidden`, {
+				status: 403
+			})
+		);
+	}
+
+	const auth = building ? null : await getAuth();
+
+	if (auth && path === '/api/auth/unlink-account') {
+		// Better Auth also checks this; answering here gives the page a clear reason.
+		const result = await auth.api.getSession({ headers: event.request.headers });
+		if (!result) return jsonError(401, 'UNAUTHORIZED', 'Log in first.');
+		if (!isFresh(result.session)) {
+			return jsonError(403, 'SESSION_NOT_FRESH', 'Log in again to unlink an account.');
+		}
+	}
 
 	if (auth && !path.startsWith('/api/auth/')) {
 		const result = await auth.api.getSession({ headers: event.request.headers });
@@ -28,8 +62,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 					.limit(1);
 				event.locals.profile = profile ?? null;
 			}
-			if (!event.locals.profile && needsOnboardingRedirect(path)) {
-				return withHeaders(new Response(null, { status: 303, headers: { location: '/welcome' } }));
+			const profile = event.locals.profile;
+			if (!profile && needsOnboardingRedirect(path)) return redirectTo('/welcome');
+			if (profile?.status === 'deleted' && needsRestoreRedirect(path)) {
+				return redirectTo('/me/restore');
 			}
 		}
 	}

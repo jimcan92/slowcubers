@@ -1,0 +1,171 @@
+import { randomBytes } from 'node:crypto';
+import { and, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
+import { schema, type Db } from '../db/index.ts';
+import { audit } from '../audit.ts';
+
+export const RESTORE_DAYS = 7;
+export const EXPIRED_LISTING_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function confirmationCode(): string {
+	return randomBytes(12).toString('base64url');
+}
+
+type DeleteKind = 'delete' | 'fb_delete';
+
+/**
+ * Soft-deletes an account: profile hidden, listings hidden, WCA unlinked, every session revoked.
+ * Everything is purged by the purge job after RESTORE_DAYS unless the member restores it.
+ */
+export async function softDeleteAccount(
+	db: Db,
+	userId: string,
+	opts: { kind?: DeleteKind; fbUserId?: string | null; ip?: string | null; now?: Date } = {}
+): Promise<{ code: string }> {
+	const now = opts.now ?? new Date();
+	const code = confirmationCode();
+	await db.transaction(async (tx) => {
+		await tx
+			.update(schema.profiles)
+			.set({
+				status: 'deleted',
+				deletedAt: now,
+				purgeAfter: new Date(now.getTime() + RESTORE_DAYS * DAY_MS)
+			})
+			.where(eq(schema.profiles.userId, userId));
+		await tx
+			.update(schema.listings)
+			.set({ status: 'hidden' })
+			.where(and(eq(schema.listings.sellerId, userId), ne(schema.listings.status, 'hidden')));
+		await tx
+			.update(schema.wcaLinks)
+			.set({ status: 'unlinked', unlinkedAt: now })
+			.where(and(eq(schema.wcaLinks.userId, userId), eq(schema.wcaLinks.status, 'active')));
+		await tx.delete(schema.session).where(eq(schema.session.userId, userId));
+		await tx.insert(schema.dataRequests).values({
+			userId,
+			fbUserId: opts.fbUserId ?? null,
+			kind: opts.kind ?? 'delete',
+			confirmationCode: code,
+			status: 'in_progress'
+		});
+		await audit(tx as unknown as Db, {
+			actorId: userId,
+			action: opts.kind === 'fb_delete' ? 'account.fb_delete' : 'account.delete',
+			target: `user:${userId}`,
+			ip: opts.ip
+		});
+	});
+	return { code };
+}
+
+export type RestoreResult = 'restored' | 'not_deleted' | 'expired';
+
+/** Undo a soft delete within RESTORE_DAYS. Listings stay hidden; WCA must be claimed again. */
+export async function restoreAccount(
+	db: Db,
+	userId: string,
+	opts: { ip?: string | null; now?: Date } = {}
+): Promise<RestoreResult> {
+	const now = opts.now ?? new Date();
+	const [profile] = await db
+		.select()
+		.from(schema.profiles)
+		.where(eq(schema.profiles.userId, userId));
+	if (!profile || profile.status !== 'deleted') return 'not_deleted';
+	if (!profile.purgeAfter || profile.purgeAfter <= now) return 'expired';
+	await db.transaction(async (tx) => {
+		await tx
+			.update(schema.profiles)
+			.set({ status: 'active', deletedAt: null, purgeAfter: null })
+			.where(eq(schema.profiles.userId, userId));
+		await tx
+			.update(schema.dataRequests)
+			.set({ status: 'done', doneAt: now })
+			.where(
+				and(
+					eq(schema.dataRequests.userId, userId),
+					inArray(schema.dataRequests.kind, ['delete', 'fb_delete']),
+					ne(schema.dataRequests.status, 'done')
+				)
+			);
+		await audit(tx as unknown as Db, {
+			actorId: userId,
+			action: 'account.restore',
+			target: `user:${userId}`,
+			ip: opts.ip
+		});
+	});
+	return 'restored';
+}
+
+export interface PurgeResult {
+	users: string[];
+	photoPaths: string[];
+	expiredListings: number;
+}
+
+/**
+ * Hard-deletes accounts past `purge_after` (every row that references the user goes with the
+ * `user` row through ON DELETE CASCADE / SET NULL) and expired listings older than 90 days.
+ * Appeals (no FK) are deleted too. `mod_actions`, `audit_log` and `data_requests` keep the bare user id as abuse/legal records.
+ * Returns the storage paths of deleted photos so the caller can remove the files.
+ */
+export async function purge(db: Db, now = new Date()): Promise<PurgeResult> {
+	const due = await db
+		.select({ userId: schema.profiles.userId })
+		.from(schema.profiles)
+		.where(
+			and(
+				eq(schema.profiles.status, 'deleted'),
+				isNotNull(schema.profiles.purgeAfter),
+				lt(schema.profiles.purgeAfter, now)
+			)
+		);
+	const users = due.map((r) => r.userId);
+	const photoPaths: string[] = [];
+
+	for (const userId of users) {
+		await db.transaction(async (tx) => {
+			const photos = await tx
+				.select({ path: schema.listingPhotos.path })
+				.from(schema.listingPhotos)
+				.innerJoin(schema.listings, eq(schema.listings.id, schema.listingPhotos.listingId))
+				.where(eq(schema.listings.sellerId, userId));
+			photoPaths.push(...photos.map((p) => p.path));
+			await tx.delete(schema.appeals).where(eq(schema.appeals.userId, userId));
+			await tx.delete(schema.user).where(eq(schema.user.id, userId));
+			await tx
+				.update(schema.dataRequests)
+				.set({ status: 'done', doneAt: now })
+				.where(and(eq(schema.dataRequests.userId, userId), ne(schema.dataRequests.status, 'done')));
+			await audit(tx as unknown as Db, {
+				actorId: null,
+				action: 'account.purge',
+				target: `user:${userId}`
+			});
+		});
+	}
+
+	const cutoff = new Date(now.getTime() - EXPIRED_LISTING_DAYS * DAY_MS);
+	const old = await db
+		.select({ id: schema.listings.id })
+		.from(schema.listings)
+		.where(
+			and(
+				eq(schema.listings.status, 'expired'),
+				isNotNull(schema.listings.expiresAt),
+				lt(schema.listings.expiresAt, cutoff)
+			)
+		);
+	if (old.length) {
+		const ids = old.map((l) => l.id);
+		const photos = await db
+			.select({ path: schema.listingPhotos.path })
+			.from(schema.listingPhotos)
+			.where(inArray(schema.listingPhotos.listingId, ids));
+		photoPaths.push(...photos.map((p) => p.path));
+		await db.delete(schema.listings).where(inArray(schema.listings.id, ids));
+	}
+	return { users, photoPaths, expiredListings: old.length };
+}

@@ -7,12 +7,31 @@
 	import ThemePicker from '#lib/components/ThemePicker.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import { LEGAL_LINKS } from '#lib/components/nav.ts';
+	import { afterNavigate, replaceState } from '$app/navigation';
+	import { takeNotice } from '#lib/states/notices.ts';
+	import { timer } from '#lib/states/timer.svelte.ts';
+	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
 
 	let { data, children } = $props();
 
 	const loggedIn = $derived(!!data.user);
 	const isTimer = $derived(page.url.pathname === '/');
+
+	// Solve sync runs for members (logged in with a finished profile) on every page.
+	$effect(() => {
+		timer.setAccount(data.user && data.profile ? data.user.id : null).catch(() => {});
+	});
+
+	afterNavigate(({ to }) => {
+		if (!to?.url) return;
+		const notice = takeNotice(to.url);
+		if (!notice) return;
+		toasts.show(notice.message, { kind: notice.kind, ms: 10_000 });
+		// Same page minus `?notice`: not a navigation to resolve.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		replaceState(notice.clean, page.state);
+	});
 </script>
 
 {#snippet brand()}

@@ -1,24 +1,70 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-const PAGES = ['/', '/login', '/leaderboards', '/store', '/privacy'];
+const PAGES = ['/', '/stats', '/login', '/leaderboards', '/store', '/privacy'];
 const THEMES = ['slowcubers-light', 'slowcubers-dark'];
+
+async function expectNoSeriousViolations(page: Page) {
+	const results = await new AxeBuilder({ page }).analyze();
+	const bad = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+	expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual(
+		[]
+	);
+}
+
+async function useTheme(page: Page, theme: string, settings?: object) {
+	await page.addInitScript(
+		([t, s]) => {
+			localStorage.setItem('slowcubers:theme', t);
+			if (s) localStorage.setItem('slowcubers:timer-settings', s);
+		},
+		[theme, settings ? JSON.stringify(settings) : ''] as const
+	);
+}
 
 for (const theme of THEMES) {
 	for (const path of PAGES) {
 		test(`${path} has no serious a11y violations in ${theme}`, async ({ page }) => {
-			await page.addInitScript((t) => localStorage.setItem('slowcubers:theme', t), theme);
+			await useTheme(page, theme);
 			await page.goto(path);
 			await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
 			await expect(page.locator('main')).toBeVisible();
-
-			const results = await new AxeBuilder({ page }).analyze();
-			const bad = results.violations.filter(
-				(v) => v.impact === 'serious' || v.impact === 'critical'
-			);
-			expect(
-				bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
-			).toEqual([]);
+			await expectNoSeriousViolations(page);
 		});
 	}
+
+	test(`timer while inspecting has no serious a11y violations in ${theme}`, async ({ page }) => {
+		await useTheme(page, theme, { inspection: true, sound: false, preview: false });
+		await page.clock.install();
+		await page.goto('/');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await page.keyboard.down('Space');
+		await page.keyboard.up('Space');
+		await expect(page.getByTestId('phase-label')).toHaveText(/^Inspecting/);
+		await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+		await page.clock.runFor(8050);
+		await expect(page.getByTestId('warning')).toBeVisible();
+		// axe schedules its own timers: let time flow again (inspection still has ~8 s left).
+		await page.clock.resume();
+		await expectNoSeriousViolations(page);
+	});
+
+	test(`timer after a solve and stats with data have no serious a11y violations in ${theme}`, async ({
+		page
+	}) => {
+		await useTheme(page, theme, { inspection: false, sound: false, preview: false });
+		await page.goto('/');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await page.keyboard.down('Space');
+		await page.waitForTimeout(400);
+		await page.keyboard.up('Space');
+		await page.waitForTimeout(200);
+		await page.keyboard.press('KeyS');
+		await expect(page.getByTestId('phase-label')).toHaveText(/^Done/);
+		await expectNoSeriousViolations(page);
+
+		await page.goto('/stats');
+		await expect(page.getByTestId('solve-list')).toBeVisible();
+		await expectNoSeriousViolations(page);
+	});
 }

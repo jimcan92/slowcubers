@@ -1,10 +1,12 @@
 import { betterAuth } from 'better-auth';
+import { eq } from 'drizzle-orm';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import type { RequestEvent } from '@sveltejs/kit';
 import { getRequestEvent } from '$app/server';
 import { env } from './env.ts';
 import { getDb, schema, type Db } from './db/index.ts';
+import { audit, clientIp } from './audit.ts';
 
 const DEV_SECRET = 'slowcubers-dev-secret-not-for-production-0123456789';
 
@@ -104,6 +106,37 @@ function createAuth(db: Db) {
 			useSecureCookies: secure,
 			defaultCookieAttributes: { sameSite: 'lax', httpOnly: true, secure },
 			ipAddress: { ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'] }
+		},
+		databaseHooks: {
+			account: {
+				create: {
+					after: async (account, ctx) => {
+						// A second login method on an existing user is a link (first one is sign-up).
+						const rows = await db
+							.select({ id: schema.account.id })
+							.from(schema.account)
+							.where(eq(schema.account.userId, account.userId));
+						if (rows.length < 2) return;
+						await audit(db, {
+							actorId: account.userId,
+							action: 'account.link',
+							target: account.providerId,
+							ip: ctx?.request ? clientIp(ctx.request) : null
+						});
+					}
+				},
+				delete: {
+					after: async (account, ctx) => {
+						if (!account || ctx?.path !== '/unlink-account') return;
+						await audit(db, {
+							actorId: account.userId,
+							action: 'account.unlink',
+							target: account.providerId,
+							ip: ctx?.request ? clientIp(ctx.request) : null
+						});
+					}
+				}
+			}
 		},
 		plugins: [sveltekitCookies(currentEvent)]
 	});

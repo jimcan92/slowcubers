@@ -5,7 +5,6 @@ const PUBLIC = [
 	'/stats',
 	'/login',
 	'/welcome',
-	'/u/someone',
 	'/leaderboards',
 	'/leaderboards/official',
 	'/store',

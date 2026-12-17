@@ -19,6 +19,44 @@ export function needsOnboardingRedirect(pathname: string): boolean {
 	return true;
 }
 
+/** Paths a member whose account is pending deletion may still open. */
+const DELETED_ALLOWED = [
+	/^\/me\/restore(\/|$)/,
+	/^\/privacy(\/|$)/,
+	/^\/terms(\/|$)/,
+	/^\/store-rules(\/|$)/,
+	/^\/data-deletion(\/|$)/,
+	/^\/api\//,
+	/^\/_app\//
+];
+
+/** Pages a deleted-pending account is sent away from (APIs answer 403 on their own). */
+export function needsRestoreRedirect(pathname: string): boolean {
+	if (DELETED_ALLOWED.some((re) => re.test(pathname))) return false;
+	if (/\.[a-z0-9]+$/i.test(pathname.split('/').pop() ?? '')) return false;
+	return true;
+}
+
+/** Endpoints called server-to-server by third parties (no Origin header). */
+const CSRF_EXEMPT = new Set(['/api/facebook/data-deletion']);
+
+/**
+ * SvelteKit's own CSRF rule, applied in hooks so `/api/facebook/data-deletion` can be exempt
+ * once `kit.csrf.trustedOrigins` is `['*']` (Meta posts a form with no Origin header).
+ */
+export function isCrossSiteForm(request: Request, url: URL): boolean {
+	if (CSRF_EXEMPT.has(url.pathname)) return false;
+	if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false;
+	const type = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+	const formLike =
+		!type ||
+		type === 'application/x-www-form-urlencoded' ||
+		type === 'multipart/form-data' ||
+		type === 'text/plain' ||
+		type === 'text/ping';
+	return formLike && request.headers.get('origin') !== url.origin;
+}
+
 export function securityHeaders(): Record<string, string> {
 	const headers: Record<string, string> = {
 		'X-Content-Type-Options': 'nosniff',

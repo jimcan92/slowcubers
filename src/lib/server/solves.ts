@@ -1,0 +1,282 @@
+import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { effectiveTime, pbProgression } from '#lib/stats-core.ts';
+import { schema, type Db } from './db/index.ts';
+
+export const MAX_BATCH = 100;
+export const MAX_PER_HOUR = 600;
+export const MIN_GAP_MS = 1000;
+export const FUTURE_SKEW_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EARLIEST = Date.UTC(2010, 0, 1);
+
+export const clientSolveSchema = z
+	.object({
+		clientId: z.uuid(),
+		eventId: z.string().min(1).max(10),
+		sessionId: z.string().min(1).max(64).nullish(),
+		timeMs: z.number().int().min(0).lt(DAY_MS),
+		penalty: z.enum(['none', 'plus2', 'dnf']),
+		inspectionMs: z.number().int().min(0).max(60_000).nullish(),
+		scramble: z.string().max(2000),
+		source: z.enum(['timer', 'manual', 'offline']),
+		createdAt: z.number().int().min(EARLIEST)
+	})
+	.refine((s) => s.timeMs > 0 || s.penalty === 'dnf', {
+		message: 'A zero time is only valid for a DNF',
+		path: ['timeMs']
+	});
+
+export type ClientSolve = z.infer<typeof clientSolveSchema>;
+
+export const syncBody = z.object({ solves: z.array(clientSolveSchema).min(1).max(MAX_BATCH) });
+export const deleteBody = z.object({ clientIds: z.array(z.uuid()).min(1).max(500) });
+export const pullQuery = z.object({
+	since: z.coerce.number().int().min(0).default(0),
+	afterId: z.coerce.number().int().min(0).default(0),
+	limit: z.coerce.number().int().min(1).max(500).default(500)
+});
+
+export type SyncResult =
+	| { ok: true; accepted: string[]; duplicates: string[] }
+	| { ok: false; status: 400 | 429; error: string; fields?: Record<string, string[]> };
+
+async function knownEvents(db: Db): Promise<Set<string>> {
+	const rows = await db.select({ id: schema.events.id }).from(schema.events);
+	return new Set(rows.map((r) => r.id));
+}
+
+/** True when the batch has more than one solve per second on average (by createdAt). */
+export function tooDense(createdAts: number[]): boolean {
+	if (createdAts.length < 2) return false;
+	const span = Math.max(...createdAts) - Math.min(...createdAts);
+	return span < (createdAts.length - 1) * MIN_GAP_MS;
+}
+
+export async function syncSolves(
+	db: Db,
+	userId: string,
+	input: ClientSolve[],
+	now = Date.now()
+): Promise<SyncResult> {
+	// Same clientId twice in one batch: keep the first.
+	const seen = new Set<string>();
+	const solves = input.filter((s) => !seen.has(s.clientId) && seen.add(s.clientId));
+
+	const events = await knownEvents(db);
+	const fields: Record<string, string[]> = {};
+	solves.forEach((s, i) => {
+		if (!events.has(s.eventId)) (fields[`solves.${i}.eventId`] ??= []).push('unknown event');
+		if (s.createdAt > now + FUTURE_SKEW_MS) {
+			(fields[`solves.${i}.createdAt`] ??= []).push('in the future');
+		}
+	});
+	if (Object.keys(fields).length) return { ok: false, status: 400, error: 'invalid_body', fields };
+
+	if (tooDense(solves.map((s) => s.createdAt))) {
+		return { ok: false, status: 429, error: 'too_fast' };
+	}
+
+	const ids = solves.map((s) => s.clientId);
+	const existing = await db
+		.select({ clientId: schema.solves.clientId })
+		.from(schema.solves)
+		.where(and(eq(schema.solves.userId, userId), inArray(schema.solves.clientId, ids)));
+	const dupes = new Set(existing.map((r) => r.clientId));
+	const fresh = solves.filter((s) => !dupes.has(s.clientId));
+	if (fresh.length === 0) return { ok: true, accepted: [], duplicates: ids };
+
+	const [{ n }] = await db
+		.select({ n: count() })
+		.from(schema.solves)
+		.where(
+			and(
+				eq(schema.solves.userId, userId),
+				gt(schema.solves.syncedAt, new Date(now - 60 * 60 * 1000))
+			)
+		);
+	if (n + fresh.length > MAX_PER_HOUR) return { ok: false, status: 429, error: 'hourly_limit' };
+
+	const syncedAt = new Date(now);
+	const accepted = await db.transaction(async (tx) => {
+		const sessionIds = await mapSessions(tx as unknown as Db, userId, fresh);
+		const rows = await tx
+			.insert(schema.solves)
+			.values(
+				fresh.map((s) => ({
+					userId,
+					clientId: s.clientId,
+					eventId: s.eventId,
+					sessionId: s.sessionId ? (sessionIds.get(s.sessionId) ?? null) : null,
+					timeMs: s.timeMs,
+					penalty: s.penalty,
+					inspectionMs: s.inspectionMs ?? null,
+					scramble: s.scramble,
+					source: s.source,
+					ranked: false,
+					createdAt: new Date(s.createdAt),
+					syncedAt
+				}))
+			)
+			.onConflictDoNothing({ target: [schema.solves.userId, schema.solves.clientId] })
+			.returning({ clientId: schema.solves.clientId, eventId: schema.solves.eventId });
+		for (const eventId of new Set(rows.map((r) => r.eventId))) {
+			await recomputePbs(tx as unknown as Db, userId, eventId);
+		}
+		return rows.map((r) => r.clientId);
+	});
+	const acceptedSet = new Set(accepted);
+	return { ok: true, accepted, duplicates: ids.filter((id) => !acceptedSet.has(id)) };
+}
+
+/** Client session ids → practice_sessions.id, creating rows for new ones. */
+async function mapSessions(db: Db, userId: string, solves: ClientSolve[]) {
+	const first = new Map<string, string>();
+	for (const s of solves)
+		if (s.sessionId && !first.has(s.sessionId)) first.set(s.sessionId, s.eventId);
+	const map = new Map<string, string>();
+	if (first.size === 0) return map;
+	await db
+		.insert(schema.practiceSessions)
+		.values(
+			[...first].map(([clientId, eventId]) => ({ userId, eventId, clientId, name: 'Session' }))
+		)
+		.onConflictDoNothing();
+	const rows = await db
+		.select({ id: schema.practiceSessions.id, clientId: schema.practiceSessions.clientId })
+		.from(schema.practiceSessions)
+		.where(
+			and(
+				eq(schema.practiceSessions.userId, userId),
+				inArray(schema.practiceSessions.clientId, [...first.keys()])
+			)
+		);
+	for (const r of rows) if (r.clientId) map.set(r.clientId, r.id);
+	return map;
+}
+
+const PB_WINDOWS = [
+	['single', 1],
+	['ao5', 5],
+	['ao12', 12]
+] as const;
+
+/** Rebuilds the user's `ok` PB history for one event from the stored solves. */
+export async function recomputePbs(db: Db, userId: string, eventId: string): Promise<void> {
+	const rows = await db
+		.select({
+			id: schema.solves.id,
+			timeMs: schema.solves.timeMs,
+			penalty: schema.solves.penalty,
+			createdAt: schema.solves.createdAt
+		})
+		.from(schema.solves)
+		.where(and(eq(schema.solves.userId, userId), eq(schema.solves.eventId, eventId)))
+		.orderBy(asc(schema.solves.createdAt), asc(schema.solves.id));
+	const times = rows.map(effectiveTime);
+
+	await db
+		.delete(schema.personalBests)
+		.where(
+			and(
+				eq(schema.personalBests.userId, userId),
+				eq(schema.personalBests.eventId, eventId),
+				eq(schema.personalBests.status, 'ok')
+			)
+		);
+	const values: (typeof schema.personalBests.$inferInsert)[] = [];
+	for (const [kind, window] of PB_WINDOWS) {
+		for (const step of pbProgression(times, window)) {
+			values.push({
+				userId,
+				eventId,
+				kind,
+				valueMs: step.valueMs,
+				solveIds: step.indexes.map((i) => rows[i].id),
+				achievedAt: rows[step.at].createdAt,
+				status: 'ok'
+			});
+		}
+	}
+	if (values.length) await db.insert(schema.personalBests).values(values);
+}
+
+export async function deleteSolves(db: Db, userId: string, clientIds: string[]): Promise<string[]> {
+	return db.transaction(async (tx) => {
+		const rows = await tx
+			.delete(schema.solves)
+			.where(and(eq(schema.solves.userId, userId), inArray(schema.solves.clientId, clientIds)))
+			.returning({ clientId: schema.solves.clientId, eventId: schema.solves.eventId });
+		for (const eventId of new Set(rows.map((r) => r.eventId))) {
+			await recomputePbs(tx as unknown as Db, userId, eventId);
+		}
+		return rows.map((r) => r.clientId);
+	});
+}
+
+export interface PulledSolve extends ClientSolve {
+	syncedAt: number;
+}
+
+export async function pullSolves(
+	db: Db,
+	userId: string,
+	q: z.infer<typeof pullQuery>
+): Promise<{ solves: PulledSolve[]; next: { since: number; afterId: number } | null }> {
+	const since = new Date(q.since);
+	const s = schema.solves;
+	const rows = await db
+		.select({
+			id: s.id,
+			clientId: s.clientId,
+			eventId: s.eventId,
+			sessionId: schema.practiceSessions.clientId,
+			timeMs: s.timeMs,
+			penalty: s.penalty,
+			inspectionMs: s.inspectionMs,
+			scramble: s.scramble,
+			source: s.source,
+			createdAt: s.createdAt,
+			syncedAt: s.syncedAt
+		})
+		.from(s)
+		.leftJoin(schema.practiceSessions, eq(schema.practiceSessions.id, s.sessionId))
+		.where(
+			and(
+				eq(s.userId, userId),
+				or(gt(s.syncedAt, since), and(eq(s.syncedAt, since), gt(s.id, q.afterId)))
+			)
+		)
+		.orderBy(asc(s.syncedAt), asc(s.id))
+		.limit(q.limit);
+	const solves = rows.map((r) => ({
+		clientId: r.clientId,
+		eventId: r.eventId,
+		sessionId: r.sessionId,
+		timeMs: r.timeMs,
+		penalty: r.penalty,
+		inspectionMs: r.inspectionMs,
+		scramble: r.scramble,
+		source: r.source,
+		createdAt: r.createdAt.getTime(),
+		syncedAt: r.syncedAt.getTime()
+	}));
+	const last = rows.at(-1);
+	const next =
+		rows.length === q.limit && last ? { since: last.syncedAt.getTime(), afterId: last.id } : null;
+	return { solves, next };
+}
+
+/** Current PBs (best `ok` value per event and kind). */
+export async function currentPbs(db: Db, userId: string) {
+	const pb = schema.personalBests;
+	return db
+		.select({
+			eventId: pb.eventId,
+			kind: pb.kind,
+			valueMs: sql<number>`min(${pb.valueMs})`.mapWith(Number)
+		})
+		.from(pb)
+		.where(and(eq(pb.userId, userId), eq(pb.status, 'ok')))
+		.groupBy(pb.eventId, pb.kind);
+}

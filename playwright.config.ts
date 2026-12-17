@@ -24,6 +24,7 @@ export default defineConfig({
 			ORIGIN,
 			DATABASE_URL: 'pglite:memory',
 			TEST_AUTH: '1',
+			FACEBOOK_CLIENT_SECRET: 'e2e-fb-secret',
 			BETTER_AUTH_SECRET: 'e2e-test-secret-not-for-production-0123456789abcdef'
 		}
 	},

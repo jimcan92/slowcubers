@@ -205,6 +205,8 @@ export const profiles = pgTable(
 		limitedUntil: ts('limited_until'),
 		deletedAt: ts('deleted_at'),
 		purgeAfter: ts('purge_after'),
+		/** One-off message shown on the next visit, e.g. `fb_removed`. */
+		notice: text('notice'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt()
 	},

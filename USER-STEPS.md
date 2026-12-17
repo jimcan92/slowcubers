@@ -16,24 +16,19 @@ Generate the auth secret once:
 
     echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> ~/.config/slowcubers/env
 
-## 1. Supabase (database + photo storage)
+## 1. Supabase — done by Claude (2026-12-17)
 
-1. https://supabase.com → New project **slowcubers-prod**, region Southeast Asia (Singapore),
-   free tier, strong DB password (save it in your password manager).
-2. Same again for **slowcubers-staging**.
-3. In prod: Project Settings → Database → Connection string → **Transaction pooler** (port 6543).
-   Add to the env file:
+Project `slowcubers` (Singapore, free). `DATABASE_URL` and `BETTER_AUTH_SECRET`
+are already in the env file. No staging project: the free plan allows 2 projects and `aaccup`
+uses the other one, so staging tests run on a local database.
 
-       DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
+One thing left for later (store photos, Phase 5): Supabase dashboard → project slowcubers →
+Project Settings → API Keys → copy the **secret / service_role** key into the env file:
 
-4. Project Settings → API: add
+    SUPABASE_URL=https://<project-ref>.supabase.co
+    SUPABASE_SERVICE_ROLE_KEY=...
 
-       SUPABASE_URL=https://<ref>.supabase.co
-       SUPABASE_SERVICE_ROLE_KEY=<service_role key>   # server only; never in the browser
-
-5. Storage → New bucket `listing-photos`, **Private**.
-6. Put the staging values in `~/.config/slowcubers/env.staging` (same keys) for load tests.
-7. Then tell Claude "Supabase ready": it runs `pnpm db:migrate` against it.
+and create Storage bucket `listing-photos` (Private).
 
 ## 2. Google login
 

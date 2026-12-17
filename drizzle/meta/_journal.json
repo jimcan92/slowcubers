@@ -15,6 +15,20 @@
       "when": 1797486548240,
       "tag": "0001_rls_and_events",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797487464041,
+      "tag": "0002_profile_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797487465371,
+      "tag": "0003_places_seed",
+      "breakpoints": true
     }
   ]
 }
