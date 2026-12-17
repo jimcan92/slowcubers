@@ -51,3 +51,8 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
   Playwright 204 passed + sync 30/30 (repeat 2). Manager fixes: SW caches /__data.json (offline 500), welcome/settings
   inputs bound to local state (values reset on data refresh), html scroll-padding for dock (WCAG 2.4.11),
   server accepts timeMs 0 only for DNF, test fixes (notice toast, WCA truncation). Known gap: no pull tombstones.
+- 2026-12-17 ~15:50: DEPLOYED P1+P2 in DB mode: migrations 0000-0003 applied on Supabase (26 tables, RLS on all,
+  17 events, 1732 places, owner slowcubers_app). Supabase security advisor: only INFO rls_enabled_no_policy (intended).
+  /api/health db=up, RSS ~89 MB. Login still hidden (no Google/FB keys yet).
+  P3 WCA started: claude-backend-wca (.briefs/p3-wca.md). WCA redirect URI changes to /me/wca/callback.
+  Gemini security review of P2 still running (rate-limited free tier).
