@@ -5,10 +5,12 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="robots" content="noindex, nofollow" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
-		<script>
+		<script nonce="%sveltekit.nonce%">
 			// Apply the saved theme before first paint so the page doesn't flash.
 			try {
-				const t = localStorage.getItem('slowcubers:theme');
+				const old = { light: 'slowcubers-light', dark: 'slowcubers-dark' };
+				let t = localStorage.getItem('slowcubers:theme');
+				if (t && old[t]) localStorage.setItem('slowcubers:theme', (t = old[t]));
 				if (t) document.documentElement.setAttribute('data-theme', t);
 			} catch {}
 		</script>

@@ -7,8 +7,13 @@
 		message,
 		confirmLabel = 'Confirm',
 		onconfirm
-	}: { open?: boolean; title: string; message: string; confirmLabel?: string; onconfirm: () => void } =
-		$props();
+	}: {
+		open?: boolean;
+		title: string;
+		message: string;
+		confirmLabel?: string;
+		onconfirm: () => void;
+	} = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 
@@ -36,8 +41,10 @@
 				onclick={() => {
 					onconfirm();
 					open = false;
-				}}>{confirmLabel}</button
+				}}
 			>
+				{confirmLabel}
+			</button>
 		</div>
 	</div>
 	<form method="dialog" class="modal-backdrop"><button>close</button></form>

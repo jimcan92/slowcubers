@@ -6,21 +6,30 @@ cube store listings (listings only, no checkout).
 
 Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user unit `slowcubers`).
 
-## Status (skeleton)
+## Status (Phase 0: foundation)
 
-- `/` landing page
-- `/timer` working timer: cubing.js scrambles for all WCA events, hold-space or touch to
-  start, +2/DNF, Ao5/Ao12/PB and best averages. Solves are kept in `localStorage` only.
-- `/leaderboard`, `/profile`, `/store` placeholders. No accounts and no database yet.
+- `/` timer: cubing.js scrambles for all WCA events, hold-space or touch to start, +2/DNF,
+  Ao5/Ao12/PB. Solves are kept in `localStorage` for now (Phase 1 rewrites it).
+- Layout: bottom dock on phones (Timer, Stats, Ranks, Store, Me), left sidebar from 1024 px,
+  offline banner, focus mode (`ui.focus`) that hides all navigation while timing.
+- Skeleton pages: `/stats`, `/login` (Google and Facebook only), `/welcome`, `/u/[handle]`,
+  `/me/settings`, `/me/wca`, `/me/data`, `/leaderboards`, `/leaderboards/official`, `/store`,
+  `/store/new`, `/store/[id]`, `/store/[id]/edit`, `/store/mine`, `/mod`, `/admin`,
+  `/privacy`, `/privacy/kids`, `/terms`, `/store-rules`, `/data-deletion`.
+- Login required: `/me/*`, `/store/new`, `/store/mine`, `/store/[id]/edit`, `/mod` (mod or
+  admin), `/admin` (admin). Others answer 404 for the wrong role.
+- Old routes redirect (308): `/timer` → `/`, `/leaderboard` → `/leaderboards`,
+  `/profile` → `/me/settings`.
+- Search engines are blocked (`robots.txt`, `noindex` meta) until the public launch.
 
 ## Stack
 
 SvelteKit 3 + Svelte 5 runes, Tailwind 4, daisyUI 5, `@lucide/svelte`, adapter-node, pnpm.
 Imports use `#lib/*` with file extensions.
 
-Themes: a curated set (light, dark, cupcake, synthwave, forest, plus "System") picked in the
-header with colour swatches. To add one, list it in `@plugin 'daisyui'` in `src/app.css` and in
-`THEMES` in `src/lib/states/theme.svelte.ts`. The choice is saved in localStorage and applied
+Themes: `slowcubers-light` (default) and `slowcubers-dark` (teal accent, Inter + JetBrains
+Mono), plus cupcake, synthwave, forest and "System", picked with colour swatches.
+To add one, list it in `src/app.css` and in `THEMES` in `src/lib/states/theme.svelte.ts`. The choice is saved in localStorage and applied
 before first paint by the script in `src/app.html`. Toasts and the confirm dialog are daisyUI
 components in `src/lib/components/`.
 

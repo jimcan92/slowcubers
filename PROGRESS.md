@@ -5,7 +5,7 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
 
 ## Status
 
-- [ ] P0 Foundation
+- [x] P0 Foundation (2026-12-17, deployed timer-only)
 - [ ] P1 Timer
 - [ ] P2 Accounts
 - [ ] P3 WCA
@@ -22,3 +22,13 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
 ## Log
 
 - 2026-12-17: plan copied to `docs/BUILD-PLAN.md`; PLAN.md written. Starting P0.
+- 2026-12-17 P0 done. Codex rate-limited (until 18:05) -> Claude subagents claude-backend + claude-frontend.
+  Verified by manager: check 0/0, lint pass, unit+component 30/30, integration 14/14, Playwright 129/129
+  (3 device projects, axe light+dark). Deployed: CSP, noindex header, /api/health db=off, RSS ~86 MB.
+  Notes for later phases:
+  - SvelteKit 3: never use $env/dynamic/*; server env via src/lib/server/env.ts (proxy over process.env).
+    Handle from @sveltejs/kit/hooks; building from $app/env.
+  - getDb()/getAuth() are async. Test login: POST /api/test/login (TEST_AUTH=1 + pglite only).
+  - e2e server port 4317 (4173 is used by another app). Run Playwright only via safe-build.
+  - safe-build builds in .build.* temp dirs: ignored by prettier/eslint/git.
+  - listing_photos.order column is named position.

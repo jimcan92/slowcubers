@@ -15,7 +15,15 @@
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"test": "node --test scripts/*.test.ts",
+		"lint": "prettier --check . && eslint .",
+		"format": "prettier --write .",
+		"test": "vitest run --project unit --project component",
+		"test:int": "vitest run --project integration",
+		"test:e2e": "playwright test",
+		"test:cov": "vitest run --project unit --project component --coverage",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate": "tsx scripts/migrate.ts",
+		"ci": "bash scripts/ci.sh",
 		"redeploy": "bash scripts/redeploy.sh"
 	},
 	"devDependencies": {

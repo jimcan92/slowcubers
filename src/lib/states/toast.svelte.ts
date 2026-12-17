@@ -10,7 +10,10 @@ let next = 0;
 class Toasts {
 	items = $state<Toast[]>([]);
 
-	show(message: string, opts: { kind?: Toast['kind']; action?: Toast['action']; ms?: number } = {}) {
+	show(
+		message: string,
+		opts: { kind?: Toast['kind']; action?: Toast['action']; ms?: number } = {}
+	) {
 		const id = ++next;
 		this.items.push({ id, message, kind: opts.kind ?? 'info', action: opts.action });
 		setTimeout(() => this.dismiss(id), opts.ms ?? 4000);

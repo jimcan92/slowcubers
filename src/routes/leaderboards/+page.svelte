@@ -14,16 +14,30 @@
 >
 	<div role="tablist" class="tabs tabs-box w-fit">
 		{#each scopes as s (s)}
-			<button role="tab" class={['tab', scope === s && 'tab-active']} aria-selected={scope === s} onclick={() => (scope = s)}>{s}</button>
+			<button
+				role="tab"
+				class={['tab', scope === s ? 'tab-active' : 'text-base-content opacity-100']}
+				aria-selected={scope === s}
+				onclick={() => (scope = s)}
+			>
+				{s}
+			</button>
 		{/each}
 	</div>
 
-	<div class="overflow-x-auto">
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable region must be keyboard-focusable) -->
+	<div class="overflow-x-auto" tabindex="0" role="region" aria-label="Leaderboard table">
 		<table class="table">
 			<thead>
-				<tr><th>#</th><th>Cuber</th><th>{scope}</th><th>Event</th><th>Single</th><th>Average</th></tr>
+				<tr>
+					<th>#</th><th>Cuber</th><th>{scope}</th><th>Event</th><th>Single</th><th>Average</th>
+				</tr>
 			</thead>
 		</table>
 	</div>
-	<EmptyState icon={TrophyIcon} title="No rankings yet" body="Supported events: {EVENTS.map((e) => e.label).join(', ')}." />
+	<EmptyState
+		icon={TrophyIcon}
+		title="No rankings yet"
+		body="Supported events: {EVENTS.map((e) => e.label).join(', ')}."
+	/>
 </ComingSoon>

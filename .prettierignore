@@ -1,0 +1,15 @@
+build/
+.svelte-kit/
+node_modules/
+drizzle/
+coverage/
+test-results/
+playwright-report/
+data/
+.briefs/
+pnpm-lock.yaml
+pnpm-workspace.yaml
+static/
+docs/
+*.md
+.build.*
