@@ -1,0 +1,30 @@
+# systemd USER unit for SlowCubers (no root needed).
+#   cp deploy/slowcubers.service ~/.config/systemd/user/
+#   mkdir -p ~/.config/systemd/user/slowcubers.service.d
+#   cp deploy/memory.conf ~/.config/systemd/user/slowcubers.service.d/
+#   systemctl --user daemon-reload && systemctl --user enable --now slowcubers
+# Tunnel: https://cubers.jimcan.net -> http://localhost:3007.
+[Unit]
+Description=SlowCubers (SvelteKit, adapter-node)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dev/projects/slowcubers
+ExecStart=%h/.nvm/versions/node/v24.4.1/bin/node build/index.js
+Environment=PATH=%h/.nvm/versions/node/v24.4.1/bin:/usr/local/bin:/usr/bin:/bin
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--max-old-space-size=128
+Environment=HOST=127.0.0.1
+Environment=PORT=3007
+Environment=ORIGIN=https://cubers.jimcan.net
+Environment=ADDRESS_HEADER=CF-Connecting-IP
+Environment=BODY_SIZE_LIMIT=512K
+Environment=SHUTDOWN_TIMEOUT=5
+UMask=0077
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
