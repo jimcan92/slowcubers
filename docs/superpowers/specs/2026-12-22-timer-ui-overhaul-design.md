@@ -5,8 +5,10 @@ enough to share in Facebook cubing groups without embarrassment.
 
 **Goals**
 
-- Desktop (from 1024 px): icon rail, session sidebar (stats, solves), big timer, trend graph and
+- Desktop (from 1024 px): icon rail, big timer, right-hand session panel (stats, solves), trend graph and
   scramble drawing, all on one screen without scrolling.
+- Navigation uses the desktop rail or phone tabs, with one theme picker and no drawer. Legal links
+  live in Timer settings and non-timer page footers. Tapping scramble text opens the large scramble dialog.
 - Phone: no scrolling on the timer; bottom tabs (Timer, Solves, Stats); most of the screen is the pad.
 - While solving only the time shows. It glides to the middle of the screen, and back after the stop
 - Solve details: scramble, drawing, +2/DNF, delete, copy. Average details: copy as text.

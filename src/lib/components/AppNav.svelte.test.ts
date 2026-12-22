@@ -19,7 +19,7 @@ describe('AppNav', () => {
 		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Me']);
 	});
 
-	it.each(['menu', 'rail', 'tabs'] as const)('has the same links as a %s', (variant) => {
+	it.each(['rail', 'tabs'] as const)('has the same links as a %s', (variant) => {
 		render(AppNav, { pathname: '/stats', variant });
 		expect(labels()).toEqual(['Timer', 'Solves', 'Stats']);
 		expect(current().map((a) => a.textContent?.trim())).toEqual(['Stats']);

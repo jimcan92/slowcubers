@@ -41,7 +41,7 @@ async function showTimer(page: Page) {
 	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
 }
 
-for (const action of ['close drawer', 'choose theme']) {
+for (const action of ['close scramble', 'choose theme']) {
 	test(`Space starts the timer after a pointer ${action}`, async ({ page }) => {
 		await page.addInitScript(() =>
 			localStorage.setItem(
@@ -51,19 +51,18 @@ for (const action of ['close drawer', 'choose theme']) {
 		);
 		await page.goto('/');
 		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
-		if (action === 'close drawer') {
-			await page.getByRole('button', { name: 'Open menu' }).click();
-			const close = page.getByRole('button', { name: 'Close menu', exact: true });
-			await expect(close).toBeFocused();
-			await close.click();
-			await expect(page.locator('.drawer-content')).not.toHaveAttribute('inert');
+		if (action === 'close scramble') {
+			const scramble = page.getByTestId('scramble');
+			await expect(scramble).toHaveAttribute('aria-haspopup', 'dialog');
+			await scramble.click();
+			const dialog = page.getByRole('dialog', { name: 'Scramble', exact: true });
+			await expect(dialog).toBeVisible();
+			await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+			await expect(dialog).toBeHidden();
+			await expect(scramble).not.toBeFocused();
 		} else {
-			// On phones the timer's header has no room for it: the menu has the theme picker.
-			const inMenu = !(await page.getByLabel('Theme', { exact: true }).isVisible());
-			if (inMenu) await page.getByRole('button', { name: 'Open menu' }).click();
 			await page.getByLabel('Theme', { exact: true }).click();
 			await page.getByRole('button', { name: 'SlowCubers Dark', exact: true }).click();
-			if (inMenu) await page.getByRole('button', { name: 'Close menu', exact: true }).click();
 		}
 		await page.keyboard.down('Space');
 		await expect(label(page)).toHaveText('Release to start');
@@ -419,3 +418,37 @@ for (const event of ['333', '777', 'minx']) {
 		).toEqual([0, 0]);
 	});
 }
+
+test('desktop session panel follows the timer on its right', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/');
+	const timer = page.getByRole('region', { name: 'Timer', exact: true });
+	const session = page.getByRole('complementary', { name: 'Session', exact: true });
+	await expect(session).toBeVisible();
+	const timerBounds = (await timer.boundingBox())!;
+	const sessionBounds = (await session.boundingBox())!;
+	expect(sessionBounds.x).toBeGreaterThanOrEqual(timerBounds.x + timerBounds.width);
+	await expect(
+		page.locator('section[aria-label="Timer"] + aside[aria-label="Session"]')
+	).toHaveCount(1);
+});
+
+test('timer settings keeps the legal and source links reachable', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Timer settings', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Timer settings', exact: true });
+	await expect(dialog).toBeVisible();
+	const legal = dialog.getByRole('navigation', { name: 'Legal', exact: true });
+	for (const [name, href] of [
+		['Privacy', '/privacy'],
+		['Kids privacy', '/privacy/kids'],
+		['Terms', '/terms'],
+		['Store rules', '/store-rules'],
+		['Source code (AGPL-3.0)', 'https://github.com/jimcan92/slowcubers']
+	]) {
+		const link = legal.getByRole('link', { name, exact: true });
+		await link.scrollIntoViewIfNeeded();
+		await expect(link).toBeInViewport();
+		await expect(link).toHaveAttribute('href', href);
+	}
+});
