@@ -8,7 +8,7 @@ vi.mock('#lib/timer/scrambler.ts', () => ({ drawScramble: draw }));
 const SVG =
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="5" fill="#fff"/></svg>';
 
-function setup(props: Partial<{ eventId: string; scramble: string }> = {}) {
+function setup(props: Partial<{ eventId: string; scramble: string; onclick: () => void }> = {}) {
 	return render(ScramblePreview, {
 		props: { eventId: 'pyram', scramble: "U L R' B", ...props }
 	});
@@ -32,6 +32,18 @@ describe('ScramblePreview', () => {
 		expect(decodeURIComponent(src.split(',')[1])).toBe(SVG);
 		// The SVG never becomes live DOM.
 		expect(document.querySelector('svg')).toBeNull();
+	});
+
+	it('is a button only when it can be enlarged', async () => {
+		draw.mockResolvedValue(SVG);
+		const { unmount } = setup();
+		await screen.findByTestId('scramble-image');
+		expect(screen.queryByRole('button')).toBeNull();
+		unmount();
+		const onclick = vi.fn();
+		setup({ onclick });
+		(await screen.findByRole('button', { name: 'Pyraminx after this scramble' })).click();
+		expect(onclick).toHaveBeenCalledOnce();
 	});
 
 	it('shows the failed state when drawing fails', async () => {

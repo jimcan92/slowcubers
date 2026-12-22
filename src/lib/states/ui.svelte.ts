@@ -2,6 +2,8 @@ import type { Snippet } from 'svelte';
 import type { StatKey } from '#lib/timer/stats.ts';
 
 class UiState {
+	/** Phones: the solves take the timer's place. Never saved, unlike the desktop panel setting. */
+	panel = $state(false);
 	/** True from inspection to the stop: everything but the timer is hidden. */
 	focus = $state(false);
 	/** Controls a page puts in the phone header, in place of the brand. */

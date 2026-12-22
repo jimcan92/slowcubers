@@ -5,7 +5,13 @@ import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 import ListIcon from '@lucide/svelte/icons/list';
 import UserIcon from '@lucide/svelte/icons/user';
 
-export type NavItem = { href: string; label: string; icon: Component; match: string[] };
+export type NavItem = {
+	/** Left out for Solves, which is a button: it shows or hides the panel on the timer page. */
+	href?: string;
+	label: string;
+	icon: Component;
+	match: string[];
+};
 
 /**
  * Ranks and Store are left out until they have something to show; their pages still answer.
@@ -14,7 +20,7 @@ export type NavItem = { href: string; label: string; icon: Component; match: str
 export function navItems({ loggedIn = false, canLogin = false } = {}): NavItem[] {
 	const items: NavItem[] = [
 		{ href: resolve('/'), label: 'Timer', icon: TimerIcon, match: ['/'] },
-		{ href: resolve('/solves'), label: 'Solves', icon: ListIcon, match: ['/solves'] },
+		{ label: 'Solves', icon: ListIcon, match: [] },
 		{ href: resolve('/stats'), label: 'Stats', icon: ChartLineIcon, match: ['/stats'] }
 	];
 	if (loggedIn || canLogin) {

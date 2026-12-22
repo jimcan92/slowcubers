@@ -76,6 +76,17 @@ describe('TimerState', () => {
 		});
 	});
 
+	it('keeps the panel shown unless it was hidden, across reloads', async () => {
+		expect(readSettings({}).panel).toBe(true);
+		expect(readSettings({ panel: 'no' as never }).panel).toBe(true);
+		const t = make();
+		await t.init();
+		t.saveSettings({ panel: false });
+		const again = make();
+		await again.init();
+		expect(again.settings.panel).toBe(false);
+	});
+
 	it('imports a file and opens the session it went to', async () => {
 		const t = make();
 		await t.init();

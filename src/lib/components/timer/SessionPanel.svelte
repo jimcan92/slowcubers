@@ -17,6 +17,7 @@
 	}
 </script>
 
+<!-- On short screens the solves keep some room, and whatever holds the panel scrolls. -->
 <div class={['flex flex-col gap-4', scroll && 'h-full min-h-0']}>
 	<SessionPicker
 		sessions={timer.sessions}
@@ -26,7 +27,7 @@
 		onrename={(id, name) => timer.renameSession(id, name)}
 	/>
 	<StatTable stats={timer.stats} eventId={timer.eventId} onpick={pickStat} />
-	<div class={['flex flex-col border-t border-base-300 pt-3', scroll && 'min-h-0 flex-1']}>
+	<div class={['flex flex-col border-t border-base-300 pt-3', scroll && 'min-h-40 flex-1']}>
 		{#if timer.solves.length}
 			<p class="px-2 pb-2 text-sm text-base-content/70">
 				{timer.stats.count - timer.stats.dnfs}/{timer.stats.count} solves · mean
