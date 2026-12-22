@@ -155,6 +155,16 @@ describe('TimerMachine with inspection', () => {
 		expect(s.solves).toEqual([]);
 	});
 
+	it('a lost touch goes back to the inspection, however long the hold', () => {
+		const s = setup();
+		s.m.press(s.at(0));
+		s.m.release(s.at(50));
+		s.m.press(s.at(1000));
+		s.m.release(s.at(2000), true);
+		expect(s.m.phase).toBe('inspecting');
+		expect(s.solves).toEqual([]);
+	});
+
 	it('cancel does nothing while running or idle', () => {
 		const s = startAfterInspection(5000);
 		s.m.cancel();

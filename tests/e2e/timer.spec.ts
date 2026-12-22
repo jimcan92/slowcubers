@@ -594,3 +594,56 @@ test('the scramble in the details of a solve opens larger and closes back to the
 	await expect(large).toBeHidden();
 	await expect(details).toBeVisible();
 });
+
+test('phones: back during the inspection cancels it and stays on the timer', async ({
+	page
+}, info) => {
+	test.skip(info.project.name === 'desktop-chromium', 'back is guarded on touch screens');
+	await page.goto('/stats');
+	await open(page);
+	const pad = page.locator('button', { has: page.getByTestId('time') });
+	const tap = async () => {
+		await pad.tap();
+		await expect(label(page)).toHaveText(/^Inspecting/);
+	};
+	for (let i = 0; i < 2; i++) {
+		await tap();
+		await page.evaluate(() => history.back());
+		await expect(label(page)).toHaveText(/^Tap to inspect/);
+		expect(new URL(page.url()).pathname).toBe('/');
+	}
+	// An inspection that ends by itself leaves no extra entry behind.
+	await tap();
+	await page.clock.runFor(17_050);
+	await expect(time(page)).toHaveText('DNF');
+	await page.waitForTimeout(300);
+	await page.evaluate(() => history.back());
+	await expect
+		.poll(async () => {
+			await page.clock.runFor(50).catch(() => {});
+			return new URL(page.url()).pathname;
+		})
+		.toBe('/stats');
+});
+
+test('a hold taken over by a system gesture does not start the solve', async ({ page }) => {
+	await open(page, { inspection: false });
+	const pad = page.locator('button', { has: page.getByTestId('time') });
+	const touch = { pointerType: 'touch', pointerId: 1, isPrimary: true, bubbles: true };
+	await pad.dispatchEvent('pointerdown', touch);
+	await page.clock.runFor(400);
+	await expect(label(page)).toHaveText('Release to start');
+	await pad.dispatchEvent('pointercancel', touch);
+	await expect(label(page)).not.toHaveText('Solving');
+	await expect(time(page)).toHaveText('0.00');
+});
+
+test('phones: an icon opens the scramble drawing, also on a short screen', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 600 });
+	await open(page);
+	await page.getByRole('button', { name: 'Show scramble drawing' }).click();
+	const large = page.getByRole('dialog', { name: 'Scramble', exact: true });
+	await expect(large.getByTestId('scramble-image')).toBeVisible();
+	await large.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(large).toBeHidden();
+});

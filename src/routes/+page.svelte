@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { pushState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -35,6 +36,7 @@
 	let touch = $state(false);
 	let padSolveId = $state<string>();
 	let scrambleRun = 0;
+	let pad = $state<TimerPad>();
 	/** The last input was a mouse or touch, not the keyboard. */
 	let pointer = false;
 
@@ -62,7 +64,33 @@
 		}
 	}
 
+	/**
+	 * On touch screens an inspection gets its own history entry, so going back cancels it instead of
+	 * leaving the page. `leaving`: we go back ourselves to drop the entry once the solve is over.
+	 */
+	let guard: 'none' | 'on' | 'leaving' = 'none';
+	let phase: Phase = 'idle';
+
+	/** Runs on the finger's release: browsers skip entries made before a real tap. */
+	function guardBack() {
+		if (!touch || phase !== 'inspecting' || guard !== 'none') return;
+		guard = 'on';
+		pushState('', {});
+	}
+
+	function onpopstate() {
+		const back = guard === 'on';
+		guard = 'none';
+		if (back) pad?.cancel();
+		else guardBack();
+	}
+
 	function onphase(p: Phase) {
+		phase = p;
+		if (guard === 'on' && (p === 'idle' || p === 'stopped')) {
+			guard = 'leaving';
+			history.back();
+		}
 		ui.focus = p === 'inspecting' || p === 'holding' || p === 'ready' || p === 'running';
 		// Keep the display on during inspection and the solve.
 		void keepAwake(ui.focus);
@@ -154,6 +182,8 @@
 
 <svelte:window
 	{onkeydown}
+	{onpopstate}
+	onpointerup={guardBack}
 	onpointerdowncapture={() => (pointer = true)}
 	onclickcapture={(e) => (e.target as HTMLElement).closest('button, a, summary') && releaseFocus(e)}
 	onchange={releaseFocus}
@@ -222,6 +252,7 @@
 					{scramble}
 					loading={scrambling}
 					size={timer.settings.scrambleSize}
+					drawing={!desktop.current || !timer.settings.preview || manual}
 					onnext={nextScramble}
 				/>
 			</div>
@@ -236,6 +267,7 @@
 			</div>
 		{:else}
 			<TimerPad
+				bind:this={pad}
 				inspection={usesInspection(timer.eventId, timer.settings.inspection)}
 				disabled={!scramble || panelOnly}
 				sound={timer.settings.sound}

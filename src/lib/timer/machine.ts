@@ -110,15 +110,15 @@ export class TimerMachine {
 		}
 	}
 
-	/** Key up / pointer up. */
-	release(t = this.now()) {
+	/** Key up / pointer up. `lost`: the system took the touch (a back swipe), so never start. */
+	release(t = this.now(), lost = false) {
 		if (this.ignoreRelease) {
 			this.ignoreRelease = false;
 			return;
 		}
 		if (!this.isHolding) return;
 		if (this.tick(t)) return;
-		if (t - this.holdStart >= this.holdMs) {
+		if (!lost && t - this.holdStart >= this.holdMs) {
 			this.start(t);
 		} else {
 			this.set(this.holdFrom);

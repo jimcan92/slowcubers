@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ImageIcon from '@lucide/svelte/icons/image';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import Moves from './Moves.svelte';
 	import ScrambleModal from './ScrambleModal.svelte';
@@ -10,6 +11,7 @@
 		scramble,
 		loading,
 		size = 'm',
+		drawing = false,
 		onnext
 	}: {
 		/** The large view is open. */ zoomed?: boolean;
@@ -17,6 +19,8 @@
 		scramble: string;
 		loading: boolean;
 		size?: Size;
+		/** Add a button for the drawing, where the page may not show it. */
+		drawing?: boolean;
 		onnext: () => void;
 	} = $props();
 
@@ -65,6 +69,19 @@
 		>
 			<RefreshCwIcon class={['size-5', loading && 'motion-safe:animate-spin']} />
 		</button>
+		{#if drawing}
+			<button
+				type="button"
+				class="btn btn-square btn-ghost"
+				aria-label="Show scramble drawing"
+				title="Show scramble drawing"
+				aria-haspopup="dialog"
+				onclick={() => (zoomed = true)}
+				disabled={!scramble}
+			>
+				<ImageIcon class="size-5" />
+			</button>
+		{/if}
 	</div>
 </div>
 

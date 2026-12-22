@@ -148,11 +148,18 @@
 		if (machine.active) loop();
 	}
 
-	function release(t: number) {
+	function release(t: number, lost = false) {
 		clearTimeout(holdTimer);
-		machine.release(t);
+		machine.release(t, lost);
 		sync();
 		if (machine.active) loop();
+	}
+
+	/** Abandon an inspection or hold; a running solve goes on. */
+	export function cancel() {
+		clearTimeout(holdTimer);
+		machine.cancel();
+		sync();
 	}
 
 	function isField(target: EventTarget | null): boolean {
@@ -180,8 +187,7 @@
 		if (e.key === 'Escape') {
 			if (machine.active) {
 				e.preventDefault();
-				machine.cancel();
-				sync();
+				cancel();
 			}
 			return;
 		}
@@ -301,7 +307,7 @@
 	]}
 	{onpointerdown}
 	{onpointerup}
-	onpointercancel={onpointerup}
+	onpointercancel={(e) => release(stamp(e), true)}
 	oncontextmenu={(e) => e.preventDefault()}
 >
 	<!-- Everything around the pad hides while active, so the pad's middle is no longer the screen's:
