@@ -3,12 +3,12 @@ import { isPhone, panel, showSolves, tabs } from './helpers.ts';
 
 const SETTINGS = 'slowcubers:timer-settings';
 
-async function open(page: Page, { inspection = true, hideTime = false } = {}) {
+async function open(page: Page, { inspection = true, hideTime = false, preview = false } = {}) {
 	await page.addInitScript(
 		([key, value]) => {
 			if (!localStorage.getItem(key)) localStorage.setItem(key, value);
 		},
-		[SETTINGS, JSON.stringify({ inspection, hideTime, sound: false, preview: false })]
+		[SETTINGS, JSON.stringify({ inspection, hideTime, sound: false, preview })]
 	);
 	await page.clock.install();
 	await page.goto('/');
@@ -638,12 +638,18 @@ test('a hold taken over by a system gesture does not start the solve', async ({ 
 	await expect(time(page)).toHaveText('0.00');
 });
 
-test('phones: an icon opens the scramble drawing, also on a short screen', async ({ page }) => {
-	await page.setViewportSize({ width: 360, height: 600 });
-	await open(page);
-	await page.getByRole('button', { name: 'Show scramble drawing' }).click();
-	const large = page.getByRole('dialog', { name: 'Scramble', exact: true });
-	await expect(large.getByTestId('scramble-image')).toBeVisible();
-	await large.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(large).toBeHidden();
-});
+for (const height of [540, 600, 800]) {
+	test(`phone ${height}px high: one drawing at the bottom opens large`, async ({ page }) => {
+		await page.setViewportSize({ width: 360, height });
+		await open(page, { preview: true });
+		const small = page.getByTitle('Show drawing larger');
+		await expect(small).toHaveCount(1);
+		await expect(small).toBeInViewport({ ratio: 1 });
+		expect((await small.boundingBox())!.y).toBeGreaterThan((await time(page).boundingBox())!.y);
+		await small.click();
+		const large = page.getByRole('dialog', { name: 'Scramble', exact: true });
+		await expect(large.getByTestId('scramble-image')).toBeVisible();
+		await large.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(large).toBeHidden();
+	});
+}
