@@ -21,7 +21,8 @@ export function normalizePenalty(p: string): Penalty {
 	return 'none';
 }
 
-function compare(a: Result, b: Result): number {
+/** Sort order for results: fastest first, DNF last. */
+export function compareResults(a: Result, b: Result): number {
 	if (a === null) return b === null ? 0 : 1;
 	if (b === null) return -1;
 	return a - b;
@@ -39,7 +40,7 @@ export function trimCount(n: number): number {
  */
 export function averageOf(results: Result[], n: number): Result | undefined {
 	if (n < 3 || results.length < n) return undefined;
-	const sorted = results.slice(-n).sort(compare);
+	const sorted = results.slice(-n).sort(compareResults);
 	const trim = trimCount(n);
 	const kept = sorted.slice(trim, n - trim);
 	if (kept.some((r) => r === null)) return null;
@@ -64,33 +65,67 @@ export function mean(results: Result[]): Result | undefined {
 
 export function best(results: Result[]): Result | undefined {
 	if (results.length === 0) return undefined;
-	return results.slice().sort(compare)[0];
+	return results.slice().sort(compareResults)[0];
 }
 
-type Window = (results: Result[], n: number) => Result | undefined;
+/**
+ * `averageOf` the last `n` results after every solve, in one pass: the window stays sorted,
+ * so a long session costs O(solves × n) instead of re-sorting for every solve.
+ */
+export function rollingAverage(results: Result[], n: number): (Result | undefined)[] {
+	const trim = trimCount(n);
+	// DNF sorts last.
+	const value = (r: Result) => (r === null ? Infinity : r);
+	const window: number[] = [];
+	const find = (v: number) => {
+		let lo = 0;
+		let hi = window.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (window[mid] < v) lo = mid + 1;
+			else hi = mid;
+		}
+		return lo;
+	};
+	return results.map((r, i) => {
+		if (i >= n) window.splice(find(value(results[i - n])), 1);
+		window.splice(find(value(r)), 0, value(r));
+		if (n < 3 || i < n - 1) return undefined;
+		let sum = 0;
+		for (let k = trim; k < n - trim; k++) sum += window[k];
+		return sum === Infinity ? null : Math.round(sum / (n - 2 * trim));
+	});
+}
 
-function rolling(results: Result[], n: number, fn: Window): (Result | undefined)[] {
-	const out: (Result | undefined)[] = [];
-	for (let end = 1; end <= results.length; end++) out.push(fn(results.slice(0, end), n));
-	return out;
+/** `meanOf` the last `n` results after every solve. */
+export function rollingMean(results: Result[], n: number): (Result | undefined)[] {
+	return results.map((_, i) =>
+		i < n - 1 ? undefined : meanOf(results.slice(i - n + 1, i + 1), n)
+	);
+}
+
+/** Index of the first best value; undefined when there is none. */
+function bestIndex(values: (Result | undefined)[]): number | undefined {
+	let at: number | undefined;
+	values.forEach((v, i) => {
+		if (v === undefined) return;
+		if (at === undefined || compareResults(v, values[at] as Result) < 0) at = i;
+	});
+	return at;
 }
 
 function bestOf(values: (Result | undefined)[]): Result | undefined {
-	let top: Result | undefined;
-	for (const v of values) {
-		if (v === undefined) continue;
-		if (top === undefined || compare(v, top) < 0) top = v;
-	}
-	return top;
+	const at = bestIndex(values);
+	return at === undefined ? undefined : values[at];
 }
 
 /** Best rolling average of `n` across the whole session. */
 export function bestAverage(results: Result[], n: number): Result | undefined {
-	return bestOf(rolling(results, n, averageOf));
+	return bestOf(rollingAverage(results, n));
 }
 
 export function bestMean(results: Result[], n: number): Result | undefined {
-	return bestOf(rolling(results, n, meanOf));
+	return bestOf(rollingMean(results, n));
 }
 
 export interface Stat {
@@ -98,33 +133,44 @@ export interface Stat {
 	best: Result | undefined;
 }
 
-export interface SessionStats {
+export const STAT_KEYS = ['single', 'mo3', 'ao5', 'ao12', 'ao50', 'ao100'] as const;
+export type StatKey = (typeof STAT_KEYS)[number];
+
+export interface SessionStats extends Record<StatKey, Stat> {
 	count: number;
 	dnfs: number;
-	single: Stat;
-	mo3: Stat;
-	ao5: Stat;
-	ao12: Stat;
-	ao50: Stat;
-	ao100: Stat;
 	mean: Result | undefined;
+	/** Index of the solve that finished each best (first time it was reached). */
+	bestAt: Record<StatKey, number | undefined>;
+	/** Ao5 and Ao12 after every solve. */
+	series: { ao5: (Result | undefined)[]; ao12: (Result | undefined)[] };
 }
 
 export function sessionStats(results: Result[]): SessionStats {
-	const avg = (n: number): Stat => ({
-		current: averageOf(results, n),
-		best: bestAverage(results, n)
-	});
+	const rolling: Record<StatKey, (Result | undefined)[]> = {
+		single: results,
+		mo3: rollingMean(results, 3),
+		ao5: rollingAverage(results, 5),
+		ao12: rollingAverage(results, 12),
+		ao50: rollingAverage(results, 50),
+		ao100: rollingAverage(results, 100)
+	};
+	const stat = {} as Record<StatKey, Stat>;
+	const bestAt = {} as SessionStats['bestAt'];
+	for (const key of STAT_KEYS) {
+		const at = (bestAt[key] = bestIndex(rolling[key]));
+		stat[key] = {
+			current: rolling[key].at(-1),
+			best: at === undefined ? undefined : rolling[key][at]
+		};
+	}
 	return {
+		...stat,
 		count: results.length,
 		dnfs: results.filter((r) => r === null).length,
-		single: { current: results.at(-1), best: best(results) },
-		mo3: { current: meanOf(results, 3), best: bestMean(results, 3) },
-		ao5: avg(5),
-		ao12: avg(12),
-		ao50: avg(50),
-		ao100: avg(100),
-		mean: mean(results)
+		mean: mean(results),
+		bestAt,
+		series: { ao5: rolling.ao5, ao12: rolling.ao12 }
 	};
 }
 
@@ -153,11 +199,12 @@ export function pbHistory(results: Result[]): PbPoint[] {
 			points.push({ index, kind, value });
 		}
 	};
+	const ao5 = rollingAverage(results, 5);
+	const ao12 = rollingAverage(results, 12);
 	for (let i = 0; i < results.length; i++) {
-		const upTo = results.slice(0, i + 1);
 		consider(i, 'single', results[i]);
-		consider(i, 'ao5', averageOf(upTo, 5));
-		consider(i, 'ao12', averageOf(upTo, 12));
+		consider(i, 'ao5', ao5[i]);
+		consider(i, 'ao12', ao12[i]);
 	}
 	return points;
 }

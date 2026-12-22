@@ -5,6 +5,16 @@
 	themes: all;
 }
 
+/* Trend chart lines, checked for contrast and colour blindness; other themes use primary/secondary. */
+[data-theme='slowcubers-light'] {
+	--chart-1: #009689;
+	--chart-2: #4f39f6;
+}
+[data-theme='slowcubers-dark'] {
+	--chart-1: #009f8f;
+	--chart-2: #7c86ff;
+}
+
 /* Teal accent. Text pairs are >= 4.5:1, UI/icon pairs >= 3:1. */
 @plugin 'daisyui/theme' {
 	name: 'slowcubers-light';

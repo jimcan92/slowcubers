@@ -1,15 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="slowcubers-dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="robots" content="noindex, nofollow" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
+		<!-- Here and not in a page: the timer is not server-rendered, and link crawlers run no scripts.
+		     hooks.server.ts fills in the origin, as these must be absolute. -->
+		<meta
+			name="description"
+			content="Free cube timer with official-style scrambles for every WCA event, averages and stats. Works offline, no account needed."
+		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="SlowCubers" />
+		<meta property="og:title" content="SlowCubers: cube timer" />
+		<meta
+			property="og:description"
+			content="Free cube timer with official-style scrambles for every WCA event, averages and stats. Works offline, no account needed."
+		/>
+		<meta property="og:url" content="__ORIGIN__/" />
+		<meta property="og:image" content="__ORIGIN__/og.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="The SlowCubers timer" />
+		<meta name="twitter:card" content="summary_large_image" />
 		<script nonce="%sveltekit.nonce%">
 			// Apply the saved theme before first paint so the page doesn't flash.
 			try {
 				const t = localStorage.getItem('slowcubers:theme');
-				if (t) document.documentElement.setAttribute('data-theme', t);
+				if (t === 'system') document.documentElement.removeAttribute('data-theme');
+				else if (t) document.documentElement.setAttribute('data-theme', t);
 			} catch {}
 		</script>
 		%sveltekit.head%

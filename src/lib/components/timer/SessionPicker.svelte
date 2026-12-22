@@ -6,15 +6,18 @@
 	let {
 		sessions,
 		value,
+		compact = false,
 		onselect,
-		oncreate,
-		onrename
+		oncreate = () => {},
+		onrename = () => {}
 	}: {
 		sessions: StoredSession[];
 		value: string;
+		/** Only the select, for the phone header. */
+		compact?: boolean;
 		onselect: (id: string) => void;
-		oncreate: (name: string) => void;
-		onrename: (id: string, name: string) => void;
+		oncreate?: (name: string) => void;
+		onrename?: (id: string, name: string) => void;
 	} = $props();
 
 	let dialog = $state<HTMLDialogElement>();
@@ -39,32 +42,38 @@
 	}
 </script>
 
-<div class="flex items-center gap-1">
-	<label class="select w-52">
-		<span class="label">Session</span>
-		<select {value} onchange={(e) => onselect(e.currentTarget.value)}>
-			{#each sessions as s (s.id)}
-				<option value={s.id}>{s.name}</option>
-			{/each}
-		</select>
-	</label>
-	<button
-		type="button"
-		class="btn btn-square btn-ghost"
-		aria-label="New session"
-		onclick={() => open('create')}
+<div class={['flex min-w-0 items-center gap-1', compact && 'flex-1']}>
+	<select
+		class="select min-w-0 flex-1"
+		aria-label="Session"
+		{value}
+		onchange={(e) => onselect(e.currentTarget.value)}
 	>
-		<PlusIcon class="size-5" />
-	</button>
-	<button
-		type="button"
-		class="btn btn-square btn-ghost"
-		aria-label="Rename session"
-		onclick={() => open('rename')}
-		disabled={!current}
-	>
-		<PencilIcon class="size-5" />
-	</button>
+		{#each sessions as s (s.id)}
+			<option value={s.id}>{s.name}</option>
+		{/each}
+	</select>
+	{#if !compact}
+		<button
+			type="button"
+			class="btn btn-square btn-ghost"
+			aria-label="New session"
+			title="New session"
+			onclick={() => open('create')}
+		>
+			<PlusIcon class="size-5" />
+		</button>
+		<button
+			type="button"
+			class="btn btn-square btn-ghost"
+			aria-label="Rename session"
+			title="Rename session"
+			onclick={() => open('rename')}
+			disabled={!current}
+		>
+			<PencilIcon class="size-5" />
+		</button>
+	{/if}
 </div>
 
 <dialog bind:this={dialog} class="modal" aria-labelledby="session-dialog-title">

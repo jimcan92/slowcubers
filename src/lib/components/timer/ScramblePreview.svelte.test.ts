@@ -8,12 +8,10 @@ vi.mock('#lib/timer/scrambler.ts', () => ({ drawScramble: draw }));
 const SVG =
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="5" fill="#fff"/></svg>';
 
-function setup(props: Partial<{ eventId: string; scramble: string; open: boolean }> = {}) {
-	const ontoggle = vi.fn();
-	const r = render(ScramblePreview, {
-		props: { eventId: 'pyram', scramble: "U L R' B", open: true, ontoggle, ...props }
+function setup(props: Partial<{ eventId: string; scramble: string }> = {}) {
+	return render(ScramblePreview, {
+		props: { eventId: 'pyram', scramble: "U L R' B", ...props }
 	});
-	return { ...r, ontoggle };
 }
 
 beforeEach(() => {
@@ -34,12 +32,6 @@ describe('ScramblePreview', () => {
 		expect(decodeURIComponent(src.split(',')[1])).toBe(SVG);
 		// The SVG never becomes live DOM.
 		expect(document.querySelector('svg')).toBeNull();
-	});
-
-	it('does not draw while closed', () => {
-		setup({ open: false });
-		expect(draw).not.toHaveBeenCalled();
-		expect(screen.queryByTestId('scramble-image')).toBeNull();
 	});
 
 	it('shows the failed state when drawing fails', async () => {
@@ -63,13 +55,5 @@ describe('ScramblePreview', () => {
 		expect(decodeURIComponent(screen.getByTestId('scramble-image').getAttribute('src')!)).toContain(
 			'#000'
 		);
-	});
-
-	it('reports toggles', async () => {
-		const { ontoggle, container } = setup({ open: false });
-		const details = container.querySelector('details')!;
-		details.open = true;
-		details.dispatchEvent(new Event('toggle'));
-		expect(ontoggle).toHaveBeenCalledWith(true);
 	});
 });

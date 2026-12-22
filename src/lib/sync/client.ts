@@ -65,7 +65,8 @@ function payload(s: StoredSolve) {
 		penalty: s.penalty,
 		inspectionMs: s.inspectionMs,
 		scramble: s.scramble,
-		source: s.source,
+		// Imported times count as typed in: they can never be ranked.
+		source: s.source === 'import' ? 'manual' : s.source,
 		createdAt: s.createdAt
 	};
 }
@@ -154,8 +155,10 @@ export class SyncClient {
 
 	async push(): Promise<void> {
 		const { db } = this.opts;
+		// Imports go last: thousands of old solves must not hold up today's (hourly limit).
+		const imported = (s: StoredSolve) => Number(s.source === 'import');
 		const pending = (await db.solves.filter((s) => s.syncedAt === null).toArray()).sort(
-			(a, b) => a.createdAt - b.createdAt
+			(a, b) => imported(a) - imported(b) || a.createdAt - b.createdAt
 		);
 
 		// Ids the server cannot take stay local.

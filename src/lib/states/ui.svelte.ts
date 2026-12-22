@@ -1,6 +1,16 @@
+import type { Snippet } from 'svelte';
+import type { StatKey } from '#lib/timer/stats.ts';
+
 class UiState {
-	/** True while the timer runs: the layout hides all navigation chrome. */
+	/** True from inspection to the stop: everything but the timer is hidden. */
 	focus = $state(false);
+	/** Controls a page puts in the phone header, in place of the brand. */
+	toolbar = $state.raw<Snippet>();
+	dialog = $state<'settings' | 'import' | null>(null);
+	/** Client id of the solve whose details are open. */
+	solve = $state<string>();
+	/** The average whose solves are open; `end` is the index of its last solve. */
+	average = $state.raw<{ key: Exclude<StatKey, 'single'>; end: number }>();
 }
 
 export const ui = new UiState();

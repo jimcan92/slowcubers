@@ -2,25 +2,30 @@ import type { Component } from 'svelte';
 import { resolve } from '$app/paths';
 import TimerIcon from '@lucide/svelte/icons/timer';
 import ChartLineIcon from '@lucide/svelte/icons/chart-line';
-import TrophyIcon from '@lucide/svelte/icons/trophy';
-import StoreIcon from '@lucide/svelte/icons/store';
+import ListIcon from '@lucide/svelte/icons/list';
 import UserIcon from '@lucide/svelte/icons/user';
 
 export type NavItem = { href: string; label: string; icon: Component; match: string[] };
 
-export function navItems(loggedIn: boolean): NavItem[] {
-	return [
+/**
+ * Ranks and Store are left out until they have something to show; their pages still answer.
+ * "Me" needs an account, so it shows once logging in is possible.
+ */
+export function navItems({ loggedIn = false, canLogin = false } = {}): NavItem[] {
+	const items: NavItem[] = [
 		{ href: resolve('/'), label: 'Timer', icon: TimerIcon, match: ['/'] },
-		{ href: resolve('/stats'), label: 'Stats', icon: ChartLineIcon, match: ['/stats'] },
-		{ href: resolve('/leaderboards'), label: 'Ranks', icon: TrophyIcon, match: ['/leaderboards'] },
-		{ href: resolve('/store'), label: 'Store', icon: StoreIcon, match: ['/store'] },
-		{
+		{ href: resolve('/solves'), label: 'Solves', icon: ListIcon, match: ['/solves'] },
+		{ href: resolve('/stats'), label: 'Stats', icon: ChartLineIcon, match: ['/stats'] }
+	];
+	if (loggedIn || canLogin) {
+		items.push({
 			href: loggedIn ? resolve('/me/settings') : resolve('/login'),
 			label: 'Me',
 			icon: UserIcon,
 			match: ['/me', '/login', '/welcome']
-		}
-	];
+		});
+	}
+	return items;
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {

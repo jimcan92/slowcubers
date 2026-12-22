@@ -54,7 +54,7 @@
 	</summary>
 	<ul
 		tabindex="-1"
-		class="dropdown-content menu max-h-[70dvh] flex-nowrap overflow-y-auto z-20 my-2 w-56 rounded-box bg-base-200 p-2 shadow-lg"
+		class="dropdown-content menu z-40 my-2 max-h-[70dvh] w-56 flex-nowrap overflow-y-auto border border-base-300 rounded-box bg-base-200 p-2 shadow-lg"
 	>
 		<li>
 			<button

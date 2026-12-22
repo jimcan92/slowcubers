@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import type { Size } from '#lib/states/timer.svelte.ts';
 	import {
+		HOLD_MS,
 		INSPECTION_MS,
 		TimerMachine,
 		type Phase,
@@ -17,6 +19,8 @@
 		now,
 		stoppedText,
 		hideTime = false,
+		holdMs = HOLD_MS,
+		size = 'm',
 		onsolve,
 		onphase
 	}: {
@@ -32,6 +36,9 @@
 		stoppedText?: string;
 		/** Show "Solving" instead of the running time. Inspection and the final time still show. */
 		hideTime?: boolean;
+		/** How long to hold before the timer is ready. */
+		holdMs?: number;
+		size?: Size;
 		onsolve?: (result: SolveResult) => void;
 		onphase?: (phase: Phase) => void;
 	} = $props();
@@ -119,6 +126,7 @@
 		if (disabled && !machine.active) return;
 		if (!machine.active) {
 			machine.inspection = inspection;
+			machine.holdMs = holdMs;
 			announce = '';
 			if (sound && !audio) {
 				try {
@@ -134,7 +142,7 @@
 			holdTimer = setTimeout(() => {
 				machine.tick(clock());
 				sync();
-			}, 300);
+			}, holdMs);
 		}
 		sync();
 		if (machine.active) loop();
@@ -148,6 +156,8 @@
 	}
 
 	function isField(target: EventTarget | null): boolean {
+		// Behind an open dialog, Space belongs to the dialog.
+		if (document.querySelector('dialog[open]')) return true;
 		const el = target as HTMLElement | null;
 		if (!el || el === btn || !el.closest) return false;
 		return !!el.closest(
@@ -215,10 +225,28 @@
 		audio?.close().catch(() => {});
 	});
 
+	const active = $derived(phase !== 'idle' && phase !== 'stopped');
+
+	let shift = $state('none');
+	function place() {
+		if (!active || !btn) {
+			shift = 'none';
+			return;
+		}
+		// The button itself never moves, so this is right in the middle of a glide too.
+		const r = btn.getBoundingClientRect();
+		const x = Math.round(innerWidth / 2 - (r.left + r.width / 2));
+		const y = Math.round(innerHeight / 2 - (r.top + r.height / 2));
+		shift = `translate(${x}px, ${y}px)`;
+	}
+	$effect(place);
+
 	const fromInspection = $derived(
 		phase === 'inspecting' || ((phase === 'holding' || phase === 'ready') && inspectionMs > 0)
 	);
 	const secondsLeft = $derived(Math.ceil((INSPECTION_MS - inspectionMs) / 1000));
+
+	const FACTOR: Record<Size, number> = { s: 0.75, m: 1, l: 1.25, xl: 1.5 };
 
 	const display = $derived.by(() => {
 		if (fromInspection) return secondsLeft > 0 ? String(secondsLeft) : '+2';
@@ -258,7 +286,7 @@
 	});
 </script>
 
-<svelte:window {onkeydown} {onkeyup} onpointerdown={onwindowpointerdown} />
+<svelte:window onresize={place} {onkeydown} {onkeyup} onpointerdown={onwindowpointerdown} />
 
 <button
 	bind:this={btn}
@@ -266,10 +294,9 @@
 	data-phase={phase}
 	aria-disabled={disabled && (phase === 'idle' || phase === 'stopped') ? 'true' : undefined}
 	class={[
-		'card card-border w-full flex-1 touch-none items-center justify-center gap-2 bg-base-200 px-4 py-8 select-none',
-		phase === 'running' || phase === 'inspecting' || phase === 'holding' || phase === 'ready'
-			? 'min-h-[calc(100dvh-2rem)]'
-			: 'min-h-56 sm:min-h-72',
+		'pad relative flex w-full min-h-0 flex-1 cursor-pointer touch-none flex-col items-center justify-center gap-3 rounded-box select-none',
+		// While active the whole screen is the pad, without moving the digits.
+		active && 'z-40 before:fixed before:inset-0',
 		disabled && phase === 'idle' && 'cursor-wait'
 	]}
 	{onpointerdown}
@@ -277,22 +304,62 @@
 	onpointercancel={onpointerup}
 	oncontextmenu={(e) => e.preventDefault()}
 >
-	<span
-		class={[
-			'font-mono leading-none font-bold tabular-nums',
-			display.length > 6 ? 'text-5xl sm:text-7xl lg:text-8xl' : 'text-7xl sm:text-8xl lg:text-9xl',
-			phase === 'holding' && 'text-error',
-			phase === 'ready' && 'text-success'
-		]}
-		data-testid="time"
-	>
-		{display}
+	<!-- Everything around the pad hides while active, so the pad's middle is no longer the screen's:
+	     glide there, and back after the solve. -->
+	<span class="glide flex w-full flex-col items-center gap-3" style:transform={shift}>
+		<span class="digits block w-full text-center">
+			<span
+				class={[
+					'time font-mono leading-none font-bold tabular-nums',
+					phase === 'holding' && 'text-error',
+					phase === 'ready' && 'text-success',
+					phase === 'inspecting' && 'text-warning'
+				]}
+				style:--factor={FACTOR[size]}
+				style:--chars={Math.max(4, display.length)}
+				data-testid="time"
+			>
+				{display}
+			</span>
+		</span>
+		<!-- With the time hidden the big text already says "Solving". -->
+		<span
+			class={[
+				'px-4 text-center text-sm text-base-content/70',
+				phase === 'running' && hideTime && 'invisible'
+			]}
+			data-testid="phase-label"
+		>
+			{label}
+		</span>
+		{#if warning}
+			<span class="badge badge-lg badge-warning" data-testid="warning">{warning}</span>
+		{/if}
 	</span>
-	<span class="text-center font-medium" data-testid="phase-label">
-		{label}
-	</span>
-	{#if warning}
-		<span class="badge badge-lg badge-warning" data-testid="warning">{warning}</span>
-	{/if}
 </button>
 <p class="sr-only" aria-live="polite" data-testid="announce">{announce}</p>
+
+<style>
+	/* Reduced motion turns this into a jump (see app.css). */
+	.glide {
+		transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.digits {
+		container-type: inline-size;
+	}
+	.time {
+		--base: 4.5rem;
+		/* A digit in the mono font is 0.6em wide: long results shrink to fit the pad. */
+		font-size: min(calc(var(--base) * var(--factor)), calc(100cqw / (var(--chars) * 0.62)));
+	}
+	@media (min-width: 640px) {
+		.time {
+			--base: 6.5rem;
+		}
+	}
+	@media (min-width: 1024px) {
+		.time {
+			--base: 9.5rem;
+		}
+	}
+</style>

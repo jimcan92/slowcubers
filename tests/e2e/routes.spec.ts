@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const PUBLIC = [
 	'/',
+	'/solves',
 	'/stats',
 	'/login',
 	'/welcome',
@@ -58,12 +59,22 @@ for (const [from, to] of OLD) {
 	});
 }
 
-test('robots.txt disallows everything', async ({ request }) => {
+test('robots.txt disallows everything but link previews', async ({ request }) => {
 	const res = await request.get('/robots.txt');
 	expect(res.status()).toBe(200);
 	const body = await res.text();
 	expect(body).toMatch(/User-agent: \*/);
-	expect(body).toMatch(/^Disallow: \/\s*$/m);
+	expect(body).toMatch(/^User-agent: \*\nDisallow: \/\s*$/m);
+	expect(body).toMatch(/^User-agent: facebookexternalhit\nAllow: \/$/m);
+});
+
+test('the link preview has an absolute image that exists', async ({ request, baseURL }) => {
+	const html = await (await request.get('/')).text();
+	const image = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
+	expect(image).toBe(`${baseURL}/og.png`);
+	expect(html).not.toContain('__ORIGIN__');
+	const res = await request.get('/og.png');
+	expect(res.headers()['content-type']).toBe('image/png');
 });
 
 test('pages carry x-robots-tag noindex', async ({ request }) => {
@@ -74,10 +85,10 @@ test('pages carry x-robots-tag noindex', async ({ request }) => {
 for (const width of [360, 1280]) {
 	test.describe(`drawer at ${width}px`, () => {
 		test.use({ viewport: { width, height: 800 } });
-		test('opens five links, marks the active route and closes after navigation', async ({
+		test('opens the links, marks the active route and closes after navigation', async ({
 			page
 		}) => {
-			await page.goto('/store');
+			await page.goto('/solves');
 			const trigger = page.getByRole('button', { name: 'Open menu' });
 			const nav = page.getByTestId('drawer-nav');
 			await expect(trigger).toBeVisible();
@@ -85,8 +96,8 @@ for (const width of [360, 1280]) {
 			await trigger.click();
 			await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toBeFocused();
 			await expect(nav).toBeVisible();
-			await expect(nav.getByRole('link')).toHaveCount(5);
-			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Store/);
+			await expect(nav.getByRole('link')).toHaveCount(3);
+			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Solves/);
 			await nav.getByRole('link', { name: 'Stats', exact: true }).click();
 			await expect(page).toHaveURL(/\/stats$/);
 			await expect(nav).toBeHidden();
@@ -111,7 +122,10 @@ for (const width of [360, 1280]) {
 			await page.keyboard.press('Tab');
 			await expect(picker).not.toHaveAttribute('open');
 			await expect(picker.locator('ul')).toBeHidden();
-			await expect(page.locator('main :focus')).toHaveCount(1);
+			// On desktop the menu button follows Theme in the rail; on phones the page does.
+			if (width >= 1024)
+				await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
+			else await expect(page.locator('main :focus')).toHaveCount(1);
 			await expect(page.locator('.drawer-side')).toHaveAttribute('inert');
 		});
 	});

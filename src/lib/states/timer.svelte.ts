@@ -15,6 +15,7 @@ import {
 	type StoredSolve
 } from '#lib/timer/db.ts';
 import { SyncClient, SyncScheduler, type SyncStatus } from '#lib/sync/client.ts';
+import { importSolves, type ParsedImport } from '#lib/timer/import.ts';
 import { isEventId, type EventId } from '#lib/timer/events.ts';
 import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
 import { resultOf, sessionStats } from '#lib/timer/stats.ts';
@@ -25,6 +26,40 @@ export interface TimerSettings {
 	preview: boolean;
 	/** Show a placeholder instead of the running time. */
 	hideTime: boolean;
+	timerSize: Size;
+	scrambleSize: Size;
+	/** How long to hold before the timer is ready, in ms. */
+	holdMs: number;
+}
+
+export const SIZES = ['s', 'm', 'l', 'xl'] as const;
+export type Size = (typeof SIZES)[number];
+export const HOLD_CHOICES = [0, 300, 550, 1000] as const;
+
+export const DEFAULT_SETTINGS: TimerSettings = {
+	inspection: true,
+	sound: true,
+	preview: true,
+	hideTime: false,
+	timerSize: 'm',
+	scrambleSize: 'm',
+	holdMs: 300
+};
+
+/** Saved settings over the defaults; anything unknown falls back. */
+export function readSettings(saved: Partial<TimerSettings>): TimerSettings {
+	const d = DEFAULT_SETTINGS;
+	const flag = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
+	const size = (v: unknown, or: Size) => SIZES.find((s) => s === v) ?? or;
+	return {
+		inspection: flag(saved.inspection, d.inspection),
+		sound: flag(saved.sound, d.sound),
+		preview: flag(saved.preview, d.preview),
+		hideTime: flag(saved.hideTime, d.hideTime),
+		timerSize: size(saved.timerSize, d.timerSize),
+		scrambleSize: size(saved.scrambleSize, d.scrambleSize),
+		holdMs: HOLD_CHOICES.find((h) => h === saved.holdMs) ?? d.holdMs
+	};
 }
 
 const SETTINGS_KEY = 'slowcubers:timer-settings';
@@ -44,13 +79,8 @@ export class TimerState {
 	sessionId = $state(defaultSessionId('333'));
 	sessions = $state<StoredSession[]>([]);
 	/** Current session's solves, oldest first. */
-	solves = $state<StoredSolve[]>([]);
-	settings = $state<TimerSettings>({
-		inspection: true,
-		sound: true,
-		preview: false,
-		hideTime: false
-	});
+	solves = $state.raw<StoredSolve[]>([]);
+	settings = $state<TimerSettings>({ ...DEFAULT_SETTINGS });
 	loaded = $state(false);
 	/** Server sync state; `off` when logged out. */
 	syncStatus = $state<SyncStatus | 'off'>('off');
@@ -109,16 +139,7 @@ export class TimerState {
 	}
 
 	private async load() {
-		const saved = readJson<TimerSettings>(SETTINGS_KEY);
-		this.settings = {
-			inspection: saved.inspection ?? true,
-			sound: saved.sound ?? true,
-			// Preview starts collapsed on phones.
-			preview:
-				saved.preview ??
-				(typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches),
-			hideTime: saved.hideTime ?? false
-		};
+		this.settings = readSettings(readJson<TimerSettings>(SETTINGS_KEY));
 		this.db = this.makeDb();
 		try {
 			await migrateLegacy(this.db, localStorage);
@@ -205,6 +226,21 @@ export class TimerState {
 			await updateSolve(this.store, clientId, { timeMs: Math.round(timeMs), source: 'manual' })
 		);
 		this.changed();
+	}
+
+	/** Add solves from a csTimer or Twisty Timer export, then show where they went. */
+	async importFile(parsed: ParsedImport) {
+		const result = await importSolves(this.store, parsed);
+		if (result.added) {
+			const here = parsed.sessions.filter((s) => s.eventId === this.eventId);
+			const largest = (list: ParsedImport['sessions']) =>
+				list.toSorted((a, b) => b.solves.length - a.solves.length)[0];
+			// Stay on the current event when the file has it.
+			const target = largest(here.length ? here : parsed.sessions);
+			if (target) await this.selectEvent(target.eventId, target.id);
+			this.changed();
+		}
+		return result;
 	}
 
 	async remove(clientId: string) {

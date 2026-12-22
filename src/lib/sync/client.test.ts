@@ -126,6 +126,28 @@ describe('push', () => {
 		expect(calls.filter((x) => x.path === '/api/solves/sync')).toHaveLength(0);
 	});
 
+	it('sends imported solves last, as typed-in times', async () => {
+		const old = await saveSolve(db, {
+			eventId: '333',
+			sessionId,
+			timeMs: 9000,
+			penalty: 'none',
+			scramble: 'R',
+			source: 'import',
+			createdAt: 1_600_000_000_000
+		});
+		const [today] = await addSolves(1);
+		const { c, calls } = client(happyServer());
+		await c.run();
+		const sent = calls
+			.filter((x) => x.path === '/api/solves/sync')
+			.flatMap((x) => (x.body as { solves: { clientId: string; source: string }[] }).solves);
+		expect(sent.map((s) => [s.clientId, s.source])).toEqual([
+			[today.clientId, 'timer'],
+			[old.clientId, 'manual']
+		]);
+	});
+
 	it('marks duplicates synced too and sends DNFs with a positive time', async () => {
 		const [a] = await addSolves(1);
 		await updateSolve(db, a.clientId, { penalty: 'dnf', timeMs: 0 });

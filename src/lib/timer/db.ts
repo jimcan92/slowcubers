@@ -2,7 +2,7 @@ import { Dexie, type Table } from 'dexie';
 import type { Penalty } from './machine.ts';
 import { normalizePenalty } from './stats.ts';
 
-export type SolveSource = 'timer' | 'manual' | 'offline';
+export type SolveSource = 'timer' | 'manual' | 'offline' | 'import';
 
 export interface StoredSolve {
 	clientId: string;

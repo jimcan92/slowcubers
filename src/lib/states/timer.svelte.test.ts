@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LEGACY_KEY, SlowCubersDb } from '#lib/timer/db.ts';
-import { TimerState } from './timer.svelte.ts';
+import { parseImport } from '#lib/timer/import.ts';
+import { DEFAULT_SETTINGS, TimerState, readSettings } from './timer.svelte.ts';
 
 let n = 0;
 
@@ -66,5 +67,25 @@ describe('TimerState', () => {
 
 	it('throws when used before init', async () => {
 		await expect(make().selectSession('x')).rejects.toThrow(/init/);
+	});
+
+	it('falls back to defaults for unknown saved settings', () => {
+		expect(readSettings({ timerSize: 'huge' as never, holdMs: 7, sound: false })).toEqual({
+			...DEFAULT_SETTINGS,
+			sound: false
+		});
+	});
+
+	it('imports a file and opens the session it went to', async () => {
+		const t = make();
+		await t.init();
+		const file = JSON.stringify({
+			session1: [[[0, 5000], 'R', '', 1_700_000_000]],
+			properties: { sessionData: { 1: { name: 'Two', opt: { scrType: '222so' } } } }
+		});
+		expect(await t.importFile(parseImport(file, '333'))).toEqual({ added: 1, duplicates: 0 });
+		expect(t.eventId).toBe('222');
+		expect(t.sessions.find((s) => s.id === t.sessionId)?.name).toBe('Two');
+		expect(t.stats.single.best).toBe(5000);
 	});
 });

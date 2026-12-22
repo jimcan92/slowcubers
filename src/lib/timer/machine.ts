@@ -34,12 +34,12 @@ export interface MachineOptions {
 export class TimerMachine {
 	phase: Phase = 'idle';
 	inspection: boolean;
+	holdMs: number;
 	result: SolveResult | null = null;
 	/** Warnings already given in the current inspection. */
 	warned = new Set<Warning>();
 
 	private now: () => number;
-	private holdMs: number;
 	private opts: MachineOptions;
 	private inspectionStart = 0;
 	private holdStart = 0;

@@ -61,8 +61,7 @@ test('a solve syncs to the server and another device pulls it', async ({ page, b
 	try {
 		await login(other.request, info.project.name);
 		const page2 = await other.newPage();
-		await page2.goto('/');
-		await page2.getByTestId('solves-panel').locator('summary').click();
+		await page2.goto('/solves');
 		await expect(page2.getByTestId('recent-solves')).toContainText(shown, { timeout: 15_000 });
 	} finally {
 		await other.close();

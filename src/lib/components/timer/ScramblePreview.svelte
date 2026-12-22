@@ -5,17 +5,14 @@
 	let {
 		eventId,
 		scramble,
-		open,
-		ontoggle
-	}: { eventId: string; scramble: string; open: boolean; ontoggle: (open: boolean) => void } =
-		$props();
+		class: cls = 'h-36'
+	}: { eventId: string; scramble: string; class?: string } = $props();
 
 	// TNoodle's SVG, shown through an <img> data URL: it never becomes live DOM.
 	let src = $state<string>();
 	let failed = $state(false);
 
 	$effect(() => {
-		if (!open) return;
 		const id = eventId;
 		const alg = scramble;
 		let alive = true;
@@ -34,24 +31,17 @@
 	});
 </script>
 
-<details
-	class="collapse-arrow collapse rounded-box border border-base-300 bg-base-100"
-	{open}
-	ontoggle={(e) => ontoggle(e.currentTarget.open)}
->
-	<summary class="collapse-title">Scramble preview</summary>
-	<div class="collapse-content">
-		{#if failed}
-			<p class="text-sm text-base-content/70">The preview could not load.</p>
-		{:else if src}
-			<img
-				{src}
-				alt="{eventLabel(eventId)} after this scramble"
-				class="h-48 w-full object-contain"
-				data-testid="scramble-image"
-			/>
-		{:else}
-			<div class="h-48 w-full" role="status" aria-label="Drawing the scramble"></div>
-		{/if}
-	</div>
-</details>
+{#if failed}
+	<p class={['grid w-full place-items-center text-sm text-base-content/70', cls]}>
+		The preview could not load.
+	</p>
+{:else if src}
+	<img
+		{src}
+		alt="{eventLabel(eventId)} after this scramble"
+		class={['w-full object-contain', cls]}
+		data-testid="scramble-image"
+	/>
+{:else}
+	<div class={['w-full', cls]} role="status" aria-label="Drawing the scramble"></div>
+{/if}

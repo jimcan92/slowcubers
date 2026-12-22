@@ -70,8 +70,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
+	// src/app.html needs an absolute URL for the link preview image.
+	const render: typeof resolve = (e, opts) =>
+		resolve(e, {
+			...opts,
+			transformPageChunk: ({ html }) => html.replaceAll('__ORIGIN__', event.url.origin)
+		});
 	const response = auth
-		? await svelteKitHandler({ auth, event, resolve, building })
-		: await resolve(event);
+		? await svelteKitHandler({ auth, event, resolve: render, building })
+		: await render(event);
 	return withHeaders(response);
 };
