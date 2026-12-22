@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
+	import InstallApp from '#lib/components/InstallApp.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { pwa } from '#lib/states/pwa.svelte.ts';
@@ -94,20 +94,7 @@
 			</button>
 		</div>
 		{#if pwa.install}
-			<div class="flex items-center justify-between gap-4 py-3">
-				<span class="shrink-0">Install app</span>
-				{#if pwa.install === 'prompt'}
-					<button type="button" class="btn btn-soft btn-sm" onclick={() => pwa.prompt()}>
-						<SmartphoneIcon class="size-4" aria-hidden="true" />Install
-					</button>
-				{:else}
-					<span class="text-right text-sm text-base-content/70">
-						{pwa.install === 'ios'
-							? 'Tap Share, then Add to Home Screen.'
-							: 'Open this page in Chrome or Safari to install it.'}
-					</span>
-				{/if}
-			</div>
+			<div class="py-3"><InstallApp /></div>
 		{/if}
 	</div>
 	<p class="mt-2 text-sm text-base-content/70">Blindfolded events skip inspection.</p>

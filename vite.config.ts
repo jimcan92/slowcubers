@@ -14,6 +14,8 @@ export default defineConfig({
 			adapter: adapter(),
 			// Kit's origin check would 403 Meta's data-deletion POST; hooks.server.ts (isCrossSiteForm) enforces it for every other route.
 			csrf: { trustedOrigins: ['*'] },
+			// registerWorker() in src/lib/states/pwa.svelte.ts does it, with the version in the URL.
+			serviceWorker: { register: false },
 			csp: {
 				mode: 'auto',
 				directives: {

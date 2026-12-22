@@ -1,16 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { authClient } from '#lib/auth-client.ts';
 	import AccountsSoon from '#lib/components/AccountsSoon.svelte';
+	import { PROVIDER_NAMES, startLogin, type LoginProvider } from '#lib/login.ts';
+	import { Busy } from '#lib/states/busy.svelte.ts';
 
 	let { data } = $props();
 
-	type Provider = 'google' | 'facebook';
-	const LABELS: Record<Provider, string> = { google: 'Google', facebook: 'Facebook' };
-
-	let pending = $state<Provider | null>(null);
-	let failed = $state<Provider | null>(null);
+	const busy = new Busy();
+	let failed = $state<LoginProvider | null>(null);
 
 	const urlError = $derived(page.url.searchParams.get('error'));
 	const urlMessage = $derived(
@@ -21,18 +19,13 @@
 				: 'Login failed. Try again.'
 	);
 
-	async function signIn(provider: Provider) {
-		pending = provider;
-		failed = null;
-		try {
-			const res = await authClient.signIn.social({ provider, callbackURL: '/' });
-			if (res?.error) failed = provider;
-		} catch {
-			failed = provider;
-		} finally {
-			pending = null;
-		}
-	}
+	const signIn = (provider: LoginProvider) =>
+		busy.run(provider, async () => {
+			failed = null;
+			const leaving = await startLogin(provider, '/');
+			if (!leaving) failed = provider;
+			return leaving;
+		});
 </script>
 
 <svelte:head><title>Log in · SlowCubers</title></svelte:head>
@@ -56,7 +49,7 @@
 
 		{#if failed}
 			<div role="alert" class="alert alert-error">
-				<span>Couldn't reach {LABELS[failed]}. Check your connection and try again.</span>
+				<span>Couldn't reach {PROVIDER_NAMES[failed]}. Check your connection and try again.</span>
 				<button type="button" class="btn btn-sm" onclick={() => failed && signIn(failed)}>
 					Retry
 				</button>
@@ -68,11 +61,12 @@
 				<button
 					type="button"
 					class="btn btn-lg btn-outline"
-					disabled={pending !== null}
+					aria-busy={busy.current === provider}
 					onclick={() => signIn(provider)}
 				>
-					{#if pending === provider}<span class="loading loading-sm loading-spinner"></span>{/if}
-					Continue with {LABELS[provider]}
+					{#if busy.current === provider}<span class="loading loading-sm loading-spinner"
+						></span>{/if}
+					Continue with {PROVIDER_NAMES[provider]}
 				</button>
 			{/each}
 		</div>

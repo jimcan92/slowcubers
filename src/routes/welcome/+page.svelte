@@ -69,7 +69,7 @@
 						aria-describedby="handle-help"
 					/>
 				</div>
-				<span id="handle-help" class="label {errors.handle ? 'text-error' : ''}">
+				<span id="handle-help" class="label whitespace-normal {errors.handle ? 'text-error' : ''}">
 					{errors.handle ?? '3 to 20 lowercase letters, numbers or _. You cannot change it later.'}
 				</span>
 			</div>
@@ -87,7 +87,7 @@
 					bind:value={displayName}
 					aria-invalid={errors.displayName ? 'true' : undefined}
 				/>
-				<span class="label {errors.displayName ? 'text-error' : ''}">
+				<span class="label whitespace-normal {errors.displayName ? 'text-error' : ''}">
 					{errors.displayName ?? 'Shown on your profile and in rankings. A nickname is fine.'}
 				</span>
 			</label>
@@ -95,7 +95,7 @@
 			<fieldset class="fieldset">
 				<legend class="fieldset-legend">Your age</legend>
 				{#each [['under_13', 'Under 13'], ['13_17', '13 to 17'], ['18_plus', '18 or older']] as [value, label] (value)}
-					<label class="label cursor-pointer gap-3 py-1 text-base-content">
+					<label class="flex cursor-pointer items-center gap-3 py-1">
 						<input
 							type="radio"
 							name="ageBracket"
@@ -107,8 +107,10 @@
 						{label}
 					</label>
 				{/each}
-				{#if errors.ageBracket}<span class="label text-error">{errors.ageBracket}</span>{/if}
-				<span class="label">We only keep the bracket, never your birthday.</span>
+				{#if errors.ageBracket}<span class="label whitespace-normal text-error">
+						{errors.ageBracket}
+					</span>{/if}
+				<span class="label whitespace-normal">We only keep the bracket, never your birthday.</span>
 			</fieldset>
 
 			{#if age === 'under_13'}
@@ -142,7 +144,7 @@
 					/>
 				{/if}
 
-				<label class="label cursor-pointer items-start gap-3 text-base-content">
+				<label class="flex cursor-pointer items-start gap-3">
 					<input type="checkbox" name="privacy" class="checkbox checkbox-primary" required />
 					<span>
 						I have read the <a class="link" href={resolve('/privacy')} target="_blank">
@@ -154,7 +156,7 @@
 				{#if errors.privacy}<span class="text-sm text-error">{errors.privacy}</span>{/if}
 
 				{#if age === '13_17'}
-					<label class="label cursor-pointer items-start gap-3 text-base-content">
+					<label class="flex cursor-pointer items-start gap-3">
 						<input type="checkbox" name="kidsNotice" class="checkbox checkbox-primary" required />
 						<span>
 							I have read the <a class="link" href={resolve('/privacy/kids')} target="_blank">

@@ -16,6 +16,7 @@ import {
 	updateTheme
 } from '#lib/server/accounts/settings.ts';
 import { clearAuthCookies, freshUntil, isFresh, revokeAllSessions } from '#lib/server/session.ts';
+import { activeLinkFor } from '#lib/server/wca/links.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 async function member(locals: App.Locals) {
@@ -40,6 +41,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		},
 		place: await pickerState(db, profile.psgcCode),
 		countries: countryOptions(),
+		wcaId: (await activeLinkFor(db, user.id))?.wcaId ?? null,
 		accounts: await linkedAccounts(db, user.id),
 		providers: getFeatures().providers,
 		fresh: isFresh(session),

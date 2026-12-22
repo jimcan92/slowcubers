@@ -49,6 +49,13 @@ test('claim happy path shows the ID and the badge on the profile', async ({ page
 	await expect(page.getByTestId('wca-claimed')).toHaveText(`Claimed ${wcaId} ✓`);
 	await expect(page.getByTestId('wca-pending')).toBeVisible();
 
+	await page.goto('/me/settings');
+	await expect(page.getByTestId('wca-card')).toContainText(wcaId);
+	await expect(page.getByRole('link', { name: 'Manage WCA ID' })).toHaveAttribute(
+		'href',
+		'/me/wca'
+	);
+
 	await page.goto(`/u/${handle}`);
 	await expect(page.getByTestId('wca-badge')).toBeVisible();
 	await expect(page.getByTestId('wca-id')).toHaveText(wcaId);

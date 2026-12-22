@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoSideways } from './helpers.ts';
 
 const rand = () => Math.random().toString(36).slice(2, 8);
 
@@ -127,4 +128,95 @@ test('deleting the account logs out and hides the profile', async ({ page }) => 
 test('/data-deletion with an unknown code says not found', async ({ page }) => {
 	await page.goto('/data-deletion?code=bad');
 	await expect(page.getByTestId('deletion-status')).toContainText('Not found');
+});
+
+test('360px: nothing on the welcome page leaves the screen', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	await testLogin(page, { email: `w_${rand()}@test.invalid`, name: 'Narrow' });
+	await page.goto('/welcome');
+	await page.getByLabel('13 to 17').check();
+	await expect(page.getByLabel(/notice for cubers aged 13 to 17/)).toBeVisible();
+	await expectNoSideways(page);
+});
+
+test('360px: the toggles in settings stay inside their card', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	const handle = `nar_${rand()}`;
+	await testLogin(page, {
+		email: `${handle}@test.invalid`,
+		name: 'Narrow',
+		handle,
+		ageBracket: '13_17'
+	});
+	await page.goto('/me/settings');
+	const school = page.getByTestId('show-school');
+	await school.check();
+	const guardian = page.getByLabel(/My parent or guardian knows/);
+	await expect(guardian).toBeVisible();
+	await expectNoSideways(page);
+	const card = (await page.locator('form[action="?/privacy"]').boundingBox())!;
+	for (const control of [school, guardian, page.getByTestId('hide-wca')]) {
+		const box = (await control.boundingBox())!;
+		expect(box.x).toBeGreaterThan(card.x);
+		expect(box.x + box.width).toBeLessThan(card.x + card.width);
+	}
+});
+
+test('settings lead to the WCA ID, the data and the public profile, and back', async ({ page }) => {
+	const handle = `nav_${rand()}`;
+	await testLogin(page, { email: `${handle}@test.invalid`, name: 'Navigator', handle });
+	await page.goto('/me/settings');
+	const back = page
+		.getByRole('navigation', { name: 'Breadcrumb' })
+		.getByRole('link', { name: 'Settings' });
+	for (const [link, title] of [
+		['Claim my WCA ID', 'WCA ID'],
+		['Download or delete', 'Your data']
+	]) {
+		await page.getByRole('link', { name: link }).click();
+		await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+		await back.click();
+		await expect(page).toHaveURL(/\/me\/settings$/);
+	}
+	await page.getByRole('link', { name: 'View public profile' }).click();
+	await expect(page).toHaveURL(new RegExp(`/u/${handle}$`));
+	await expect(page.getByTestId('display-name')).toHaveText('Navigator');
+});
+
+test('Log out ends the login on this device only', async ({ page, browser }) => {
+	const handle = `out_${rand()}`;
+	const account = { email: `${handle}@test.invalid`, name: 'Leaver', handle };
+	await testLogin(page, account);
+	const other = await browser.newContext();
+	try {
+		const page2 = await other.newPage();
+		await testLogin(page2, account);
+
+		await page.goto('/me/settings');
+		await page.getByRole('button', { name: 'Log out', exact: true }).click();
+		await expect(page).toHaveURL(/:\d+\/$/);
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await expect(page.locator('a[href="/me/settings"]')).toHaveCount(0);
+		const mine = await page.request.get('/me/settings', { maxRedirects: 0 });
+		expect(new URL(mine.headers()['location'], 'http://x').pathname).toBe('/login');
+
+		const theirs = await page2.request.get('/me/settings', { maxRedirects: 0 });
+		expect(theirs.status()).toBe(200);
+	} finally {
+		await other.close();
+	}
+});
+
+test('a failed log out says so and keeps the login', async ({ page }) => {
+	const handle = `stay_${rand()}`;
+	await testLogin(page, { email: `${handle}@test.invalid`, name: 'Stayer', handle });
+	// Requests that a service worker sends would pass by the route below.
+	await page.addInitScript(() =>
+		Object.defineProperty(navigator.serviceWorker, 'register', { value: async () => {} })
+	);
+	await page.route('**/api/auth/sign-out', (route) => route.abort());
+	await page.goto('/me/settings');
+	await page.getByRole('button', { name: 'Log out', exact: true }).click();
+	await expect(page.getByText("Couldn't log out.")).toBeVisible();
+	await expect(page).toHaveURL(/\/me\/settings$/);
 });

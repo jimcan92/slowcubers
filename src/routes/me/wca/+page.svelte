@@ -3,13 +3,14 @@
 	import { resolve } from '$app/paths';
 	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import { authClient } from '#lib/auth-client.ts';
+	import { startLogin, type LoginProvider } from '#lib/login.ts';
+	import { Busy } from '#lib/states/busy.svelte.ts';
 
 	let { data, form } = $props();
 
 	let now = $state(Date.now());
-	let relogging = $state(false);
-	let busy = $state(false);
+	const busy = new Busy();
+	let loginFailed = $state(false);
 
 	$effect(() => {
 		const t = setInterval(() => (now = Date.now()), 15_000);
@@ -59,30 +60,27 @@
 			: null
 	);
 
-	async function reLogin() {
-		const provider = data.providers[0] as 'google' | 'facebook' | undefined;
-		if (!provider) return;
-		relogging = true;
-		try {
-			await authClient.signIn.social({ provider, callbackURL: '/me/wca' });
-		} finally {
-			relogging = false;
-		}
-	}
-
-	const done = () => {
-		busy = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
-			busy = false;
-		};
-	};
+	const reLogin = () =>
+		busy.run('login', async () => {
+			const provider = data.providers[0] as LoginProvider | undefined;
+			if (!provider) return;
+			loginFailed = false;
+			const leaving = await startLogin(provider, '/me/wca');
+			loginFailed = !leaving;
+			return leaving;
+		});
 </script>
 
 <svelte:head><title>WCA ID · SlowCubers</title></svelte:head>
 
 <section class="mx-auto flex max-w-2xl flex-col gap-6 py-4">
 	<div>
+		<nav class="breadcrumbs" aria-label="Breadcrumb">
+			<ul>
+				<li><a href={resolve('/me/settings')}>Settings</a></li>
+				<li><span aria-current="page">WCA ID</span></li>
+			</ul>
+		</nav>
 		<h1 class="text-2xl font-bold">WCA ID</h1>
 		<p class="text-base-content/70">
 			Link your official World Cube Association results to your SlowCubers profile.
@@ -208,7 +206,12 @@
 				{#if form?.action === 'dispute' && form?.error}
 					<div role="alert" class="alert alert-error"><span>{form.error}</span></div>
 				{/if}
-				<form method="POST" action="?/dispute" class="flex flex-col gap-3" use:enhance={done}>
+				<form
+					method="POST"
+					action="?/dispute"
+					class="flex flex-col gap-3"
+					use:enhance={busy.submit('dispute', { reset: true })}
+				>
 					<label class="fieldset">
 						<span class="fieldset-legend">Reason</span>
 						<select name="reason" class="select w-full" required>
@@ -229,7 +232,12 @@
 							<span class="text-sm text-error">{form.errors.note}</span>
 						{/if}
 					</label>
-					<div><button class="btn btn-warning" disabled={busy}>File dispute</button></div>
+					<div>
+						<button class="btn btn-warning" aria-busy={busy.current === 'dispute'}>
+							{#if busy.current === 'dispute'}<span class="loading loading-sm loading-spinner"
+								></span>{/if} File dispute
+						</button>
+					</div>
 				</form>
 			</div>
 		</div>
@@ -246,8 +254,8 @@
 		<div class="card border border-base-300 bg-base-100">
 			<div class="card-body gap-3">
 				<h2 class="card-title">Privacy</h2>
-				<form method="POST" action="?/hide" use:enhance={done} class="flex flex-col gap-2">
-					<label class="label cursor-pointer justify-start gap-3">
+				<form method="POST" action="?/hide" use:enhance class="flex flex-col gap-2">
+					<label class="flex cursor-pointer items-start gap-3">
 						<input
 							type="checkbox"
 							name="hideWcaId"
@@ -274,16 +282,34 @@
 				{/if}
 				{#if !fresh}
 					<p class="text-sm">For your safety, log in again before unlinking.</p>
+					{#if loginFailed}
+						<div role="alert" class="alert alert-error">
+							<span>Couldn't start the login. Check your connection and try again.</span>
+						</div>
+					{/if}
 					<div>
-						<button class="btn" onclick={reLogin} disabled={relogging}>Log in again</button>
+						<button class="btn" onclick={reLogin} aria-busy={busy.current === 'login'}>
+							{#if busy.current === 'login'}<span class="loading loading-sm loading-spinner"
+								></span>{/if} Log in again
+						</button>
 					</div>
 				{:else}
-					<form method="POST" action="?/unlink" class="flex flex-col gap-3" use:enhance={done}>
-						<label class="label cursor-pointer justify-start gap-3">
+					<form
+						method="POST"
+						action="?/unlink"
+						class="flex flex-col gap-3"
+						use:enhance={busy.submit('unlink', { reset: true })}
+					>
+						<label class="flex cursor-pointer items-start gap-3">
 							<input type="checkbox" name="confirm" class="checkbox" required />
 							<span>Unlink {data.link.wcaId} from my account</span>
 						</label>
-						<div><button class="btn btn-outline btn-error" disabled={busy}>Unlink</button></div>
+						<div>
+							<button class="btn btn-outline btn-error" aria-busy={busy.current === 'unlink'}>
+								{#if busy.current === 'unlink'}<span class="loading loading-sm loading-spinner"
+									></span>{/if} Unlink
+							</button>
+						</div>
 					</form>
 				{/if}
 			</div>

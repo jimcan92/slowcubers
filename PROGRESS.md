@@ -79,4 +79,11 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
   on Google's screen; the user left it for now. WCA OAuth app created; its keys are in the env file and WCA accepts them (active after the next restart).
   Local solves are now one Dexie database per account (src/lib/timer/accounts.ts); sync requests carry x-slowcubers-user, 409 on
   mismatch. Verified by manager: check 0/0, lint ok, unit+component 287/287, int 86/86, e2e 381 passed / 5 skipped / 1 failed.
-  The failure (pixel7, 667x300: scramble overlaps the time) is older: 1 in 20 runs both on main and here. NOT deployed.
+  The failure (pixel7, 667x300: scramble overlaps the time) is older: 1 in 20 runs both on main and here. Deployed 2026-12-22 22:37 (migration 0005 applied, offline checked live).
+- 2026-12-22 (later): fixed the 90 s outage on every restart: the Postgres pool was never closed, so the old process hung until
+  systemd killed it. `getDb()` now closes it on adapter-node's `sveltekit:shutdown`.
+- 2026-12-22 (later): UI review and PWA update fix. Cloudflare keeps `/service-worker.js` for 4 h, so browsers stayed on the old
+  worker after a deploy; it is now registered as `/service-worker.js?v=<version>` (`registerWorker()`). Settings links WCA ID, Your data,
+  the public profile, Install app and an ordinary Log out; only the clicked login button loads; checkbox rows wrap on phones; the
+  scramble can no longer overlap the time on a phone on its side. Verified by manager: check 0/0, lint ok, unit+component 295/295,
+  int 87/87, e2e 406 passed / 5 skipped / 0 failed.

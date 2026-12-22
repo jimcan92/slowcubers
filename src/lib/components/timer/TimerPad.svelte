@@ -312,7 +312,7 @@
 >
 	<!-- Everything around the pad hides while active, so the pad's middle is no longer the screen's:
 	     glide there, and back after the solve. -->
-	<span class="glide flex w-full flex-col items-center gap-3" style:transform={shift}>
+	<span class="glide relative flex w-full flex-col items-center gap-3" style:transform={shift}>
 		<span class="digits block w-full text-center">
 			<span
 				class={[
@@ -339,7 +339,7 @@
 			{label}
 		</span>
 		{#if warning}
-			<span class="badge badge-lg badge-warning" data-testid="warning">{warning}</span>
+			<span class="warning badge badge-lg badge-warning" data-testid="warning">{warning}</span>
 		{/if}
 	</span>
 </button>
@@ -370,8 +370,24 @@
 	}
 	/* A phone on its side has little height (see `sideways` in the timer page). */
 	@media (min-width: 560px) and (max-width: 1023px) and (max-height: 500px) {
+		.pad {
+			/* Never less than its text: the scramble gives way instead. */
+			min-height: auto;
+		}
 		.time {
+			/* A box as high as its line, not the font's taller one. */
+			display: inline-block;
+			vertical-align: top;
 			font-size: min(20dvh, calc(100cqw / (var(--chars) * 0.62)));
+		}
+		.digits {
+			/* Long results are smaller, but take the same room. */
+			min-height: 20dvh;
+		}
+		.warning {
+			/* Out of the flow, so the pad keeps its height when it shows. */
+			position: absolute;
+			top: calc(100% + 0.75rem);
 		}
 	}
 </style>

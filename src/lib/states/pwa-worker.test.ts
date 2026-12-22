@@ -12,7 +12,7 @@ vi.mock('$app/manifest', () => ({
 }));
 vi.mock('$app/service-worker', () => ({
 	self: {
-		location: new URL('https://cubers.test/service-worker.js'),
+		location: new URL('https://cubers.test/service-worker.js?v=v2'),
 		addEventListener: (type: string, fn: Handler) => (handlers[type] = fn),
 		skipWaiting: async () => {},
 		clients: { claim: async () => {} }
