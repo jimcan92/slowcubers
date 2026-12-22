@@ -1,5 +1,6 @@
 <script lang="ts">
 	import DownloadIcon from '@lucide/svelte/icons/download';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import {
 		HOLD_CHOICES,
@@ -100,6 +101,7 @@
 			<dd>{what}</dd>
 		{/each}
 	</dl>
+	<div class="mt-5 border-t border-base-300 pt-4"><LegalLinks /></div>
 	{#snippet actions()}
 		<button type="button" class="btn btn-primary" onclick={() => (open = false)}>Done</button>
 	{/snippet}

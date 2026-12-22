@@ -83,59 +83,49 @@ test('pages carry x-robots-tag noindex', async ({ request }) => {
 });
 
 for (const width of [360, 1280]) {
-	test.describe(`drawer at ${width}px`, () => {
+	test.describe(`navigation at ${width}px`, () => {
 		test.use({ viewport: { width, height: 800 } });
-		test('opens the links, marks the active route and closes after navigation', async ({
-			page
-		}) => {
+		test('rail or tabs replace the drawer and mark the active route', async ({ page }) => {
 			await page.goto('/solves');
-			const trigger = page.getByRole('button', { name: 'Open menu' });
-			const nav = page.getByTestId('drawer-nav');
-			await expect(trigger).toBeVisible();
-			await expect(nav).toBeHidden();
-			await trigger.click();
-			await expect(page.getByRole('button', { name: 'Close menu', exact: true })).toBeFocused();
+			await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+			const nav = page.getByRole('navigation', { name: width >= 1024 ? 'Sidebar' : 'Tabs' });
 			await expect(nav).toBeVisible();
 			await expect(nav.getByRole('link')).toHaveCount(3);
 			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Solves/);
 			await nav.getByRole('link', { name: 'Stats', exact: true }).click();
 			await expect(page).toHaveURL(/\/stats$/);
-			await expect(nav).toBeHidden();
-			await expect(page.locator('#main-drawer')).not.toBeChecked();
-		});
-		test('supports keyboard opening and Escape closing', async ({ page }) => {
-			await page.goto('/privacy');
-			const toggle = page.getByRole('button', { name: 'Open menu' });
-			await toggle.focus();
-			await page.keyboard.press('Space');
-			await expect(page.getByTestId('drawer-nav')).toBeVisible();
-			await page.keyboard.press('Escape');
-			await expect(page.getByTestId('drawer-nav')).toBeHidden();
-			await expect(toggle).toBeFocused();
+			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Stats/);
 		});
 		test('tabbing past Theme leaves its closed choices out of the tab order', async ({ page }) => {
 			await page.goto('/stats');
-			await expect(page.locator('.drawer-content')).not.toHaveAttribute('inert');
-			await expect(page.locator('#main-drawer')).not.toBeChecked();
 			const picker = page.locator('header .dropdown');
 			await picker.getByLabel('Theme', { exact: true }).focus();
 			await page.keyboard.press('Tab');
 			await expect(picker).not.toHaveAttribute('open');
 			await expect(picker.locator('ul')).toBeHidden();
-			// On desktop the menu button follows Theme in the rail; on phones the page does.
-			if (width >= 1024)
-				await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
-			else await expect(page.locator('main :focus')).toHaveCount(1);
-			await expect(page.locator('.drawer-side')).toHaveAttribute('inert');
+			await expect(page.locator('main :focus')).toHaveCount(1);
 		});
+		for (const path of ['/', '/stats']) {
+			test(`${path} has one on-screen theme control without a menu button`, async ({ page }) => {
+				await page.goto(path);
+				if (path === '/') await expect(page.getByLabel('Session', { exact: true })).toBeVisible();
+				await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+				const theme = page.getByLabel('Theme', { exact: true });
+				await expect(theme).toHaveCount(1);
+				await expect(theme).toBeInViewport({ ratio: 1 });
+				await theme.click();
+				await expect(page.locator('header .dropdown ul')).toBeInViewport({ ratio: 1 });
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+					width
+				);
+			});
+		}
 	});
 }
 
 for (const id of ['light', 'dark']) {
 	test(`built-in ${id} theme persists through reload`, async ({ page }) => {
 		await page.goto('/privacy');
-		await expect(page.locator('.drawer-content')).not.toHaveAttribute('inert');
-		await expect(page.locator('#main-drawer')).not.toBeChecked();
 		const picker = page.locator('header .dropdown');
 		await picker.getByLabel('Theme', { exact: true }).click();
 		await expect(picker.locator('li')).toHaveCount(38);

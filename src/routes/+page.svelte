@@ -190,19 +190,6 @@
 <h1 class="sr-only">Timer</h1>
 
 <div class="flex min-h-0 flex-1">
-	{#if desktop.current}
-		<aside
-			class={['w-80 shrink-0 border-r border-base-300 p-4', ui.focus && 'invisible']}
-			aria-label="Session"
-		>
-			{#if timer.loaded}
-				<SessionPanel scroll />
-			{:else}
-				<Skeleton rows={4} label="Loading solves" />
-			{/if}
-		</aside>
-	{/if}
-
 	<section class="flex min-w-0 flex-1 flex-col gap-2 px-3 pb-3 lg:gap-3 lg:p-4" aria-label="Timer">
 		<div class={['flex items-start gap-2', ui.focus && 'invisible']}>
 			{#if desktop.current}
@@ -319,6 +306,18 @@
 			{/if}
 		{/if}
 	</section>
+	{#if desktop.current}
+		<aside
+			class={['w-80 shrink-0 border-l border-base-300 p-4', ui.focus && 'invisible']}
+			aria-label="Session"
+		>
+			{#if timer.loaded}
+				<SessionPanel scroll />
+			{:else}
+				<Skeleton rows={4} label="Loading solves" />
+			{/if}
+		</aside>
+	{/if}
 </div>
 
 <TimerDialogs />

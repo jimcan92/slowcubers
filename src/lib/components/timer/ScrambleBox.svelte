@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import Modal from '#lib/components/Modal.svelte';
 	import Moves from './Moves.svelte';
@@ -26,16 +25,18 @@
 
 <div class="flex items-start gap-1">
 	{#if scramble}
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex (long scrambles scroll) -->
-		<p
-			class="scramble min-w-0 flex-1 self-center overflow-y-auto text-center font-mono leading-relaxed break-words lg:whitespace-pre-line"
+		<button
+			type="button"
+			title="Show scramble larger"
+			aria-haspopup="dialog"
+			onclick={() => (zoomed = true)}
+			class="scramble cursor-pointer rounded-field hover:bg-base-200 min-w-0 flex-1 self-center overflow-y-auto text-center font-mono leading-relaxed break-words lg:whitespace-pre-line"
 			data-length={length}
 			style:--factor={FACTOR[size]}
-			tabindex={length === 'long' ? 0 : undefined}
 			data-testid="scramble"
 		>
 			<Moves {scramble} />
-		</p>
+		</button>
 	{:else}
 		<p
 			class="scramble min-w-0 flex-1 self-center text-center font-mono leading-relaxed text-base-content/70"
@@ -56,16 +57,6 @@
 			disabled={loading}
 		>
 			<RefreshCwIcon class={['size-5', loading && 'motion-safe:animate-spin']} />
-		</button>
-		<button
-			type="button"
-			class="btn btn-square btn-ghost"
-			aria-label="Show scramble larger"
-			title="Show scramble larger"
-			disabled={!scramble}
-			onclick={() => (zoomed = true)}
-		>
-			<Maximize2Icon class="size-5" />
 		</button>
 	</div>
 </div>

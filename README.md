@@ -12,8 +12,9 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
   +2/DNF, Mo3 to Ao100, trend graph, Alt shortcuts. Solves are kept in IndexedDB.
 - Import from csTimer ("Export to file") and Twisty Timer ("For backup" or one puzzle):
   `src/lib/timer/import.ts`. Ids are derived from the solve, so importing again adds only new ones.
-- Layout: from 1024 px an icon rail, session sidebar and timer on one screen; on phones the timer
-  with bottom tabs (Timer, Solves, Stats). While timing (`ui.focus`) everything else is hidden and
+- Layout: from 1024 px an icon rail, timer and right-hand session panel on one screen; on phones the timer
+  with bottom tabs (Timer, Solves, Stats) and a header theme picker; no navigation drawer. Legal links
+  are in Timer settings and non-timer page footers. While timing (`ui.focus`) everything else is hidden and
   the time glides to the middle of the screen. Ranks and Store are not in the menu until they are
   ready (`src/lib/components/nav.ts`).
 - Link previews (Facebook): tags in `src/app.html`, image `static/og.png`.
