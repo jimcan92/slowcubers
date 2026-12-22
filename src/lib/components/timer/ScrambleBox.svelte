@@ -5,13 +5,20 @@
 	import type { Size } from '#lib/states/timer.svelte.ts';
 
 	let {
+		zoomed = $bindable(false),
+		eventId,
 		scramble,
 		loading,
 		size = 'm',
 		onnext
-	}: { scramble: string; loading: boolean; size?: Size; onnext: () => void } = $props();
-
-	let zoomed = $state(false);
+	}: {
+		/** The large view is open. */ zoomed?: boolean;
+		eventId: string;
+		scramble: string;
+		loading: boolean;
+		size?: Size;
+		onnext: () => void;
+	} = $props();
 
 	const FACTOR: Record<Size, number> = { s: 0.85, m: 1, l: 1.2, xl: 1.4 };
 	/** Big-cube and Megaminx scrambles are long: start smaller so the timer keeps its room. */
@@ -61,7 +68,7 @@
 	</div>
 </div>
 
-<ScrambleModal bind:open={zoomed} {scramble} />
+<ScrambleModal bind:open={zoomed} {eventId} {scramble} />
 
 <style>
 	.scramble {

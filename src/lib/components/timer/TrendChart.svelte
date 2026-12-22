@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { Result, SessionStats } from '#lib/timer/stats.ts';
+	import { pbHistory, type PbKind, type Result, type SessionStats } from '#lib/timer/stats.ts';
 
 	let {
 		results,
@@ -33,9 +33,13 @@
 	const count = $derived(results.length - from);
 	const singles = $derived(results.slice(from));
 	const lines = $derived([
-		{ label: 'Ao5', cls: 'avg-5', dash: undefined, values: series.ao5.slice(from) },
-		{ label: 'Ao12', cls: 'avg-12', dash: '5 3', values: series.ao12.slice(from) }
-	]);
+		{ kind: 'ao5', label: 'Ao5', cls: 'avg-5', dash: undefined, values: series.ao5.slice(from) },
+		{ kind: 'ao12', label: 'Ao12', cls: 'avg-12', dash: '5 3', values: series.ao12.slice(from) }
+	] as const);
+	/** Records set within the window: each beat everything before it in the session. */
+	const pbs = $derived(pbHistory(results).filter((p) => p.index >= from));
+	const isPb = (i: number, kind: PbKind) =>
+		pbs.some((p) => p.index === from + i && p.kind === kind);
 	const range = $derived.by(() => {
 		const sorted = singles.filter((r): r is number => r !== null).sort((a, b) => a - b);
 		if (!sorted.length) return { min: 0, max: 1 };
@@ -81,6 +85,10 @@
 	}
 </script>
 
+{#snippet pb(i: number, kind: PbKind)}
+	{#if isPb(i, kind)}<span class="badge badge-success badge-xs">PB</span>{/if}
+{/snippet}
+
 <figure class="flex h-full min-w-0 flex-col" data-testid="trend">
 	<figcaption class="flex flex-wrap gap-x-4 pl-12 text-xs text-base-content/70">
 		<span class="mr-auto">Last {count} {count === 1 ? 'solve' : 'solves'}</span>
@@ -88,6 +96,11 @@
 			<svg width="8" height="8" aria-hidden="true">
 				<circle cx="4" cy="4" r="2.5" class="single" />
 			</svg>Single
+		</span>
+		<span class="flex items-center gap-1.5">
+			<svg width="8" height="8" aria-hidden="true">
+				<circle cx="4" cy="4" r="4" class="fill-success" />
+			</svg>PB
 		</span>
 		{#each lines as l (l.label)}
 			<span class="flex items-center gap-1.5">
@@ -132,6 +145,28 @@
 					class={l.cls}
 				/>
 			{/each}
+			<!-- PBs on top: averages as rings in their line's colour, singles as solid dots. -->
+			{#each lines as l (l.label)}
+				{#each pbs.filter((p) => p.kind === l.kind) as p (p.index)}
+					<circle
+						cx={x(p.index - from)}
+						cy={y(p.value)}
+						r="3.5"
+						stroke-width="2"
+						class={['fill-base-100', l.cls]}
+						data-pb={l.kind}
+					/>
+				{/each}
+			{/each}
+			{#each pbs.filter((p) => p.kind === 'single') as p (p.index)}
+				<circle
+					cx={x(p.index - from)}
+					cy={y(p.value)}
+					r="4"
+					class="fill-success"
+					data-pb="single"
+				/>
+			{/each}
 			{#if hover !== undefined && hover < count}
 				<line x1={x(hover)} x2={x(hover)} y1="0" y2={h} class="stroke-base-content/40" />
 			{/if}
@@ -139,13 +174,20 @@
 		{#if hover !== undefined && hover < count}
 			<div
 				class="pointer-events-none absolute top-2 z-10 rounded-box border border-base-300 bg-base-100 px-3 py-2 text-xs shadow-lg"
-				style:left="{Math.min(Math.max(0, x(hover) + 10), Math.max(0, w - 120))}px"
+				style:left="{Math.min(Math.max(0, x(hover) + 10), Math.max(0, w - 140))}px"
 				aria-hidden="true"
 			>
 				<p class="text-base-content/70">Solve {from + hover + 1}</p>
-				<p><strong class="font-mono">{format(singles[hover])}</strong> Single</p>
+				<p>
+					<strong class="font-mono">{format(singles[hover])}</strong> Single
+					{@render pb(hover, 'single')}
+				</p>
 				{#each lines as l (l.label)}
-					<p><strong class="font-mono">{format(l.values[hover])}</strong> {l.label}</p>
+					<p>
+						<strong class="font-mono">{format(l.values[hover])}</strong>
+						{l.label}
+						{@render pb(hover, l.kind)}
+					</p>
 				{/each}
 			</div>
 		{/if}

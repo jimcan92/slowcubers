@@ -54,7 +54,11 @@
 				>
 					<Moves scramble={solve.scramble} />
 				</button>
-				<ScramblePreview eventId={timer.eventId} scramble={solve.scramble} />
+				<ScramblePreview
+					eventId={timer.eventId}
+					scramble={solve.scramble}
+					onclick={() => (zoomed = true)}
+				/>
 			{/if}
 		</div>
 	{/if}
@@ -69,4 +73,4 @@
 	{/snippet}
 </Modal>
 
-<ScrambleModal bind:open={zoomed} scramble={solve?.scramble ?? ''} />
+<ScrambleModal bind:open={zoomed} eventId={timer.eventId} scramble={solve?.scramble ?? ''} />

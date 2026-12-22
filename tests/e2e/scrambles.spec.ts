@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { showSolves } from './helpers.ts';
 
 // tnoodle-rs (wasm, in a module worker) makes the scramble and its preview drawing.
 const EVENTS = [
@@ -75,4 +76,54 @@ test('preview screenshots (light and dark, phone width)', async ({ page }, info)
 	await expect(page.getByTestId('scramble')).toHaveText(/^R(\+\+|--)/, { timeout: 30_000 });
 	await expectPreview(page);
 	await page.screenshot({ path: 'test-results/tnoodle-minx-slowcubers-dark.png', fullPage: true });
+});
+
+test('the drawing opens larger with its scramble, and Space still starts the timer after', async ({
+	page
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem(
+			'slowcubers:timer-settings',
+			JSON.stringify({ inspection: false, sound: false, preview: true })
+		)
+	);
+	await page.setViewportSize({ width: page.viewportSize()!.width, height: 800 });
+	await page.goto('/');
+	const small = page.getByTitle('Show drawing larger');
+	await expect(small).toBeVisible({ timeout: 30_000 });
+	const before = (await small.locator('img').boundingBox())!;
+	const scramble = (await page.getByTestId('scramble').innerText()).trim().split(/\s+/);
+	await small.click();
+	const large = page.getByRole('dialog', { name: 'Scramble', exact: true });
+	const drawing = large.getByTestId('scramble-image');
+	await expect(drawing).toBeVisible();
+	expect((await drawing.boundingBox())!.height).toBeGreaterThan(before.height * 1.5);
+	expect((await large.locator('p').innerText()).trim().split(/\s+/)).toEqual(scramble);
+	await large.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(large).toBeHidden();
+	await page.keyboard.down('Space');
+	await expect(page.getByTestId('phase-label')).toHaveText('Release to start');
+	await page.keyboard.up('Space');
+	await expect(page.getByTestId('phase-label')).toHaveText('Solving');
+	await page.keyboard.press('KeyS');
+	// The same from a solve's details.
+	await page.getByRole('group', { name: 'Last solve' }).waitFor();
+	await showSolves(page);
+	await page.getByRole('button', { name: /^Solve 1:/ }).click();
+	const details = page.getByRole('dialog', { name: 'Solve 1' });
+	await details.getByTitle('Show drawing larger').click();
+	await expect(drawing).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(large).toBeHidden();
+	await expect(details).toBeVisible();
+});
+
+test('a Megaminx drawing is on screen in the large view', async ({ page }) => {
+	await page.setViewportSize({ width: page.viewportSize()!.width, height: 800 });
+	await page.goto('/');
+	await page.getByLabel('Event', { exact: true }).selectOption('minx');
+	await expect(page.getByTestId('scramble')).toHaveText(/^\s*R(\+\+|--)/, { timeout: 30_000 });
+	await page.getByTitle('Show drawing larger').click();
+	const large = page.getByRole('dialog', { name: 'Scramble', exact: true });
+	await expect(large.getByTestId('scramble-image')).toBeInViewport({ ratio: 0.9 });
 });

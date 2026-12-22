@@ -31,6 +31,7 @@
 
 	let scramble = $state('');
 	let scrambling = $state(false);
+	let zoomed = $state(false);
 	let touch = $state(false);
 	let padSolveId = $state<string>();
 	let scrambleRun = 0;
@@ -216,6 +217,8 @@
 			{/if}
 			<div class="min-w-0 flex-1">
 				<ScrambleBox
+					bind:zoomed
+					eventId={timer.eventId}
 					{scramble}
 					loading={scrambling}
 					size={timer.settings.scrambleSize}
@@ -294,7 +297,12 @@
 					{#if timer.settings.preview && !manual}
 						<div class="w-64 shrink-0 rounded-box bg-base-200 p-3">
 							{#if scramble}
-								<ScramblePreview eventId={timer.eventId} {scramble} class="h-38" />
+								<ScramblePreview
+									eventId={timer.eventId}
+									{scramble}
+									class="h-38"
+									onclick={() => (zoomed = true)}
+								/>
 							{/if}
 						</div>
 					{/if}
@@ -327,7 +335,12 @@
 					<!-- Short screens (landscape, small phones) keep the room for the timer. -->
 					<div class={['h-28 [@media(max-height:660px)]:hidden', ui.focus && 'invisible']}>
 						{#if scramble}
-							<ScramblePreview eventId={timer.eventId} {scramble} class="h-28" />
+							<ScramblePreview
+								eventId={timer.eventId}
+								{scramble}
+								class="h-28"
+								onclick={() => (zoomed = true)}
+							/>
 						{/if}
 					</div>
 				{/if}

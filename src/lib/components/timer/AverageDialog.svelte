@@ -66,4 +66,4 @@
 	{/snippet}
 </Modal>
 
-<ScrambleModal bind:open={zoomed} scramble={enlarged} />
+<ScrambleModal bind:open={zoomed} eventId={timer.eventId} scramble={enlarged} />
