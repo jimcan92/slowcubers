@@ -123,7 +123,19 @@ export async function syncSolves(
 		for (const eventId of new Set(rows.map((r) => r.eventId))) {
 			await recomputePbs(tx as unknown as Db, userId, eventId);
 		}
-		return rows.map((r) => r.clientId);
+		const inserted = rows.map((r) => r.clientId);
+		if (inserted.length) {
+			// The solve is back (an edit or an undo), so other devices must not delete it.
+			await tx
+				.delete(schema.solveDeletions)
+				.where(
+					and(
+						eq(schema.solveDeletions.userId, userId),
+						inArray(schema.solveDeletions.clientId, inserted)
+					)
+				);
+		}
+		return inserted;
 	});
 	const acceptedSet = new Set(accepted);
 	return { ok: true, accepted, duplicates: ids.filter((id) => !acceptedSet.has(id)) };
@@ -201,6 +213,7 @@ export async function recomputePbs(db: Db, userId: string, eventId: string): Pro
 	if (values.length) await db.insert(schema.personalBests).values(values);
 }
 
+/** Deletes own solves and leaves a tombstone for each, so other devices drop them too. */
 export async function deleteSolves(db: Db, userId: string, clientIds: string[]): Promise<string[]> {
 	return db.transaction(async (tx) => {
 		const rows = await tx
@@ -209,6 +222,19 @@ export async function deleteSolves(db: Db, userId: string, clientIds: string[]):
 			.returning({ clientId: schema.solves.clientId, eventId: schema.solves.eventId });
 		for (const eventId of new Set(rows.map((r) => r.eventId))) {
 			await recomputePbs(tx as unknown as Db, userId, eventId);
+		}
+		if (rows.length) {
+			// Written last and timed here, so the timestamp is close to the commit. A JS Date keeps
+			// it at milliseconds, which is what the pull cursor compares.
+			const deletedAt = new Date();
+			const ids = rows.map((r) => r.clientId);
+			const d = schema.solveDeletions;
+			// Replace, so a cursor already past an old tombstone sees the new id and time.
+			await tx.delete(d).where(and(eq(d.userId, userId), inArray(d.clientId, ids)));
+			await tx
+				.insert(d)
+				.values(ids.map((clientId) => ({ userId, clientId, deletedAt })))
+				.onConflictDoUpdate({ target: [d.userId, d.clientId], set: { deletedAt } });
 		}
 		return rows.map((r) => r.clientId);
 	});
@@ -265,6 +291,36 @@ export async function pullSolves(
 	const next =
 		rows.length === q.limit && last ? { since: last.syncedAt.getTime(), afterId: last.id } : null;
 	return { solves, next };
+}
+
+/** Own deleted solves after a cursor; same paging as `pullSolves`. */
+export async function pullDeletions(
+	db: Db,
+	userId: string,
+	q: z.infer<typeof pullQuery>
+): Promise<{
+	clientIds: string[];
+	next: { since: number; afterId: number } | null;
+	lastDeletedAt: number | null;
+}> {
+	const since = new Date(q.since);
+	const d = schema.solveDeletions;
+	const rows = await db
+		.select({ id: d.id, clientId: d.clientId, deletedAt: d.deletedAt })
+		.from(d)
+		.where(
+			and(
+				eq(d.userId, userId),
+				or(gt(d.deletedAt, since), and(eq(d.deletedAt, since), gt(d.id, q.afterId)))
+			)
+		)
+		.orderBy(asc(d.deletedAt), asc(d.id))
+		.limit(q.limit);
+	const last = rows.at(-1);
+	const lastDeletedAt = last ? last.deletedAt.getTime() : null;
+	const next =
+		rows.length === q.limit && last ? { since: last.deletedAt.getTime(), afterId: last.id } : null;
+	return { clientIds: rows.map((r) => r.clientId), next, lastDeletedAt };
 }
 
 /** Current PBs (best `ok` value per event and kind). */

@@ -20,6 +20,8 @@ export interface StoredSolve {
 	deleted: boolean;
 	/** The server has a copy (so an edit or delete must reach it). */
 	serverKnown?: boolean;
+	/** Made logged out. Only in the shared database (see accounts.ts). */
+	guest?: true;
 }
 
 export interface StoredSession {
@@ -27,7 +29,11 @@ export interface StoredSession {
 	eventId: string;
 	name: string;
 	createdAt: number;
+	guest?: true;
 }
+
+/** The logged-out database; before accounts had their own, everyone's. */
+export const SHARED_DB = 'slowcubers';
 
 /** localStorage key of the pre-Dexie timer (scaffold). */
 export const LEGACY_KEY = 'slowcubers:session:v1';
@@ -35,11 +41,10 @@ export const LEGACY_KEY = 'slowcubers:session:v1';
 export class SlowCubersDb extends Dexie {
 	solves!: Table<StoredSolve, string>;
 	sessions!: Table<StoredSession, string>;
+	/** False for rows that must stay hidden (another account's, in the shared database). */
+	shows: (row: StoredSolve | StoredSession) => boolean = () => true;
 
-	constructor(
-		name = 'slowcubers',
-		deps?: { indexedDB: IDBFactory; IDBKeyRange: typeof IDBKeyRange }
-	) {
+	constructor(name = SHARED_DB, deps?: { indexedDB: IDBFactory; IDBKeyRange: typeof IDBKeyRange }) {
 		super(name, deps);
 		this.version(1).stores({
 			solves: 'clientId, [eventId+sessionId+createdAt], eventId, createdAt',
@@ -70,7 +75,9 @@ export async function ensureDefaultSession(
 
 export async function listSessions(db: SlowCubersDb, eventId: string): Promise<StoredSession[]> {
 	const rows = await db.sessions.where('eventId').equals(eventId).toArray();
-	return rows.sort((a, b) => a.createdAt - b.createdAt);
+	return rows
+		.filter((s) => db.shows(s) || s.id === defaultSessionId(eventId))
+		.sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export async function createSession(
@@ -120,7 +127,7 @@ export async function listSolves(
 	return db.solves
 		.where('[eventId+sessionId+createdAt]')
 		.between([eventId, sessionId, Dexie.minKey], [eventId, sessionId, Dexie.maxKey])
-		.filter((s) => !s.deleted)
+		.filter((s) => !s.deleted && db.shows(s))
 		.toArray();
 }
 

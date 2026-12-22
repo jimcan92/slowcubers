@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
 	import '../app.css';
 	import { page } from '$app/state';
@@ -10,11 +12,15 @@
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { takeNotice } from '#lib/states/notices.ts';
+	import { pwa } from '#lib/states/pwa.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
 
 	let { data, children } = $props();
+
+	// Not in onMount: the browser offers the install prompt once, and early.
+	if (browser) pwa.start();
 
 	const loggedIn = $derived(!!data.user);
 	const canLogin = $derived(data.features.providers.length > 0);
@@ -36,9 +42,13 @@
 		if (!isTimer) await goto(resolve('/'));
 	}
 
-	// Solve sync runs for members (logged in with a finished profile) on every page.
-	$effect(() => {
-		timer.setAccount(data.user && data.profile ? data.user.id : null).catch(() => {});
+	// Members (logged in with a finished profile) have their own solves, synced on every page.
+	// `pre`: before the page shows, so it never starts with another account's solves.
+	const member = $derived(data.user && data.profile ? data.user.id : null);
+	$effect.pre(() => {
+		const id = member;
+		// The pages report a database that cannot be opened.
+		untrack(() => timer.setAccount(id)).catch(() => {});
 	});
 
 	afterNavigate(({ to }) => {

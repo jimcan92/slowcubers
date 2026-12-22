@@ -69,3 +69,14 @@ Worker runs are logged under `~/.claude/agent-runs/<date>/`.
 - 2026-12-22: timer UI overhaul (docs/superpowers/specs/2026-12-22-timer-ui-overhaul-design.md): new desktop and
   phone layout, solve/average details with copy, csTimer and Twisty Timer import, faster stats, dark default,
   Facebook link preview. NOT deployed yet. To check after deploy: Facebook Sharing Debugger, real export files.
+- 2026-12-22: PWA + sync (branch feat/pwa-offline-sync; Codex rate-limited until Dec 27, so claude-frontend/backend-slowcubers):
+  manifest, icons, "Install app" in Timer settings, offline reload of / and /stats, delete tombstones (migration 0005,
+  table solve_deletions), sync resumes at once on reconnect. Verified by manager: check 0/0, lint ok, unit+component 270/270,
+  int 85/85, e2e 379 passed / 5 skipped. NOT deployed; migration 0005 not applied on Supabase. Not checked: real phone install.
+  Known gaps: session names do not sync ("Synced session" on other devices); tombstones are not in the data export.
+- 2026-12-22 (later): login is live (Google + Facebook keys in ~/.config/slowcubers/env, service restarted, old code).
+  Facebook app is Unpublished (admins/testers only). The Google client sits in the "Jimcan's Crew" project, so that name shows
+  on Google's screen; the user left it for now. WCA OAuth app created; its keys are in the env file and WCA accepts them (active after the next restart).
+  Local solves are now one Dexie database per account (src/lib/timer/accounts.ts); sync requests carry x-slowcubers-user, 409 on
+  mismatch. Verified by manager: check 0/0, lint ok, unit+component 287/287, int 86/86, e2e 381 passed / 5 skipped / 1 failed.
+  The failure (pixel7, 667x300: scramble overlaps the time) is older: 1 in 20 runs both on main and here. NOT deployed.

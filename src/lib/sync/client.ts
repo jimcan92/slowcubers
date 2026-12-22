@@ -10,6 +10,9 @@ export const INTERVAL_MS = 60_000;
 const PULL_LIMIT = 500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Names the account a request is for; the server answers 409 when someone else is logged in. */
+export const USER_HEADER = 'x-slowcubers-user';
+
 export type SyncStatus = 'idle' | 'syncing' | 'paused' | 'stopped';
 
 export class HttpError extends Error {
@@ -21,6 +24,9 @@ export class HttpError extends Error {
 		super(`HTTP ${status}`);
 	}
 }
+
+/** The request never got a full answer (no connection), unlike an HttpError. */
+export class NetworkError extends Error {}
 
 export interface PulledSolve {
 	clientId: string;
@@ -52,7 +58,12 @@ export interface SyncOptions {
 }
 
 export function cursorKey(userId: string): string {
-	return `slowcubers:pull-cursor:${userId}`;
+	// Not the older `slowcubers:pull-cursor:`: those cursors belong to the shared database.
+	return `slowcubers:solves-cursor:${userId}`;
+}
+
+export function deletionCursorKey(userId: string): string {
+	return `slowcubers:deletions-cursor:${userId}`;
 }
 
 /** The server wants a positive time; a DNF's raw time does not matter. */
@@ -86,6 +97,8 @@ export class SyncClient {
 	private fetch: typeof fetch;
 	private now: () => number;
 	private running: Promise<void> | undefined;
+	/** The current backoff came from a lost connection, not from the server. */
+	private networkPaused = false;
 
 	constructor(opts: SyncOptions) {
 		this.opts = opts;
@@ -94,17 +107,26 @@ export class SyncClient {
 	}
 
 	private setStatus(s: SyncStatus) {
-		if (this.status === s) return;
+		// A run still in flight must not bring a stopped client back.
+		if (this.status === s || this.status === 'stopped') return;
 		this.status = s;
 		this.opts.onStatus?.(s);
 	}
 
 	private async request(path: string, init?: RequestInit): Promise<unknown> {
-		const res = await this.fetch(path, {
-			...init,
-			credentials: 'same-origin',
-			headers: init?.body ? { 'content-type': 'application/json' } : undefined
-		});
+		let res: Response;
+		try {
+			res = await this.fetch(path, {
+				...init,
+				credentials: 'same-origin',
+				headers: {
+					[USER_HEADER]: this.opts.userId,
+					...(init?.body ? { 'content-type': 'application/json' } : {})
+				}
+			});
+		} catch (e) {
+			throw new NetworkError('Request failed', { cause: e });
+		}
 		if (!res.ok) {
 			let body = {};
 			try {
@@ -115,18 +137,36 @@ export class SyncClient {
 			const retry = Number(res.headers.get('retry-after'));
 			throw new HttpError(res.status, body, Number.isFinite(retry) ? retry * 1000 : 0);
 		}
-		return res.json();
+		try {
+			return await res.json();
+		} catch (e) {
+			// Bad JSON is the server's fault; anything else is a connection lost mid-answer.
+			if (e instanceof SyntaxError) throw e;
+			throw new NetworkError('Response was cut off', { cause: e });
+		}
 	}
 
 	private post(path: string, body: unknown) {
 		return this.request(path, { method: 'POST', body: JSON.stringify(body) });
 	}
 
-	/** Push then pull. Safe to call often: overlapping calls share one run, backoff is respected. */
+	/** Push, then pull solves and deletions. Safe to call often: overlapping calls share one run, backoff is respected. */
 	run(): Promise<void> {
 		if (this.status === 'stopped' || this.now() < this.nextAllowedAt) return Promise.resolve();
 		this.running ??= this.cycle().finally(() => (this.running = undefined));
 		return this.running;
+	}
+
+	/** The connection is back: drop a wait caused by losing it (never one the server asked for) and run. */
+	async reconnect(): Promise<void> {
+		// A run that started before the drop may be about to fail; let it finish first.
+		await this.running;
+		if (this.networkPaused) {
+			this.networkPaused = false;
+			this.backoffMs = 0;
+			this.nextAllowedAt = 0;
+		}
+		return this.run();
 	}
 
 	stop() {
@@ -138,17 +178,21 @@ export class SyncClient {
 		try {
 			await this.push();
 			await this.pull();
+			await this.pullDeletions();
 			this.backoffMs = 0;
 			this.nextAllowedAt = 0;
+			this.networkPaused = false;
 			this.setStatus('idle');
 		} catch (e) {
-			if (e instanceof HttpError && (e.status === 401 || e.status === 403)) {
+			// Logged out, not a member, or another account logged in from another tab.
+			if (e instanceof HttpError && [401, 403, 409].includes(e.status)) {
 				this.setStatus('stopped');
 				return;
 			}
 			this.backoffMs = Math.min(MAX_BACKOFF_MS, Math.max(MIN_BACKOFF_MS, this.backoffMs * 2));
 			const wait = Math.max(this.backoffMs, e instanceof HttpError ? e.retryAfterMs : 0);
 			this.nextAllowedAt = this.now() + Math.min(MAX_BACKOFF_MS, wait);
+			this.networkPaused = e instanceof NetworkError;
 			this.setStatus('paused');
 		}
 	}
@@ -225,15 +269,19 @@ export class SyncClient {
 			.anyOf([...byId.keys()])
 			.modify((row) => {
 				const was = byId.get(row.clientId);
-				if (!was || row.syncedAt !== null || row.deleted !== was.deleted || !sameResult(row, was))
+				if (!was || row.syncedAt !== null) return;
+				if (row.deleted !== was.deleted || !sameResult(row, was)) {
+					// The server has the old version, so the new edit or delete must reach it.
+					if (changes.serverKnown) row.serverKnown = true;
 					return;
+				}
 				Object.assign(row, changes);
 			});
 	}
 
-	private readCursor(): Cursor {
+	private readCursor(key: string): Cursor {
 		try {
-			const raw = this.opts.storage?.getItem(cursorKey(this.opts.userId));
+			const raw = this.opts.storage?.getItem(key);
 			const c = raw ? (JSON.parse(raw) as Cursor) : null;
 			if (c && Number.isFinite(c.since) && Number.isFinite(c.afterId)) return c;
 		} catch {
@@ -243,7 +291,8 @@ export class SyncClient {
 	}
 
 	async pull(): Promise<number> {
-		let cursor = this.readCursor();
+		const key = cursorKey(this.opts.userId);
+		let cursor = this.readCursor(key);
 		let changed = 0;
 		for (let page = 0; page < 100; page++) {
 			const q = new URLSearchParams({
@@ -259,11 +308,52 @@ export class SyncClient {
 			// The last page has no cursor: resume from its newest syncedAt (re-reading ties is harmless).
 			const lastSync = res.solves.reduce((m, s) => Math.max(m, s.syncedAt), cursor.since);
 			cursor = res.next ?? { since: lastSync, afterId: 0 };
-			this.opts.storage?.setItem(cursorKey(this.opts.userId), JSON.stringify(cursor));
+			this.opts.storage?.setItem(key, JSON.stringify(cursor));
 			if (!res.next) break;
 		}
 		if (changed) this.opts.onChange?.();
 		return changed;
+	}
+
+	/** Remove solves that another device deleted. */
+	async pullDeletions(): Promise<number> {
+		const key = deletionCursorKey(this.opts.userId);
+		let cursor = this.readCursor(key);
+		let removed = 0;
+		for (let page = 0; page < 100; page++) {
+			const q = new URLSearchParams({
+				since: String(cursor.since),
+				afterId: String(cursor.afterId),
+				limit: String(PULL_LIMIT)
+			});
+			let res: { clientIds: string[]; next: Cursor | null; lastDeletedAt: number | null };
+			try {
+				res = (await this.request(`/api/solves/deletions?${q}`)) as typeof res;
+			} catch (e) {
+				// An older server does not have this endpoint.
+				if (e instanceof HttpError && e.status === 404) break;
+				throw e;
+			}
+			removed += await this.applyDeletions(res.clientIds);
+			cursor = res.next ?? { since: res.lastDeletedAt ?? cursor.since, afterId: 0 };
+			this.opts.storage?.setItem(key, JSON.stringify(cursor));
+			if (!res.next) break;
+		}
+		if (removed) this.opts.onChange?.();
+		return removed;
+	}
+
+	/**
+	 * Really removes the rows, so a solve restored later is merged as new. Kept: unsynced changes
+	 * (they are pushed again), solves the server refused, and solves deleted on this device: those
+	 * are hidden already and Undo needs the row.
+	 */
+	private applyDeletions(clientIds: string[]): Promise<number> {
+		return this.opts.db.solves
+			.where('clientId')
+			.anyOf(clientIds)
+			.filter((s) => s.syncedAt !== null && s.syncedAt !== -1 && !s.deleted)
+			.delete();
 	}
 
 	/** Insert solves from other devices; never overwrite local unsynced edits or deletes. */
@@ -274,8 +364,15 @@ export class SyncClient {
 			for (const s of solves) {
 				const local = await db.solves.get(s.clientId);
 				if (local) {
-					if (local.syncedAt === null || local.deleted) continue;
-					if (sameResult(local, s)) {
+					if (local.syncedAt === null) continue;
+					if (local.deleted && local.serverKnown !== false) {
+						// The server was never told about this delete (a push whose answer got lost).
+						await db.solves.update(s.clientId, { syncedAt: null, serverKnown: true });
+						continue;
+					}
+					// Still marked deleted here: our delete reached the server, then another device
+					// restored the solve.
+					if (!local.deleted && sameResult(local, s)) {
 						if (!local.serverKnown) await db.solves.update(s.clientId, { serverKnown: true });
 						continue;
 					}
@@ -283,6 +380,7 @@ export class SyncClient {
 						timeMs: s.timeMs,
 						penalty: s.penalty,
 						syncedAt: s.syncedAt,
+						deleted: false,
 						serverKnown: true
 					});
 					changed++;
@@ -319,32 +417,43 @@ export class SyncClient {
 	}
 }
 
-/** Runs a SyncClient on start, when back online, after local changes (debounced) and every minute. */
+/**
+ * Runs a SyncClient on start, when back online, when the page is shown again, after local changes
+ * (debounced) and every minute. Does nothing while the browser is offline.
+ */
 export class SyncScheduler {
 	private debounce: ReturnType<typeof setTimeout> | undefined;
 	private interval: ReturnType<typeof setInterval> | undefined;
-	private readonly online = () => this.client.run();
+	private readonly online = () => void this.client.reconnect();
+	private readonly visible = () => {
+		if (document.visibilityState !== 'hidden') this.run();
+	};
 
 	constructor(readonly client: SyncClient) {}
 
+	private run() {
+		if (navigator.onLine === false) return;
+		void this.client.run();
+	}
+
 	start() {
-		this.client.run();
+		this.run();
 		window.addEventListener('online', this.online);
-		this.interval = setInterval(() => {
-			if (document.visibilityState !== 'hidden') this.client.run();
-		}, INTERVAL_MS);
+		document.addEventListener('visibilitychange', this.visible);
+		this.interval = setInterval(this.visible, INTERVAL_MS);
 	}
 
 	/** Call after a local change. */
 	schedule() {
 		clearTimeout(this.debounce);
-		this.debounce = setTimeout(() => this.client.run(), DEBOUNCE_MS);
+		this.debounce = setTimeout(() => this.run(), DEBOUNCE_MS);
 	}
 
 	stop() {
 		clearTimeout(this.debounce);
 		clearInterval(this.interval);
 		window.removeEventListener('online', this.online);
+		document.removeEventListener('visibilitychange', this.visible);
 		this.client.stop();
 	}
 }

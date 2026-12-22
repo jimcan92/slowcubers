@@ -5,6 +5,14 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="robots" content="noindex, nofollow" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/icons/apple-touch-icon.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<!-- base-100 of the default theme; keep in sync with static/manifest.webmanifest. -->
+		<meta name="theme-color" content="#18181b" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-title" content="SlowCubers" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black" />
 		<!-- Here and not in a page: the timer is not server-rendered, and link crawlers run no scripts.
 		     hooks.server.ts fills in the origin, as these must be absolute. -->
 		<meta
