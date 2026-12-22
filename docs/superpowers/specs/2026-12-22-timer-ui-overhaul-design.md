@@ -8,7 +8,7 @@ enough to share in Facebook cubing groups without embarrassment.
 - Desktop (from 1024 px): icon rail, session sidebar (stats, solves), big timer, trend graph and
   scramble drawing, all on one screen without scrolling.
 - Phone: no scrolling on the timer; bottom tabs (Timer, Solves, Stats); most of the screen is the pad.
-- While solving only the time shows, and the digits do not jump when the solve starts or stops.
+- While solving only the time shows. It glides to the middle of the screen, and back after the stop
 - Solve details: scramble, drawing, +2/DNF, delete, copy. Average details: copy as text.
 - Dark by default, one accent, all existing themes kept.
 - Settings: timer size, scramble size, hold time, keyboard shortcuts.

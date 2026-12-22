@@ -22,12 +22,12 @@
 
 ## Tasks
 
-- [ ] 1. `stats.ts`: `rollingAverage(results, n)`, `rollingMean(results, n)`; `sessionStats` and
+- [x] 1. `stats.ts`: `rollingAverage(results, n)`, `rollingMean(results, n)`; `sessionStats` and
       `pbHistory` built on them, `Stat.bestAt`, `SessionStats.series`. Tests: equal to
       `averageOf` on random data with DNFs; 10,000 solves well under 100 ms.
-- [ ] 2. `import.ts`: `parseImport(text, eventId)`, `importSolves(db, parsed)`. Tests for both formats.
-- [ ] 3. `share.ts`: `averageText`, `solveText`. Tests.
-- [ ] 4. Settings, hold time, dark default, `import` source in sync payload.
-- [ ] 5. Shell (rail, tabs, drawer) and timer page, `/solves`, dialogs, trend graph.
-- [ ] 6. Facebook preview image and tags, robots rule.
-- [ ] 7. e2e and axe updates, screenshots on desktop and phones, README, full test run.
+- [x] 2. `import.ts`: `parseImport(text, eventId)`, `importSolves(db, parsed)`. Tests for both formats.
+- [x] 3. `share.ts`: `averageText`, `solveText`. Tests.
+- [x] 4. Settings, hold time, dark default, `import` source in sync payload.
+- [x] 5. Shell (rail, tabs, drawer) and timer page, `/solves`, dialogs, trend graph.
+- [x] 6. Facebook preview image and tags, robots rule.
+- [x] 7. e2e and axe updates, screenshots on desktop and phones, README, full test run.

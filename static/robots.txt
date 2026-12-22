@@ -1,2 +1,6 @@
+# Link previews in posts and chats; search engines stay out until the public launch.
+User-agent: facebookexternalhit
+Allow: /
+
 User-agent: *
 Disallow: /

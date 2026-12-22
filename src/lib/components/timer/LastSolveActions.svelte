@@ -5,53 +5,37 @@
 
 	let {
 		solve,
+		label = 'Last solve',
 		onpenalty,
 		ondelete
 	}: {
 		solve: StoredSolve;
+		label?: string;
 		onpenalty: (penalty: Penalty) => void;
 		ondelete: () => void;
 	} = $props();
 
 	const toggle = (p: Penalty) => onpenalty(solve.penalty === p ? 'none' : p);
-
-	/** After a mouse/touch click, give Space back to the timer. */
-	function blurOnPointer(e: MouseEvent) {
-		if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
-	}
 </script>
 
-<div class="join self-center" role="group" aria-label="Last solve">
+<div class="flex justify-center gap-2" role="group" aria-label={label}>
 	<button
 		type="button"
-		class={['btn join-item', solve.penalty === 'plus2' ? 'btn-warning' : 'btn-outline']}
+		class={['btn min-w-14', solve.penalty === 'plus2' ? 'btn-warning' : 'btn-soft']}
 		aria-pressed={solve.penalty === 'plus2'}
-		onclick={(e) => {
-			toggle('plus2');
-			blurOnPointer(e);
-		}}
+		onclick={() => toggle('plus2')}
 	>
 		+2
 	</button>
 	<button
 		type="button"
-		class={['btn join-item', solve.penalty === 'dnf' ? 'btn-error' : 'btn-outline']}
+		class={['btn min-w-14', solve.penalty === 'dnf' ? 'btn-error' : 'btn-soft']}
 		aria-pressed={solve.penalty === 'dnf'}
-		onclick={(e) => {
-			toggle('dnf');
-			blurOnPointer(e);
-		}}
+		onclick={() => toggle('dnf')}
 	>
 		DNF
 	</button>
-	<button
-		type="button"
-		class="btn btn-outline join-item"
-		onclick={(e) => {
-			ondelete();
-			blurOnPointer(e);
-		}}
-	>
-		<Trash2Icon class="size-4" />Delete
+	<button type="button" class="btn btn-soft" onclick={ondelete}>
+		<Trash2Icon class="size-4" aria-hidden="true" />Delete
 	</button>
 </div>

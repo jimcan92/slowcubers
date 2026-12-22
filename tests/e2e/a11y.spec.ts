@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const PAGES = ['/', '/stats', '/login', '/leaderboards', '/store', '/privacy'];
+const PAGES = ['/', '/solves', '/stats', '/login', '/leaderboards', '/store', '/privacy'];
 const THEMES = ['slowcubers-light', 'slowcubers-dark'];
 
 async function expectNoSeriousViolations(page: Page) {
@@ -61,6 +61,17 @@ for (const theme of THEMES) {
 		await page.waitForTimeout(200);
 		await page.keyboard.press('KeyS');
 		await expect(page.getByTestId('phase-label')).toHaveText(/^Done/);
+		await expectNoSeriousViolations(page);
+
+		await page.getByRole('button', { name: 'Timer settings' }).click();
+		await expect(page.getByRole('dialog', { name: 'Timer settings' })).toBeVisible();
+		await page.waitForTimeout(400);
+		await expectNoSeriousViolations(page);
+
+		await page.goto('/solves');
+		await page.getByRole('button', { name: /^Solve 1:/ }).click();
+		await expect(page.getByRole('dialog', { name: 'Solve 1' })).toBeVisible();
+		await page.waitForTimeout(400);
 		await expectNoSeriousViolations(page);
 
 		await page.goto('/stats');

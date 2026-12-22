@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { resolve } from '$app/paths';
@@ -47,7 +48,9 @@
 	}
 
 	const loggedIn = $derived(!!data.user);
+	const canLogin = $derived(data.features.providers.length > 0);
 	const isTimer = $derived(page.url.pathname === '/');
+	const desktop = new MediaQuery('min-width: 1024px', false);
 
 	// Solve sync runs for members (logged in with a finished profile) on every page.
 	$effect(() => {
@@ -67,10 +70,25 @@
 </script>
 
 {#snippet brand()}
-	<a href={resolve('/')} class="btn text-lg btn-ghost" aria-label="SlowCubers home">
+	<a href={resolve('/')} class="btn px-2 text-lg btn-ghost" aria-label="SlowCubers home">
 		<img src="/favicon.svg" alt="" class="size-7" />
 		SlowCubers
 	</a>
+{/snippet}
+
+{#snippet menuButton()}
+	<button
+		bind:this={menuTrigger}
+		type="button"
+		class="btn btn-square btn-ghost"
+		aria-label="Open menu"
+		title="Menu"
+		aria-expanded={menuOpen}
+		aria-controls="navigation-menu"
+		onclick={openMenu}
+	>
+		<MenuIcon class="size-5" aria-hidden="true" />
+	</button>
 {/snippet}
 
 {#snippet legal(cls: string)}
@@ -101,38 +119,74 @@
 		aria-hidden="true"
 		bind:checked={menuOpen}
 	/>
-	<div class="drawer-content flex min-h-dvh min-w-0 flex-col" inert={menuOpen}>
-		{#if !ui.focus}
-			<header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
-				<div class="navbar gap-2">
-					<button
-						bind:this={menuTrigger}
-						type="button"
-						class="drawer-button btn btn-ghost btn-square"
-						aria-label="Open menu"
-						aria-expanded={menuOpen}
-						aria-controls="navigation-menu"
-						onclick={openMenu}
-					>
-						<MenuIcon class="size-5" aria-hidden="true" />
-					</button>
-					<div class="flex-1">{@render brand()}</div>
-					<ThemePicker />
+	<div
+		class={['drawer-content flex min-w-0', isTimer ? 'h-dvh overflow-hidden' : 'min-h-dvh']}
+		inert={menuOpen}
+	>
+		{#if desktop.current}
+			<!-- Hidden, not removed, while solving: nothing may move when the timer starts. -->
+			<header
+				class={[
+					'sticky top-0 z-20 flex h-dvh w-19 shrink-0 flex-col items-center gap-4 border-r border-base-300 bg-base-200 py-3',
+					ui.focus && 'invisible'
+				]}
+			>
+				<a
+					href={resolve('/')}
+					class="btn btn-square btn-ghost"
+					aria-label="SlowCubers home"
+					title="SlowCubers"
+				>
+					<img src="/favicon.svg" alt="" class="size-8" />
+				</a>
+				<AppNav pathname={page.url.pathname} {loggedIn} {canLogin} variant="rail" />
+				<div class="mt-auto flex flex-col items-center gap-1">
+					<ThemePicker placement="dropdown-right dropdown-end" />
+					{@render menuButton()}
 				</div>
 			</header>
 		{/if}
-		<OfflineBanner />
-		<main
-			id="main"
-			class={['w-full flex-1 p-4', isTimer ? 'flex flex-col' : 'mx-auto max-w-5xl py-6']}
-		>
-			{@render children()}
-		</main>
-		{#if !ui.focus && !isTimer}
-			<footer class="border-t border-base-300 p-4 text-sm text-base-content/70">
-				{@render legal('flex flex-wrap justify-center gap-x-4 gap-y-2')}
-			</footer>
-		{/if}
+		<div class="flex min-w-0 flex-1 flex-col">
+			{#if !desktop.current}
+				<header
+					class={[
+						'sticky top-0 z-20 flex h-13 shrink-0 items-center gap-1 bg-base-100 px-1',
+						!isTimer && 'border-b border-base-300',
+						ui.focus && 'invisible'
+					]}
+				>
+					{@render menuButton()}
+					{#if ui.toolbar}
+						{@render ui.toolbar()}
+					{:else}
+						<div class="flex-1">{@render brand()}</div>
+						<ThemePicker />
+					{/if}
+				</header>
+			{/if}
+			<OfflineBanner />
+			<main
+				id="main"
+				class={['min-h-0 w-full flex-1', isTimer ? 'flex flex-col' : 'mx-auto max-w-5xl p-4 py-6']}
+			>
+				{@render children()}
+			</main>
+			{#if !isTimer}
+				<footer class="border-t border-base-300 p-4 text-sm text-base-content/70">
+					{@render legal('flex flex-wrap justify-center gap-x-4 gap-y-2')}
+				</footer>
+			{/if}
+			{#if !desktop.current}
+				<div
+					class={[
+						'sticky bottom-0 z-20 shrink-0 border-t border-base-300 bg-base-200 pb-[env(safe-area-inset-bottom)]',
+						ui.focus && 'invisible'
+					]}
+				>
+					<AppNav pathname={page.url.pathname} {loggedIn} {canLogin} variant="tabs" />
+				</div>
+			{/if}
+		</div>
 	</div>
 	<div class="drawer-side z-30" inert={!menuOpen || ui.focus}>
 		<button
@@ -158,7 +212,13 @@
 					<XIcon class="size-5" aria-hidden="true" />
 				</button>
 			</div>
-			<AppNav pathname={page.url.pathname} {loggedIn} />
+			<AppNav pathname={page.url.pathname} {loggedIn} {canLogin} />
+			{#if ui.toolbar && !desktop.current}
+				<div class="flex items-center justify-between px-3">
+					<span>Theme</span>
+					<ThemePicker />
+				</div>
+			{/if}
 			<nav aria-label="Legal" class="mt-auto">
 				<ul class="menu menu-sm w-full p-0">
 					{#each LEGAL_LINKS as l (l.href)}

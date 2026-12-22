@@ -40,25 +40,23 @@ export const THEMES = [
 ] as const;
 
 export const SYSTEM = 'system';
+/** Used until the user picks one. Keep in sync with src/app.html. */
+export const DEFAULT_THEME = 'slowcubers-dark';
 const KEY = 'slowcubers:theme';
 
 class ThemeState {
 	/** A theme id, or `system` to follow the OS light/dark setting. */
-	current = $state<string>(SYSTEM);
+	current = $state<string>(DEFAULT_THEME);
 
 	load() {
-		this.current = localStorage.getItem(KEY) ?? SYSTEM;
+		this.current = localStorage.getItem(KEY) ?? DEFAULT_THEME;
 	}
 
 	set(id: string) {
 		this.current = id;
-		if (id === SYSTEM) {
-			localStorage.removeItem(KEY);
-			document.documentElement.removeAttribute('data-theme');
-		} else {
-			localStorage.setItem(KEY, id);
-			document.documentElement.setAttribute('data-theme', id);
-		}
+		localStorage.setItem(KEY, id);
+		if (id === SYSTEM) document.documentElement.removeAttribute('data-theme');
+		else document.documentElement.setAttribute('data-theme', id);
 	}
 }
 

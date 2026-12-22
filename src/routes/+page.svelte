@@ -1,35 +1,39 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
-	import { resolve } from '$app/paths';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EventPicker from '#lib/components/timer/EventPicker.svelte';
 	import LastSolveActions from '#lib/components/timer/LastSolveActions.svelte';
 	import ManualEntry from '#lib/components/timer/ManualEntry.svelte';
 	import ScrambleBox from '#lib/components/timer/ScrambleBox.svelte';
 	import ScramblePreview from '#lib/components/timer/ScramblePreview.svelte';
+	import SessionPanel from '#lib/components/timer/SessionPanel.svelte';
 	import SessionPicker from '#lib/components/timer/SessionPicker.svelte';
+	import TimerDialogs from '#lib/components/timer/TimerDialogs.svelte';
 	import TimerPad from '#lib/components/timer/TimerPad.svelte';
+	import TrendChart from '#lib/components/timer/TrendChart.svelte';
+	import { deleteSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
 	import { keepAwake } from '#lib/utils/wake-lock.ts';
-	import { eventLabel, isManualEvent, usesInspection, type EventId } from '#lib/timer/events.ts';
+	import { isManualEvent, usesInspection, type EventId } from '#lib/timer/events.ts';
 	import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
-	import type { Phase, SolveResult } from '#lib/timer/machine.ts';
+	import type { Penalty, Phase, SolveResult } from '#lib/timer/machine.ts';
 	import { formatFor, formatSolve } from '#lib/timer/stats.ts';
+
+	const desktop = new MediaQuery('min-width: 1024px');
 
 	let scramble = $state('');
 	let scrambling = $state(false);
 	let touch = $state(false);
 	let padSolveId = $state<string>();
 	let scrambleRun = 0;
-	let settingsDialog = $state<HTMLDialogElement>();
-	let settingsTrigger = $state<HTMLButtonElement>();
-	let closedByPointer = false;
+	/** The last input was a mouse or touch, not the keyboard. */
+	let pointer = false;
 
 	const manual = $derived(isManualEvent(timer.eventId));
-	const recent = $derived(timer.solves.slice(-12).reverse());
 	const stoppedText = $derived(
 		padSolveId && timer.last?.clientId === padSolveId
 			? formatSolve(timer.eventId, timer.last)
@@ -82,32 +86,51 @@
 	}
 
 	async function changeEvent(id: EventId) {
-		padSolveId = undefined;
 		await timer.selectEvent(id);
-		nextScramble();
 	}
 
-	async function changeSession(id: string) {
+	// Whatever changed the event (the picker, an import): a new scramble, and no old result.
+	let scrambledFor = '';
+	$effect(() => {
+		if (!timer.loaded || timer.eventId === scrambledFor) return;
+		scrambledFor = timer.eventId;
 		padSolveId = undefined;
-		await timer.selectSession(id);
+		void nextScramble();
+	});
+
+	/** Alt shortcuts only, so a key slammed to stop the timer never edits a solve. */
+	function onkeydown(e: KeyboardEvent) {
+		pointer = false;
+		if (!e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.defaultPrevented) return;
+		if (ui.focus || !timer.loaded || document.querySelector('dialog[open]')) return;
+		if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return;
+		const penalty = (p: Penalty) => timer.last && void timer.setPenalty(timer.last.clientId, p);
+		const run: Record<string, () => unknown> = {
+			KeyN: () => !scrambling && nextScramble(),
+			Digit1: () => penalty('none'),
+			Digit2: () => penalty('plus2'),
+			Digit3: () => penalty('dnf'),
+			KeyZ: () => timer.last && deleteSolve(timer.last.clientId)
+		};
+		if (!run[e.code]) return;
+		e.preventDefault();
+		run[e.code]();
 	}
 
-	async function deleteLast() {
-		const last = timer.last;
-		if (!last) return;
-		await timer.remove(last.clientId);
-		toasts.show('Solve deleted', {
-			action: { label: 'Undo', run: () => timer.restore(last.clientId) },
-			ms: 6000
-		});
+	/** After a mouse or touch, give Space back to the timer instead of the clicked control. */
+	function releaseFocus(e: Event) {
+		const el = e.target as HTMLElement | null;
+		if (e.type === 'change' ? pointer && el?.tagName === 'SELECT' : (e as MouseEvent).detail > 0) {
+			(document.activeElement as HTMLElement | null)?.blur();
+		}
 	}
 
 	onMount(() => {
 		touch = matchMedia('(pointer: coarse)').matches;
-		timer
-			.init()
-			.then(nextScramble, () => toasts.show('Could not open saved solves.', { kind: 'error' }));
+		ui.toolbar = toolbar;
+		timer.init().catch(() => toasts.show('Could not open saved solves.', { kind: 'error' }));
 		return () => {
+			ui.toolbar = undefined;
 			ui.focus = false;
 			void keepAwake(false);
 		};
@@ -116,179 +139,186 @@
 
 <svelte:head><title>Timer · SlowCubers</title></svelte:head>
 
+<svelte:window
+	{onkeydown}
+	onpointerdowncapture={() => (pointer = true)}
+	onclickcapture={(e) => (e.target as HTMLElement).closest('button, a, summary') && releaseFocus(e)}
+	onchange={releaseFocus}
+/>
+
+{#snippet settingsButton()}
+	<button
+		type="button"
+		class="btn btn-square btn-ghost"
+		aria-label="Timer settings"
+		title="Timer settings"
+		aria-haspopup="dialog"
+		onclick={() => (ui.dialog = 'settings')}
+	>
+		<SettingsIcon class="size-5" />
+	</button>
+{/snippet}
+
+<!-- The phone header (see +layout.svelte). -->
+{#snippet toolbar()}
+	<EventPicker value={timer.eventId} onchange={changeEvent} />
+	{#if timer.loaded}
+		<SessionPicker
+			compact
+			sessions={timer.sessions}
+			value={timer.sessionId}
+			onselect={(id) => timer.selectSession(id)}
+		/>
+	{:else}
+		<span class="flex-1"></span>
+	{/if}
+	{@render settingsButton()}
+{/snippet}
+
+{#snippet stat(label: string, value: string, onclick?: () => void)}
+	<button
+		type="button"
+		class="flex min-h-14 flex-col items-center justify-center rounded-field bg-base-200 px-1 enabled:cursor-pointer"
+		disabled={!onclick}
+		{onclick}
+	>
+		<span class="text-xs text-base-content/70">{label}</span>
+		<span class="font-mono text-lg font-semibold tabular-nums">{value}</span>
+	</button>
+{/snippet}
+
 <h1 class="sr-only">Timer</h1>
 
-<section class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-3" aria-label="Timer">
-	{#if !ui.focus}
-		<div class="flex flex-wrap items-center gap-2">
-			<EventPicker value={timer.eventId} onchange={changeEvent} />
+<div class="flex min-h-0 flex-1">
+	{#if desktop.current}
+		<aside
+			class={['w-80 shrink-0 border-r border-base-300 p-4', ui.focus && 'invisible']}
+			aria-label="Session"
+		>
 			{#if timer.loaded}
-				<SessionPicker
-					sessions={timer.sessions}
-					value={timer.sessionId}
-					onselect={changeSession}
-					oncreate={(name) => timer.newSession(name)}
-					onrename={(id, name) => timer.renameSession(id, name)}
-				/>
+				<SessionPanel scroll />
+			{:else}
+				<Skeleton rows={4} label="Loading solves" />
 			{/if}
-			<button
-				bind:this={settingsTrigger}
-				type="button"
-				class="btn btn-square btn-ghost"
-				aria-label="Timer settings"
-				aria-haspopup="dialog"
-				onclick={() => settingsDialog?.showModal()}
-			>
-				<SettingsIcon class="size-5" />
-			</button>
+		</aside>
+	{/if}
+
+	<section class="flex min-w-0 flex-1 flex-col gap-2 px-3 pb-3 lg:gap-3 lg:p-4" aria-label="Timer">
+		<div class={['flex items-start gap-2', ui.focus && 'invisible']}>
+			{#if desktop.current}
+				<EventPicker value={timer.eventId} onchange={changeEvent} />
+			{/if}
+			<div class="min-w-0 flex-1">
+				<ScrambleBox
+					{scramble}
+					loading={scrambling}
+					size={timer.settings.scrambleSize}
+					onnext={nextScramble}
+				/>
+			</div>
+			{#if desktop.current}{@render settingsButton()}{/if}
 		</div>
-		<ScrambleBox {scramble} loading={scrambling} onnext={nextScramble} />
-	{/if}
 
-	{#if !timer.loaded}
-		<Skeleton rows={2} label="Loading timer" />
-	{:else if manual}
-		<ManualEntry disabled={!scramble} onsubmit={onmanual} />
-	{:else}
-		<TimerPad
-			inspection={usesInspection(timer.eventId, timer.settings.inspection)}
-			disabled={!scramble}
-			sound={timer.settings.sound}
-			hideTime={timer.settings.hideTime}
-			{touch}
-			{stoppedText}
-			{onphase}
-			onsolve={(r) => onsolve(r)}
-		/>
-	{/if}
-
-	{#if !ui.focus && timer.loaded}
-		{#if timer.last}
-			<LastSolveActions
-				solve={timer.last}
-				onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
-				ondelete={deleteLast}
+		{#if !timer.loaded}
+			<Skeleton rows={2} label="Loading timer" />
+		{:else if manual}
+			<div class="grid flex-1 place-items-center">
+				<ManualEntry disabled={!scramble} onsubmit={onmanual} />
+			</div>
+		{:else}
+			<TimerPad
+				inspection={usesInspection(timer.eventId, timer.settings.inspection)}
+				disabled={!scramble}
+				sound={timer.settings.sound}
+				hideTime={timer.settings.hideTime}
+				holdMs={timer.settings.holdMs}
+				size={timer.settings.timerSize}
+				{touch}
+				{stoppedText}
+				{onphase}
+				onsolve={(r) => onsolve(r)}
 			/>
 		{/if}
 
-		<dl
-			class="stats stats-vertical w-full bg-base-200 text-center sm:stats-horizontal"
-			data-testid="quick-stats"
-		>
-			<div class="stat">
-				<dt class="stat-title text-base-content">Ao5</dt>
-				<dd class="stat-value font-mono tabular-nums">{fmt(timer.stats.ao5.current)}</dd>
-			</div>
-			<div class="stat">
-				<dt class="stat-title text-base-content">Ao12</dt>
-				<dd class="stat-value font-mono tabular-nums">{fmt(timer.stats.ao12.current)}</dd>
-			</div>
-			<div class="stat">
-				<dt class="stat-title text-base-content">PB single</dt>
-				<dd class="stat-value font-mono tabular-nums">{fmt(timer.stats.single.best)}</dd>
-			</div>
-		</dl>
-
-		{#if timer.syncStatus === 'paused'}
-			<p class="flex items-center gap-2 text-xs text-base-content/70" data-testid="sync-paused">
-				<span class="badge badge-sm badge-warning">Sync paused</span>
-				Your solves are saved on this device and will sync later.
-			</p>
-		{/if}
-
-		<details
-			class="collapse-arrow collapse border border-base-300 bg-base-100"
-			data-testid="solves-panel"
-		>
-			<!-- After a mouse/touch toggle, give Space back to the timer. -->
-			<summary
-				class="collapse-title"
-				onclick={(e) => {
-					if (e.detail > 0) e.currentTarget.blur();
-				}}
-			>
-				{eventLabel(timer.eventId)} solves
-			</summary>
-			<div class="collapse-content">
-				{#if recent.length === 0}
-					<p class="text-base-content/70" data-testid="empty">
-						No solves yet. Your times show up here.
-					</p>
-				{:else}
-					<ol class="list" data-testid="recent-solves">
-						{#each recent as s, i (s.clientId)}
-							<li class="list-row font-mono tabular-nums">
-								<span class="list-col-grow">{timer.solves.length - i}.</span>
-								<span>{formatSolve(timer.eventId, s)}</span>
-							</li>
-						{/each}
-					</ol>
+		{#if timer.loaded}
+			<!-- The row keeps its height without a solve, so the digits stay put after the first one. -->
+			<div class={['min-h-10', ui.focus && 'invisible']}>
+				{#if timer.last}
+					<LastSolveActions
+						solve={timer.last}
+						onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
+						ondelete={() => deleteSolve(timer.last!.clientId)}
+					/>
 				{/if}
-				<a class="link" href={resolve('/stats')}>All stats</a>
 			</div>
-		</details>
 
-		{#if scramble && !manual}
-			<ScramblePreview
-				eventId={timer.eventId}
-				{scramble}
-				open={timer.settings.preview}
-				ontoggle={(open) =>
-					open !== timer.settings.preview && timer.saveSettings({ preview: open })}
-			/>
+			{#if timer.syncStatus === 'paused'}
+				<p
+					class={[
+						'flex items-center justify-center gap-2 text-xs text-base-content/70',
+						ui.focus && 'invisible'
+					]}
+					data-testid="sync-paused"
+				>
+					<span class="badge badge-sm badge-warning">Sync paused</span>
+					Your solves are saved on this device and will sync later.
+				</p>
+			{/if}
+
+			{#if desktop.current}
+				<div class={['flex h-44 gap-4', ui.focus && 'invisible']}>
+					<div class="min-w-0 flex-1 rounded-box bg-base-200 p-3">
+						{#if timer.solves.length > 1}
+							<TrendChart results={timer.results} series={timer.stats.series} format={fmt} />
+						{:else}
+							<p class="grid h-full place-items-center text-sm text-base-content/70">
+								Your trend shows up after two solves.
+							</p>
+						{/if}
+					</div>
+					{#if timer.settings.preview && !manual}
+						<div class="w-64 shrink-0 rounded-box bg-base-200 p-3">
+							{#if scramble}
+								<ScramblePreview eventId={timer.eventId} {scramble} class="h-38" />
+							{/if}
+						</div>
+					{/if}
+				</div>
+			{:else}
+				<div class={['grid grid-cols-3 gap-2', ui.focus && 'invisible']} data-testid="quick-stats">
+					{@render stat(
+						'Ao5',
+						fmt(timer.stats.ao5.current),
+						timer.stats.ao5.current === undefined
+							? undefined
+							: () => (ui.average = { key: 'ao5', end: timer.solves.length - 1 })
+					)}
+					{@render stat(
+						'Ao12',
+						fmt(timer.stats.ao12.current),
+						timer.stats.ao12.current === undefined
+							? undefined
+							: () => (ui.average = { key: 'ao12', end: timer.solves.length - 1 })
+					)}
+					{@render stat(
+						'Best',
+						fmt(timer.stats.single.best),
+						timer.stats.bestAt.single === undefined
+							? undefined
+							: () => (ui.solve = timer.solves[timer.stats.bestAt.single!]?.clientId)
+					)}
+				</div>
+				{#if timer.settings.preview && !manual}
+					<!-- Short screens (landscape, small phones) keep the room for the timer. -->
+					<div class={['h-28 [@media(max-height:660px)]:hidden', ui.focus && 'invisible']}>
+						{#if scramble}
+							<ScramblePreview eventId={timer.eventId} {scramble} class="h-28" />
+						{/if}
+					</div>
+				{/if}
+			{/if}
 		{/if}
-	{/if}
-</section>
+	</section>
+</div>
 
-<dialog
-	bind:this={settingsDialog}
-	class="modal"
-	aria-labelledby="timer-settings-title"
-	onclose={() => {
-		// After a mouse/touch close, give Space back to the timer instead of the gear button.
-		if (closedByPointer) settingsTrigger?.blur();
-		closedByPointer = false;
-	}}
->
-	<div class="modal-box">
-		<h2 id="timer-settings-title" class="text-lg font-bold">Timer settings</h2>
-		<fieldset class="fieldset">
-			<label class="label justify-between text-base-content">
-				WCA inspection (15 s)
-				<input
-					type="checkbox"
-					class="toggle"
-					checked={timer.settings.inspection}
-					onchange={(e) => timer.saveSettings({ inspection: e.currentTarget.checked })}
-				/>
-			</label>
-			<label class="label justify-between text-base-content">
-				Sound cues
-				<input
-					type="checkbox"
-					class="toggle"
-					checked={timer.settings.sound}
-					onchange={(e) => timer.saveSettings({ sound: e.currentTarget.checked })}
-				/>
-			</label>
-			<label class="label justify-between text-base-content">
-				Hide time while solving
-				<input
-					type="checkbox"
-					class="toggle"
-					checked={timer.settings.hideTime}
-					onchange={(e) => timer.saveSettings({ hideTime: e.currentTarget.checked })}
-				/>
-			</label>
-			<p class="text-base-content/70">Hold time is 0.3 s. BLD events skip inspection.</p>
-		</fieldset>
-		<div class="modal-action">
-			<form method="dialog">
-				<button class="btn" onclick={(e) => (closedByPointer = e.detail > 0)}>Done</button>
-			</form>
-		</div>
-	</div>
-	<form method="dialog" class="modal-backdrop">
-		<button tabindex="-1" onclick={(e) => (closedByPointer = e.detail > 0)}>close</button>
-	</form>
-</dialog>
+<TimerDialogs />

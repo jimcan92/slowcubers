@@ -8,10 +8,15 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
 
 ## Status (Phase 0: foundation)
 
-- `/` timer: TNoodle scrambles (tnoodle-rs, wasm) for all WCA events, hold-space or touch to start, +2/DNF,
-  Ao5/Ao12/PB. Solves are kept in `localStorage` for now (Phase 1 rewrites it).
-- Layout: bottom dock on phones (Timer, Stats, Ranks, Store, Me), left sidebar from 1024 px,
-  offline banner, focus mode (`ui.focus`) that hides all navigation while timing.
+- `/` timer: TNoodle scrambles (tnoodle-rs, wasm) for all WCA events, hold-space or touch to start,
+  +2/DNF, Mo3 to Ao100, trend graph, Alt shortcuts. Solves are kept in IndexedDB.
+- Import from csTimer ("Export to file") and Twisty Timer ("For backup" or one puzzle):
+  `src/lib/timer/import.ts`. Ids are derived from the solve, so importing again adds only new ones.
+- Layout: from 1024 px an icon rail, session sidebar and timer on one screen; on phones the timer
+  with bottom tabs (Timer, Solves, Stats). While timing (`ui.focus`) everything else is hidden and
+  the time glides to the middle of the screen. Ranks and Store are not in the menu until they are
+  ready (`src/lib/components/nav.ts`).
+- Link previews (Facebook): tags in `src/app.html`, image `static/og.png`.
 - Skeleton pages: `/stats`, `/login` (Google and Facebook only), `/welcome`, `/u/[handle]`,
   `/me/settings`, `/me/wca`, `/me/data`, `/leaderboards`, `/leaderboards/official`, `/store`,
   `/store/new`, `/store/[id]`, `/store/[id]/edit`, `/store/mine`, `/mod`, `/admin`,
@@ -27,7 +32,7 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
 SvelteKit 3 + Svelte 5 runes, Tailwind 4, daisyUI 5, `@lucide/svelte`, adapter-node, pnpm.
 Imports use `#lib/*` with file extensions.
 
-Themes: `slowcubers-light` (default) and `slowcubers-dark` (teal accent, Inter + JetBrains
+Themes: `slowcubers-dark` (default) and `slowcubers-light` (teal accent, Inter + JetBrains
 Mono), plus cupcake, synthwave, forest and "System", picked with colour swatches.
 To add one, list it in `src/app.css` and in `THEMES` in `src/lib/states/theme.svelte.ts`. The choice is saved in localStorage and applied
 before first paint by the script in `src/app.html`. Toasts and the confirm dialog are daisyUI

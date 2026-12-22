@@ -2,12 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 
 const SETTINGS = 'slowcubers:timer-settings';
 
-async function open(page: Page, { inspection = true } = {}) {
+async function open(page: Page, { inspection = true, hideTime = false } = {}) {
 	await page.addInitScript(
 		([key, value]) => {
 			if (!localStorage.getItem(key)) localStorage.setItem(key, value);
 		},
-		[SETTINGS, JSON.stringify({ inspection, sound: false, preview: false })]
+		[SETTINGS, JSON.stringify({ inspection, hideTime, sound: false, preview: false })]
 	);
 	await page.clock.install();
 	await page.goto('/');
@@ -20,12 +20,25 @@ async function open(page: Page, { inspection = true } = {}) {
 const time = (page: Page) => page.getByTestId('time');
 const label = (page: Page) => page.getByTestId('phase-label');
 
-/** Open the "<Event> solves" collapse (closed by default). A pointer click leaves no focus on it. */
-async function showSolves(page: Page) {
-	const panel = page.getByTestId('solves-panel');
-	if (await panel.evaluate((el) => (el as HTMLDetailsElement).open)) return;
-	await panel.locator('summary').click();
-	await expect(panel).toHaveAttribute('open');
+/** Phones switch pages with the tabs. Navigation needs timers, so a paused clock must move. */
+async function tab(page: Page, name: 'Timer' | 'Solves', path: string) {
+	const link = page.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name });
+	if (!(await link.isVisible())) return;
+	await link.click();
+	await expect
+		.poll(async () => {
+			await page.clock.runFor(50).catch(() => {});
+			return new URL(page.url()).pathname;
+		})
+		.toBe(path);
+}
+
+/** Desktop shows the solves beside the timer; phones have a Solves tab. */
+const showSolves = (page: Page) => tab(page, 'Solves', '/solves');
+
+async function showTimer(page: Page) {
+	await tab(page, 'Timer', '/');
+	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
 }
 
 for (const action of ['close drawer', 'choose theme']) {
@@ -45,8 +58,12 @@ for (const action of ['close drawer', 'choose theme']) {
 			await close.click();
 			await expect(page.locator('.drawer-content')).not.toHaveAttribute('inert');
 		} else {
+			// On phones the timer's header has no room for it: the menu has the theme picker.
+			const inMenu = !(await page.getByLabel('Theme', { exact: true }).isVisible());
+			if (inMenu) await page.getByRole('button', { name: 'Open menu' }).click();
 			await page.getByLabel('Theme', { exact: true }).click();
 			await page.getByRole('button', { name: 'SlowCubers Dark', exact: true }).click();
+			if (inMenu) await page.getByRole('button', { name: 'Close menu', exact: true }).click();
 		}
 		await page.keyboard.down('Space');
 		await expect(label(page)).toHaveText('Release to start');
@@ -85,6 +102,7 @@ test('hold, solve 2 s, stop: shows 2.00, saves and survives a reload', async ({ 
 	await open(page, { inspection: false });
 	await showSolves(page);
 	await expect(page.getByTestId('empty')).toBeVisible();
+	await showTimer(page);
 	await expect(page.getByTestId('scramble')).not.toHaveText('');
 
 	await page.keyboard.down('Space');
@@ -108,6 +126,7 @@ test('hold, solve 2 s, stop: shows 2.00, saves and survives a reload', async ({ 
 
 	await expect(time(page)).toHaveText('2.00');
 	await expect(page.getByTestId('announce')).toHaveText('Time 2.00');
+	await showSolves(page);
 	await expect(page.getByTestId('recent-solves')).toContainText('2.00');
 
 	await page.reload();
@@ -196,8 +215,9 @@ test('touch: tap and hold the timer area', async ({ page }, info) => {
 	await open(page, { inspection: false });
 	await showSolves(page);
 	await expect(page.getByTestId('empty')).toBeVisible();
+	await showTimer(page);
 	await expect(label(page)).toHaveText('Tap and hold to start');
-	const pad = page.getByTestId('time').locator('xpath=..');
+	const pad = page.locator('button', { has: page.getByTestId('time') });
 	const touch = { pointerType: 'touch', pointerId: 1, isPrimary: true, bubbles: true };
 	await pad.dispatchEvent('pointerdown', touch);
 	await page.clock.runFor(300);
@@ -207,7 +227,7 @@ test('touch: tap and hold the timer area', async ({ page }, info) => {
 	await pad.dispatchEvent('pointerdown', touch);
 	await pad.dispatchEvent('pointerup', touch);
 	await expect(time(page)).toHaveText('1.50');
-	await expect(page.getByTestId('empty')).toBeHidden();
+	await showSolves(page);
 	await expect(page.getByTestId('recent-solves')).toContainText('1.50');
 });
 
@@ -237,8 +257,7 @@ test('keyboard only: timer and stats with Tab, Space and Enter', async ({ page }
 	await open(page, { inspection: false });
 	await keyboardSolve(page, 4321);
 	await expect(time(page)).toHaveText('4.32');
-	// Counted while the solves collapse stays closed: no pointer in this test.
-	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(1);
+	await expect(page.getByRole('group', { name: 'Last solve' })).toBeVisible();
 
 	await page.goto('/stats');
 	await expect(page.getByTestId('solve-list')).toBeVisible();
@@ -289,3 +308,91 @@ test('offline: the timer loads and saves after one online visit', async ({ page,
 	await expect(page.getByTestId('recent-solves')).toBeVisible();
 	await context.setOffline(false);
 });
+
+for (const hideTime of [false, true]) {
+	test(`the ${hideTime ? '"Solving" text' : 'time'} glides to the middle of the screen and back`, async ({
+		page
+	}) => {
+		await open(page, { inspection: false, hideTime });
+		const middle = async () => {
+			const b = (await time(page).boundingBox())!;
+			return b.x + b.width / 2;
+		};
+		const y = async () => (await time(page).boundingBox())!.y;
+		const [homeX, homeY] = [await middle(), await y()];
+		const width = await page.evaluate(() => innerWidth);
+		await page.keyboard.down('Space');
+		await page.clock.runFor(300);
+		await page.keyboard.up('Space');
+		await page.clock.runFor(1000);
+		await expect.poll(async () => Math.abs((await middle()) - width / 2)).toBeLessThanOrEqual(1);
+		await expect(page.locator('.glide')).toHaveCSS('transition-duration', '0.4s');
+		await expect(page.getByRole('link', { name: 'Stats' })).toHaveCount(0);
+		await page.keyboard.press('KeyS');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await expect.poll(async () => Math.abs((await middle()) - homeX)).toBeLessThanOrEqual(1);
+		await expect.poll(async () => Math.abs((await y()) - homeY)).toBeLessThanOrEqual(1);
+	});
+}
+
+test('Alt shortcuts edit the last solve, and never the keypress that stops the timer', async ({
+	page
+}) => {
+	await open(page, { inspection: false });
+	await keyboardSolve(page, 5000);
+	await expect(page.getByRole('group', { name: 'Last solve' })).toBeVisible();
+	await page.keyboard.press('Alt+2');
+	await expect(time(page)).toHaveText('7.00+');
+	await page.keyboard.press('Alt+3');
+	await expect(time(page)).toHaveText('DNF');
+	await page.keyboard.press('Alt+1');
+	await expect(time(page)).toHaveText('5.00');
+
+	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+	await page.keyboard.down('Space');
+	await page.clock.runFor(300);
+	await expect(label(page)).toHaveText('Release to start');
+	await page.keyboard.up('Space');
+	await page.clock.runFor(6000);
+	await page.keyboard.press('Alt+3');
+	await expect(time(page)).toHaveText('6.00');
+
+	const last = page.getByRole('group', { name: 'Last solve' });
+	await expect(last.getByRole('button', { name: 'DNF' })).toHaveAttribute('aria-pressed', 'false');
+	await page.keyboard.press('Alt+z');
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await showSolves(page);
+	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(2);
+});
+
+test('Space does not start the timer behind an open dialog', async ({ page }) => {
+	await open(page, { inspection: false });
+	await page.getByRole('button', { name: 'Timer settings' }).click();
+	await expect(page.getByRole('dialog', { name: 'Timer settings' })).toBeVisible();
+	await page.getByRole('heading', { name: 'Timer settings' }).click();
+	await page.keyboard.down('Space');
+	await page.clock.runFor(400);
+	await page.keyboard.up('Space');
+	await expect(label(page)).not.toHaveText('Solving');
+});
+
+for (const event of ['777', 'minx']) {
+	test(`${event}: the long scramble leaves the timer on a small phone`, async ({ page }) => {
+		await page.setViewportSize({ width: 360, height: 640 });
+		await open(page);
+		await page.getByLabel('Event').selectOption(event);
+		await expect(page.getByTestId('scramble')).toHaveAttribute('data-length', 'long', {
+			timeout: 30_000
+		});
+		await expect(time(page)).toBeInViewport({ ratio: 1 });
+		const scramble = (await page.getByTestId('scramble').boundingBox())!;
+		expect((await time(page).boundingBox())!.y).toBeGreaterThan(scramble.y + scramble.height);
+		// No page scroll, in either direction.
+		expect(
+			await page.evaluate(() => {
+				const d = document.documentElement;
+				return [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight];
+			})
+		).toEqual([0, 0]);
+	});
+}
