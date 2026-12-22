@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import AppNav from './AppNav.svelte';
 
@@ -9,7 +9,9 @@ function current() {
 describe('AppNav', () => {
 	afterEach(cleanup);
 
-	const labels = () => screen.getAllByRole('link').map((a) => a.textContent?.trim());
+	const labels = () =>
+		[...screen.getByRole('navigation').children].map((el) => el.textContent?.trim());
+	const solves = () => screen.getByRole('button', { name: 'Solves' });
 
 	it('leaves out Me until logging in is possible', () => {
 		const { unmount } = render(AppNav, { pathname: '/' });
@@ -19,7 +21,7 @@ describe('AppNav', () => {
 		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Me']);
 	});
 
-	it.each(['rail', 'tabs'] as const)('has the same links as a %s', (variant) => {
+	it.each(['rail', 'tabs'] as const)('has the same items as a %s', (variant) => {
 		render(AppNav, { pathname: '/stats', variant });
 		expect(labels()).toEqual(['Timer', 'Solves', 'Stats']);
 		expect(current().map((a) => a.textContent?.trim())).toEqual(['Stats']);
@@ -27,7 +29,6 @@ describe('AppNav', () => {
 
 	it.each([
 		['/', 'Timer'],
-		['/solves', 'Solves'],
 		['/stats', 'Stats'],
 		['/me/settings', 'Me'],
 		['/login', 'Me']
@@ -49,5 +50,35 @@ describe('AppNav', () => {
 		unmount();
 		render(AppNav, { pathname: '/', loggedIn: true });
 		expect(screen.getByRole('link', { name: 'Me' }).getAttribute('href')).toBe('/me/settings');
+	});
+
+	it('has Solves as a toggle for the panel', () => {
+		const ontoggle = vi.fn();
+		const { unmount } = render(AppNav, { pathname: '/', panelShown: true, ontoggle });
+		expect(solves().getAttribute('type')).toBe('button');
+		expect(solves().getAttribute('aria-pressed')).toBe('true');
+		solves().click();
+		expect(ontoggle).toHaveBeenCalledOnce();
+		unmount();
+		render(AppNav, { pathname: '/', panelShown: false });
+		expect(solves().getAttribute('aria-pressed')).toBe('false');
+	});
+
+	it('does not mark Solves away from the timer page', () => {
+		render(AppNav, { pathname: '/stats', panelShown: true });
+		expect(solves().getAttribute('aria-pressed')).toBe('false');
+	});
+
+	it('keeps Timer marked beside the panel, but not under it on phones', () => {
+		const { unmount } = render(AppNav, { pathname: '/', variant: 'rail', panelShown: true });
+		expect(current().map((a) => a.textContent?.trim())).toEqual(['Timer']);
+		unmount();
+		const ontimer = vi.fn();
+		render(AppNav, { pathname: '/', variant: 'tabs', panelShown: true, ontimer });
+		expect(current()).toHaveLength(0);
+		const timer = screen.getByRole('link', { name: 'Timer' });
+		timer.addEventListener('click', (e) => e.preventDefault());
+		timer.click();
+		expect(ontimer).toHaveBeenCalledOnce();
 	});
 });

@@ -8,7 +8,7 @@
 	import ThemePicker from '#lib/components/ThemePicker.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
-	import { afterNavigate, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { takeNotice } from '#lib/states/notices.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
@@ -19,7 +19,22 @@
 	const loggedIn = $derived(!!data.user);
 	const canLogin = $derived(data.features.providers.length > 0);
 	const isTimer = $derived(page.url.pathname === '/');
+	const isStats = $derived(page.url.pathname === '/stats');
 	const desktop = new MediaQuery('min-width: 1024px', false);
+
+	/** "Solves" shows or hides the panel on the timer page; from other pages it opens it there. */
+	async function togglePanel() {
+		if (ui.focus) return;
+		if (desktop.current) {
+			// Load the saved settings first, or saving would write defaults over them.
+			// They load even when the solves cannot; the page reports that itself.
+			await timer.init().catch(() => {});
+			timer.saveSettings({ panel: !isTimer || !timer.settings.panel });
+		} else {
+			ui.panel = !isTimer || !ui.panel;
+		}
+		if (!isTimer) await goto(resolve('/'));
+	}
 
 	// Solve sync runs for members (logged in with a finished profile) on every page.
 	$effect(() => {
@@ -28,6 +43,7 @@
 
 	afterNavigate(({ to }) => {
 		if (!to?.url) return;
+		if (to.url.pathname !== '/') ui.panel = false;
 		const notice = takeNotice(to.url);
 		if (!notice) return;
 		toasts.show(notice.message, { kind: notice.kind, ms: 10_000 });
@@ -64,7 +80,14 @@
 				>
 					<img src="/favicon.svg" alt="" class="size-8" />
 				</a>
-				<AppNav pathname={page.url.pathname} {loggedIn} {canLogin} variant="rail" />
+				<AppNav
+					pathname={page.url.pathname}
+					{loggedIn}
+					{canLogin}
+					variant="rail"
+					panelShown={timer.settings.panel}
+					ontoggle={togglePanel}
+				/>
 				<div class="mt-auto flex flex-col items-center gap-1">
 					<ThemePicker placement="dropdown-right dropdown-end" />
 				</div>
@@ -90,7 +113,11 @@
 			<OfflineBanner />
 			<main
 				id="main"
-				class={['min-h-0 w-full flex-1', isTimer ? 'flex flex-col' : 'mx-auto max-w-5xl p-4 py-6']}
+				class={[
+					'min-h-0 w-full flex-1',
+					isTimer ? 'flex flex-col' : 'mx-auto p-4',
+					!isTimer && (isStats ? 'max-w-7xl lg:py-6' : 'max-w-5xl py-6')
+				]}
 			>
 				{@render children()}
 			</main>
@@ -106,7 +133,15 @@
 						ui.focus && 'invisible'
 					]}
 				>
-					<AppNav pathname={page.url.pathname} {loggedIn} {canLogin} variant="tabs" />
+					<AppNav
+						pathname={page.url.pathname}
+						{loggedIn}
+						{canLogin}
+						variant="tabs"
+						panelShown={ui.panel}
+						ontoggle={togglePanel}
+						ontimer={() => (ui.panel = false)}
+					/>
 				</div>
 			{/if}
 		</div>

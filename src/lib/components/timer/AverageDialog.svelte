@@ -6,10 +6,13 @@
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { averageText, averageValue, markTrimmed, type AverageKind } from '#lib/timer/share.ts';
 	import { formatFor, formatSolve } from '#lib/timer/stats.ts';
-
 	import Moves from './Moves.svelte';
+	import ScrambleModal from './ScrambleModal.svelte';
 
 	let { pick = $bindable() }: { pick?: typeof ui.average } = $props();
+
+	let enlarged = $state('');
+	let zoomed = $state(false);
 
 	const kind = $derived(
 		(pick ? pick.key[0].toUpperCase() + pick.key.slice(1) : 'Ao5') as AverageKind
@@ -35,9 +38,20 @@
 				<span class="font-semibold tabular-nums">
 					{trimmed[i] ? `(${formatSolve(timer.eventId, s)})` : formatSolve(timer.eventId, s)}
 				</span>
-				<span class="min-w-0 break-words text-base-content/70">
-					<Moves scramble={s.scramble} />
-				</span>
+				{#if s.scramble}
+					<button
+						type="button"
+						title="Show scramble larger"
+						aria-haspopup="dialog"
+						class="min-w-0 cursor-pointer rounded-field text-left break-words text-base-content/70 hover:bg-base-200"
+						onclick={() => {
+							enlarged = s.scramble;
+							zoomed = true;
+						}}
+					>
+						<Moves scramble={s.scramble} />
+					</button>
+				{/if}
 			</li>
 		{/each}
 	</ol>
@@ -51,3 +65,5 @@
 		</button>
 	{/snippet}
 </Modal>
+
+<ScrambleModal bind:open={zoomed} scramble={enlarged} />

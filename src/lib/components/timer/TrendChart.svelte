@@ -1,19 +1,29 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Result, SessionStats } from '#lib/timer/stats.ts';
 
 	let {
 		results,
 		series,
-		format
+		format,
+		link
 	}: {
 		/** Oldest first. */
 		results: Result[];
 		series: SessionStats['series'];
 		format: (v: Result | undefined) => string;
+		/** Shown at the end of the legend row. */
+		link?: Snippet;
 	} = $props();
 
 	const WINDOW = 100;
-	const PAD = { top: 8, right: 8, bottom: 8, left: 48 };
+	// Times from 10 minutes need more room; a mono character is 6.6px at 11px.
+	const PAD = $derived.by(() => ({
+		top: 8,
+		right: 8,
+		bottom: 8,
+		left: Math.max(48, 10 + Math.ceil(6.6 * Math.max(...ticks.map((t) => format(t).length))))
+	}));
 
 	let w = $state(0);
 	let h = $state(0);
@@ -71,8 +81,8 @@
 	}
 </script>
 
-<figure class="relative flex h-full min-w-0 flex-col" data-testid="trend">
-	<figcaption class="flex gap-4 pl-12 text-xs text-base-content/70">
+<figure class="flex h-full min-w-0 flex-col" data-testid="trend">
+	<figcaption class="flex flex-wrap gap-x-4 pl-12 text-xs text-base-content/70">
 		<span class="mr-auto">Last {count} {count === 1 ? 'solve' : 'solves'}</span>
 		<span class="flex items-center gap-1.5">
 			<svg width="8" height="8" aria-hidden="true">
@@ -86,8 +96,9 @@
 				</svg>{l.label}
 			</span>
 		{/each}
+		{@render link?.()}
 	</figcaption>
-	<div class="min-h-0 flex-1" bind:clientWidth={w} bind:clientHeight={h}>
+	<div class="relative min-h-0 flex-1" bind:clientWidth={w} bind:clientHeight={h}>
 		<svg
 			width={w}
 			height={h}
@@ -125,20 +136,20 @@
 				<line x1={x(hover)} x2={x(hover)} y1="0" y2={h} class="stroke-base-content/40" />
 			{/if}
 		</svg>
+		{#if hover !== undefined && hover < count}
+			<div
+				class="pointer-events-none absolute top-2 z-10 rounded-box border border-base-300 bg-base-100 px-3 py-2 text-xs shadow-lg"
+				style:left="{Math.min(Math.max(0, x(hover) + 10), Math.max(0, w - 120))}px"
+				aria-hidden="true"
+			>
+				<p class="text-base-content/70">Solve {from + hover + 1}</p>
+				<p><strong class="font-mono">{format(singles[hover])}</strong> Single</p>
+				{#each lines as l (l.label)}
+					<p><strong class="font-mono">{format(l.values[hover])}</strong> {l.label}</p>
+				{/each}
+			</div>
+		{/if}
 	</div>
-	{#if hover !== undefined && hover < count}
-		<div
-			class="pointer-events-none absolute top-6 z-10 rounded-box border border-base-300 bg-base-100 px-3 py-2 text-xs shadow-lg"
-			style:left="{Math.min(Math.max(0, x(hover) + 10), Math.max(0, w - 120))}px"
-			aria-hidden="true"
-		>
-			<p class="text-base-content/70">Solve {from + hover + 1}</p>
-			<p><strong class="font-mono">{format(singles[hover])}</strong> Single</p>
-			{#each lines as l (l.label)}
-				<p><strong class="font-mono">{format(l.values[hover])}</strong> {l.label}</p>
-			{/each}
-		</div>
-	{/if}
 </figure>
 
 <style>

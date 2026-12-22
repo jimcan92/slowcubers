@@ -8,8 +8,12 @@
 	import EventPicker from '#lib/components/timer/EventPicker.svelte';
 	import PbChart from '#lib/components/timer/PbChart.svelte';
 	import SessionPicker from '#lib/components/timer/SessionPicker.svelte';
+	import SolveDialog from '#lib/components/timer/SolveDialog.svelte';
+	import TrendChart from '#lib/components/timer/TrendChart.svelte';
+	import { deleteSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
+	import { ui } from '#lib/states/ui.svelte.ts';
 	import type { StoredSolve } from '#lib/timer/db.ts';
 	import { eventLabel, type EventId } from '#lib/timer/events.ts';
 	import type { Penalty } from '#lib/timer/machine.ts';
@@ -17,7 +21,7 @@
 
 	const PAGE = 50;
 
-	let pageNo = $state(0);
+	let wanted = $state(0);
 	let editing = $state<StoredSolve>();
 	let deleting = $state<StoredSolve>();
 	let confirmOpen = $state(false);
@@ -26,6 +30,8 @@
 	const fmt = (r: Result | undefined) => formatFor(timer.eventId, r);
 	const newest = $derived(timer.solves.slice().reverse());
 	const pages = $derived(Math.max(1, Math.ceil(newest.length / PAGE)));
+	/** Deleting the last solve of the last page steps back to the one before. */
+	const pageNo = $derived(Math.min(wanted, pages - 1));
 	const shown = $derived(newest.slice(pageNo * PAGE, pageNo * PAGE + PAGE));
 	const history = $derived(pbHistory(timer.results));
 
@@ -47,12 +53,12 @@
 	});
 
 	async function changeEvent(id: EventId) {
-		pageNo = 0;
+		wanted = 0;
 		await timer.selectEvent(id);
 	}
 
 	async function changeSession(id: string) {
-		pageNo = 0;
+		wanted = 0;
 		await timer.selectSession(id);
 	}
 
@@ -62,33 +68,37 @@
 		toasts.show('Solve updated', { kind: 'success' });
 	}
 
-	async function remove() {
-		const s = deleting;
-		if (!s) return;
-		await timer.remove(s.clientId);
-		if (pageNo >= Math.ceil((newest.length - 1) / PAGE)) pageNo = Math.max(0, pageNo - 1);
-		toasts.show('Solve deleted', {
-			action: { label: 'Undo', run: () => timer.restore(s.clientId) },
-			ms: 6000
-		});
-	}
-
 	const when = (t: number) =>
 		new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 	onMount(() => {
 		timer.init().catch(() => toasts.show('Could not open saved solves.', { kind: 'error' }));
+		return () => (ui.solve = undefined);
 	});
 </script>
 
 <svelte:head><title>Stats · SlowCubers</title></svelte:head>
 
-<div class="flex flex-col gap-6">
-	<div class="flex flex-col gap-3">
-		<h1 class="text-2xl font-bold">Stats</h1>
-		<div class="flex flex-wrap items-center gap-2">
-			<EventPicker value={timer.eventId} onchange={changeEvent} />
-			{#if timer.loaded}
+{#snippet card(label: string, value: string, note: string, best = '')}
+	<div
+		class="min-w-0 rounded-box border border-base-300 px-0.5 py-2 text-center wrap-anywhere"
+		data-stat={label === 'Solves' ? 'Count' : label}
+	>
+		<h3 class="text-xs text-base-content/70">{label}</h3>
+		<p class="font-mono text-sm font-semibold tabular-nums sm:text-base xl:text-xl">{value}</p>
+		<p class="flex flex-wrap justify-center gap-x-1 text-xs text-base-content/70">
+			{note}
+			{#if best}<span class="font-mono tabular-nums">{best}</span>{/if}
+		</p>
+	</div>
+{/snippet}
+
+<div class="flex flex-col gap-4">
+	<div class="flex flex-wrap items-center gap-2">
+		<h1 class="mr-auto text-2xl font-bold">Stats</h1>
+		<EventPicker value={timer.eventId} onchange={changeEvent} />
+		{#if timer.loaded}
+			<div class="w-full sm:w-80">
 				<SessionPicker
 					sessions={timer.sessions}
 					value={timer.sessionId}
@@ -96,8 +106,8 @@
 					oncreate={(name) => timer.newSession(name)}
 					onrename={(id, name) => timer.renameSession(id, name)}
 				/>
-			{/if}
-		</div>
+			</div>
+		{/if}
 	</div>
 
 	{#if !timer.loaded}
@@ -114,111 +124,141 @@
 			<a class="btn btn-primary" href={resolve('/')}>Go to the timer</a>
 		</div>
 	{:else}
-		<section aria-labelledby="averages-title" class="flex flex-col gap-3">
-			<h2 id="averages-title" class="text-lg font-semibold">Averages</h2>
-			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" data-testid="stat-cards">
+		<section aria-labelledby="averages-title">
+			<h2 id="averages-title" class="sr-only">Averages</h2>
+			<div class="grid grid-cols-4 gap-1.5 lg:grid-cols-8 lg:gap-2" data-testid="stat-cards">
 				{#each cards as c (c.label)}
-					<div class="rounded-box border border-base-300 bg-base-100 p-3" data-stat={c.label}>
-						<h3 class="text-sm text-base-content/70">{c.label}</h3>
-						<p class="font-mono text-2xl tabular-nums">{c.current}</p>
-						<p class="text-xs text-base-content/70">Best <span class="font-mono">{c.best}</span></p>
-					</div>
+					{@render card(c.label, c.current, 'Best', c.best)}
 				{/each}
-				<div class="rounded-box border border-base-300 bg-base-100 p-3" data-stat="Mean">
-					<h3 class="text-sm text-base-content/70">Mean</h3>
-					<p class="font-mono text-2xl tabular-nums">{fmt(timer.stats.mean)}</p>
-					<p class="text-xs text-base-content/70">Without DNFs</p>
-				</div>
-				<div class="rounded-box border border-base-300 bg-base-100 p-3" data-stat="Count">
-					<h3 class="text-sm text-base-content/70">Solves</h3>
-					<p class="font-mono text-2xl tabular-nums">{timer.stats.count}</p>
-					<p class="text-xs text-base-content/70">{timer.stats.dnfs} DNF</p>
-				</div>
+				{@render card('Mean', fmt(timer.stats.mean), 'Without DNFs')}
+				{@render card('Solves', String(timer.stats.count), `${timer.stats.dnfs} DNF`)}
 			</div>
 		</section>
 
-		<section aria-labelledby="pb-title" class="flex flex-col gap-3">
-			<h2 id="pb-title" class="text-lg font-semibold">PB history</h2>
-			{#if history.length}
-				<PbChart points={history} format={(v) => fmt(v)} />
-			{:else}
-				<p class="text-sm text-base-content/70">No records yet: every solve so far is a DNF.</p>
-			{/if}
-		</section>
+		<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+			<!-- Phones read the charts first; desktop has the solves at the left. -->
+			<div class="flex min-w-0 flex-col gap-4 lg:order-last">
+				{#if timer.solves.length > 1}
+					<section
+						aria-labelledby="trend-title"
+						class="flex flex-col gap-2 rounded-box border border-base-300 p-3"
+					>
+						<h2 id="trend-title" class="text-lg font-semibold">Trend</h2>
+						<div class="h-48">
+							<TrendChart results={timer.results} series={timer.stats.series} format={fmt} />
+						</div>
+					</section>
+				{/if}
 
-		<section aria-labelledby="solves-title" class="flex flex-col gap-3">
-			<h2 id="solves-title" class="text-lg font-semibold">Solves</h2>
-			<div class="overflow-x-auto rounded-box border border-base-300">
-				<table class="table" data-testid="solve-list">
-					<thead>
-						<tr>
-							<th scope="col">#</th>
-							<th scope="col">Result</th>
-							<th scope="col" class="hidden sm:table-cell">Scramble</th>
-							<th scope="col" class="hidden md:table-cell">When</th>
-							<th scope="col"><span class="sr-only">Actions</span></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each shown as s, i (s.clientId)}
+				<section
+					aria-labelledby="pb-title"
+					class="flex flex-col gap-2 rounded-box border border-base-300 p-3"
+				>
+					<h2 id="pb-title" class="text-lg font-semibold">PB history</h2>
+					{#if history.length}
+						<PbChart points={history} format={(v) => fmt(v)} />
+					{:else}
+						<p class="text-sm text-base-content/70">No records yet: every solve so far is a DNF.</p>
+					{/if}
+				</section>
+			</div>
+
+			<section
+				aria-labelledby="solves-title"
+				class="@container flex min-w-0 flex-col gap-2 rounded-box border border-base-300 py-3"
+			>
+				<h2 id="solves-title" class="px-3 text-lg font-semibold">Solves</h2>
+				<div class="overflow-x-auto">
+					<table class="table table-sm" data-testid="solve-list">
+						<thead>
 							<tr>
-								<td class="text-base-content/70">{newest.length - pageNo * PAGE - i}</td>
-								<td class="font-mono tabular-nums">
-									{formatSolve(timer.eventId, s)}
-									{#if s.source === 'manual'}<span class="badge badge-ghost badge-sm">
-											manual
-										</span>{/if}
-								</td>
-								<td
-									class="hidden max-w-xs truncate font-mono text-xs sm:table-cell"
-									title={s.scramble}
-								>
-									{s.scramble}
-								</td>
-								<td class="hidden text-sm md:table-cell">{when(s.createdAt)}</td>
-								<td>
-									<div class="flex justify-end gap-1">
-										<button
-											type="button"
-											class="btn btn-ghost btn-sm"
-											onclick={() => (editing = s)}
-										>
-											Edit<span class="sr-only"> solve {newest.length - pageNo * PAGE - i}</span>
-										</button>
-										<button
-											type="button"
-											class="btn btn-ghost btn-sm"
-											onclick={() => {
-												deleting = s;
-												confirmOpen = true;
-											}}
-										>
-											Delete<span class="sr-only"> solve {newest.length - pageNo * PAGE - i}</span>
-										</button>
-									</div>
-								</td>
+								<th scope="col">#</th>
+								<th scope="col">Result</th>
+								<th scope="col" class="hidden @lg:table-cell">Scramble</th>
+								<th scope="col" class="hidden @2xl:table-cell">When</th>
+								<th scope="col"><span class="sr-only">Actions</span></th>
 							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-			{#if pages > 1}
-				<nav class="join self-center" aria-label="Solve pages">
-					<button class="btn join-item" disabled={pageNo === 0} onclick={() => pageNo--}>
-						Newer
-					</button>
-					<span class="btn join-item pointer-events-none" aria-live="polite">
-						Page {pageNo + 1} of {pages}
-					</span>
-					<button class="btn join-item" disabled={pageNo >= pages - 1} onclick={() => pageNo++}>
-						Older
-					</button>
-				</nav>
-			{/if}
-		</section>
+						</thead>
+						<tbody>
+							{#each shown as s, i (s.clientId)}
+								{@const n = newest.length - pageNo * PAGE - i}
+								<tr>
+									<td class="text-base-content/70">{n}</td>
+									<td>
+										<button
+											type="button"
+											class="-mx-2 cursor-pointer whitespace-nowrap rounded-field px-2 py-1 font-mono font-semibold tabular-nums hover:bg-base-300"
+											aria-label="Solve {n}: {formatSolve(timer.eventId, s)}"
+											aria-haspopup="dialog"
+											onclick={() => (ui.solve = s.clientId)}
+										>
+											{formatSolve(timer.eventId, s)}
+										</button>
+										{#if s.source === 'manual'}<span class="badge badge-ghost badge-sm">
+												manual
+											</span>{/if}
+									</td>
+									<!-- Takes the width that is left, and no more. -->
+									<td
+										class="hidden w-full max-w-0 truncate font-mono text-xs @lg:table-cell"
+										title={s.scramble}
+									>
+										{s.scramble}
+									</td>
+									<td class="hidden whitespace-nowrap @2xl:table-cell">{when(s.createdAt)}</td>
+									<td>
+										<div class="flex justify-end gap-1">
+											<button
+												type="button"
+												class="btn btn-ghost btn-xs"
+												onclick={() => (editing = s)}
+											>
+												Edit<span class="sr-only"> solve {n}</span>
+											</button>
+											<button
+												type="button"
+												class="btn btn-ghost btn-xs"
+												onclick={() => {
+													deleting = s;
+													confirmOpen = true;
+												}}
+											>
+												Delete<span class="sr-only"> solve {n}</span>
+											</button>
+										</div>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				{#if pages > 1}
+					<nav class="join self-center" aria-label="Solve pages">
+						<button
+							class="btn join-item"
+							disabled={pageNo === 0}
+							onclick={() => (wanted = pageNo - 1)}
+						>
+							Newer
+						</button>
+						<span class="btn join-item pointer-events-none" aria-live="polite">
+							Page {pageNo + 1} of {pages}
+						</span>
+						<button
+							class="btn join-item"
+							disabled={pageNo >= pages - 1}
+							onclick={() => (wanted = pageNo + 1)}
+						>
+							Older
+						</button>
+					</nav>
+				{/if}
+			</section>
+		</div>
 	{/if}
 </div>
 
+<SolveDialog bind:id={ui.solve} />
 <EditSolveDialog bind:solve={editing} {fm} onsave={save} />
 <ConfirmDialog
 	bind:open={confirmOpen}
@@ -227,5 +267,5 @@
 		? `${formatSolve(timer.eventId, deleting)} will be removed from this session.`
 		: ''}
 	confirmLabel="Delete solve"
-	onconfirm={remove}
+	onconfirm={() => deleting && deleteSolve(deleting.clientId)}
 />

@@ -21,6 +21,8 @@ import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
 import { resultOf, sessionStats } from '#lib/timer/stats.ts';
 
 export interface TimerSettings {
+	/** Show the solves panel beside the timer (desktop only; phones never keep it open). */
+	panel: boolean;
 	inspection: boolean;
 	sound: boolean;
 	preview: boolean;
@@ -37,6 +39,7 @@ export type Size = (typeof SIZES)[number];
 export const HOLD_CHOICES = [0, 300, 550, 1000] as const;
 
 export const DEFAULT_SETTINGS: TimerSettings = {
+	panel: true,
 	inspection: true,
 	sound: true,
 	preview: true,
@@ -52,6 +55,7 @@ export function readSettings(saved: Partial<TimerSettings>): TimerSettings {
 	const flag = (v: unknown, or: boolean) => (typeof v === 'boolean' ? v : or);
 	const size = (v: unknown, or: Size) => SIZES.find((s) => s === v) ?? or;
 	return {
+		panel: flag(saved.panel, d.panel),
 		inspection: flag(saved.inspection, d.inspection),
 		sound: flag(saved.sound, d.sound),
 		preview: flag(saved.preview, d.preview),

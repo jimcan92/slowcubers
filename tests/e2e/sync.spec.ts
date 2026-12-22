@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { showSolves } from './helpers.ts';
 
 function account(project: string) {
 	const tag = project.replace(/[^a-z0-9]/g, '').slice(0, 12);
@@ -61,7 +62,8 @@ test('a solve syncs to the server and another device pulls it', async ({ page, b
 	try {
 		await login(other.request, info.project.name);
 		const page2 = await other.newPage();
-		await page2.goto('/solves');
+		await page2.goto('/');
+		await showSolves(page2);
 		await expect(page2.getByTestId('recent-solves')).toContainText(shown, { timeout: 15_000 });
 	} finally {
 		await other.close();

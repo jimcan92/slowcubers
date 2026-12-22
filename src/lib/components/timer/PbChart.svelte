@@ -3,9 +3,18 @@
 
 	let { points, format }: { points: PbPoint[]; format: (v: number) => string } = $props();
 
-	const W = 600;
-	const H = 220;
-	const PAD = { top: 12, right: 12, bottom: 28, left: 56 };
+	// Times from 10 minutes need more room; a mono character is 6.6px at 11px.
+	const PAD = $derived.by(() => ({
+		top: 8,
+		right: 8,
+		bottom: 24,
+		left: Math.max(48, 10 + Math.ceil(6.6 * Math.max(...ticks.map((t) => format(t).length))))
+	}));
+
+	// Drawn at its real size, so the text stays readable at any width.
+	let w = $state(0);
+	let h = $state(0);
+
 	const KINDS: { kind: PbKind; label: string; cls: string; dash?: string }[] = [
 		{ kind: 'single', label: 'Single', cls: 'stroke-primary' },
 		{ kind: 'ao5', label: 'Ao5', cls: 'stroke-secondary', dash: '6 4' },
@@ -17,8 +26,8 @@
 	const maxV = $derived(Math.max(...points.map((p) => p.value)));
 	const span = $derived(Math.max(1, maxV - minV));
 
-	const x = (i: number) => PAD.left + (i / maxIndex) * (W - PAD.left - PAD.right);
-	const y = (v: number) => PAD.top + ((maxV - v) / span) * (H - PAD.top - PAD.bottom);
+	const x = (i: number) => PAD.left + (i / maxIndex) * Math.max(0, w - PAD.left - PAD.right);
+	const y = (v: number) => PAD.top + ((maxV - v) / span) * Math.max(0, h - PAD.top - PAD.bottom);
 
 	const series = $derived(
 		KINDS.map((k) => {
@@ -37,36 +46,11 @@
 	const kindLabel = (k: PbKind) => KINDS.find((x) => x.kind === k)?.label ?? k;
 </script>
 
-<div class="flex flex-col gap-2">
-	<figure class="flex flex-col gap-2">
-		<svg viewBox="0 0 {W} {H}" class="h-auto w-full" role="img" aria-labelledby="pb-chart-title">
-			<title id="pb-chart-title">Personal best history. The table below has the same data.</title>
-			{#each ticks as t, i (i)}
-				<line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} class="stroke-base-300" />
-				<text x={PAD.left - 6} y={y(t) + 4} text-anchor="end" class="fill-base-content text-[11px]">
-					{format(t)}
-				</text>
-			{/each}
-			<text x={PAD.left} y={H - 8} class="fill-base-content text-[11px]">Solve 1</text>
-			<text x={W - PAD.right} y={H - 8} text-anchor="end" class="fill-base-content text-[11px]">
-				Solve {maxIndex + 1}
-			</text>
+<div class="flex flex-col gap-3">
+	<figure class="flex min-w-0 flex-col">
+		<figcaption class="flex flex-wrap gap-x-4 pl-12 text-xs text-base-content/70">
 			{#each series as s (s.kind)}
-				<path d={s.d} fill="none" stroke-width="2" stroke-dasharray={s.dash} class={s.cls} />
-				{#each s.pts as p (p.index)}
-					<circle
-						cx={x(p.index)}
-						cy={y(p.value)}
-						r="3.5"
-						class={['fill-base-100', s.cls]}
-						stroke-width="2"
-					/>
-				{/each}
-			{/each}
-		</svg>
-		<figcaption class="flex flex-wrap gap-4 text-sm">
-			{#each series as s (s.kind)}
-				<span class="flex items-center gap-2">
+				<span class="flex items-center gap-1.5">
 					<svg width="24" height="8" aria-hidden="true">
 						<line
 							x1="0"
@@ -82,6 +66,45 @@
 				</span>
 			{/each}
 		</figcaption>
+		<div class="h-44" bind:clientWidth={w} bind:clientHeight={h}>
+			<svg width={w} height={h} class="block" role="img" aria-labelledby="pb-chart-title">
+				<title id="pb-chart-title">Personal best history. The table below has the same data.</title>
+				{#each ticks as t, i (i)}
+					<line x1={PAD.left} x2={w - PAD.right} y1={y(t)} y2={y(t)} class="stroke-base-300" />
+					<text
+						x={PAD.left - 6}
+						y={y(t) + 4}
+						text-anchor="end"
+						class="fill-base-content/70 font-mono text-[11px]"
+					>
+						{format(t)}
+					</text>
+				{/each}
+				<text x={PAD.left} y={h - 8} class="fill-base-content/70 font-mono text-[11px]">
+					Solve 1
+				</text>
+				<text
+					x={w - PAD.right}
+					y={h - 8}
+					text-anchor="end"
+					class="fill-base-content/70 font-mono text-[11px]"
+				>
+					Solve {maxIndex + 1}
+				</text>
+				{#each series as s (s.kind)}
+					<path d={s.d} fill="none" stroke-width="2" stroke-dasharray={s.dash} class={s.cls} />
+					{#each s.pts as p (p.index)}
+						<circle
+							cx={x(p.index)}
+							cy={y(p.value)}
+							r="3.5"
+							class={['fill-base-100', s.cls]}
+							stroke-width="2"
+						/>
+					{/each}
+				{/each}
+			</svg>
+		</div>
 	</figure>
 	<details class="collapse-arrow collapse border border-base-300 bg-base-100">
 		<summary class="collapse-title">PB history as a table</summary>

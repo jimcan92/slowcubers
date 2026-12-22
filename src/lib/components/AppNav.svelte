@@ -1,20 +1,36 @@
 <script lang="ts">
-	import { isActive, navItems } from './nav.ts';
+	import { isActive, navItems, type NavItem } from './nav.ts';
 
 	let {
 		pathname,
 		loggedIn = false,
 		canLogin = false,
-		variant = 'rail'
+		variant = 'rail',
+		panelShown = false,
+		ontoggle = () => {},
+		ontimer = () => {}
 	}: {
 		pathname: string;
 		loggedIn?: boolean;
 		canLogin?: boolean;
 		/** Rail at the left on desktop, tabs at the bottom on phones. */
 		variant?: 'rail' | 'tabs';
+		/** The solves panel is shown on the timer page (on phones: in place of the timer). */
+		panelShown?: boolean;
+		ontoggle?: () => void;
+		/** The Timer link was used, also when already on the timer page. */
+		ontimer?: () => void;
 	} = $props();
 
 	const items = $derived(navItems({ loggedIn, canLogin }));
+	const panel = $derived(pathname === '/' && panelShown);
+
+	function marked(item: NavItem) {
+		if (!item.href) return panel;
+		// On phones the panel covers the timer, so only Solves is marked then.
+		if (item.label === 'Timer' && variant === 'tabs' && panel) return false;
+		return isActive(item, pathname);
+	}
 </script>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- hrefs are resolve()d in nav.ts -->
@@ -24,19 +40,30 @@
 	class={variant === 'rail' ? 'flex flex-col gap-1' : 'flex'}
 >
 	{#each items as item (item.label)}
-		{@const active = isActive(item, pathname)}
-		<a
-			href={item.href}
-			class={[
-				'flex flex-col items-center justify-center gap-1 rounded-field text-xs font-medium',
-				variant === 'rail' ? 'h-15 w-15 hover:bg-base-300' : 'h-14 flex-1',
-				!active && 'text-base-content/70',
-				active && (variant === 'rail' ? 'bg-base-300' : 'text-primary')
-			]}
-			aria-current={active ? 'page' : undefined}
-		>
+		{@const active = marked(item)}
+		{@const cls = [
+			'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-field text-xs font-medium',
+			variant === 'rail' ? 'h-15 w-15 hover:bg-base-300' : 'h-14 flex-1',
+			!active && 'text-base-content/70',
+			active && (variant === 'rail' ? 'bg-base-300' : 'text-primary')
+		]}
+		{#snippet content()}
 			<item.icon class={['size-5', active && 'text-primary']} aria-hidden="true" />
 			{item.label}
-		</a>
+		{/snippet}
+		{#if item.href}
+			<a
+				href={item.href}
+				class={cls}
+				aria-current={active ? 'page' : undefined}
+				onclick={item.label === 'Timer' ? ontimer : undefined}
+			>
+				{@render content()}
+			</a>
+		{:else}
+			<button type="button" class={cls} aria-pressed={active} onclick={ontoggle}>
+				{@render content()}
+			</button>
+		{/if}
 	{/each}
 </nav>

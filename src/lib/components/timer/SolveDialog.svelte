@@ -7,9 +7,12 @@
 	import { formatSolve } from '#lib/timer/stats.ts';
 	import LastSolveActions from './LastSolveActions.svelte';
 	import Moves from './Moves.svelte';
+	import ScrambleModal from './ScrambleModal.svelte';
 	import ScramblePreview from './ScramblePreview.svelte';
 
 	let { id = $bindable() }: { id?: string } = $props();
+
+	let zoomed = $state(false);
 
 	// Read live, so a penalty change shows at once.
 	const index = $derived(id ? timer.solves.findIndex((s) => s.clientId === id) : -1);
@@ -42,9 +45,15 @@
 				}}
 			/>
 			{#if solve.scramble}
-				<p class="rounded-box bg-base-200 p-3 text-center font-mono break-words">
+				<button
+					type="button"
+					title="Show scramble larger"
+					aria-haspopup="dialog"
+					onclick={() => (zoomed = true)}
+					class="cursor-pointer rounded-box bg-base-200 p-3 text-center font-mono break-words hover:bg-base-300"
+				>
 					<Moves scramble={solve.scramble} />
-				</p>
+				</button>
 				<ScramblePreview eventId={timer.eventId} scramble={solve.scramble} />
 			{/if}
 		</div>
@@ -59,3 +68,5 @@
 		</button>
 	{/snippet}
 </Modal>
+
+<ScrambleModal bind:open={zoomed} scramble={solve?.scramble ?? ''} />

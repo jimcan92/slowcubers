@@ -1,7 +1,7 @@
 <script lang="ts">
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
-	import Modal from '#lib/components/Modal.svelte';
 	import Moves from './Moves.svelte';
+	import ScrambleModal from './ScrambleModal.svelte';
 	import type { Size } from '#lib/states/timer.svelte.ts';
 
 	let {
@@ -61,11 +61,7 @@
 	</div>
 </div>
 
-<Modal bind:open={zoomed} title="Scramble" wide>
-	<p class="font-mono text-2xl leading-relaxed break-words sm:text-4xl sm:leading-relaxed">
-		<Moves {scramble} />
-	</p>
-</Modal>
+<ScrambleModal bind:open={zoomed} {scramble} />
 
 <style>
 	.scramble {

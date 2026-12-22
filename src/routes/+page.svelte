@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
+	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EventPicker from '#lib/components/timer/EventPicker.svelte';
@@ -24,6 +26,8 @@
 	import { formatFor, formatSolve } from '#lib/timer/stats.ts';
 
 	const desktop = new MediaQuery('min-width: 1024px');
+	/** Phones show the solves in place of the timer, which stays mounted but must not react. */
+	const panelOnly = $derived(!desktop.current && ui.panel);
 
 	let scramble = $state('');
 	let scrambling = $state(false);
@@ -98,11 +102,16 @@
 		void nextScramble();
 	});
 
+	// Turning a tablet mid-solve must not bring back a phone panel opened earlier.
+	$effect(() => {
+		if (desktop.current) ui.panel = false;
+	});
+
 	/** Alt shortcuts only, so a key slammed to stop the timer never edits a solve. */
 	function onkeydown(e: KeyboardEvent) {
 		pointer = false;
 		if (!e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.defaultPrevented) return;
-		if (ui.focus || !timer.loaded || document.querySelector('dialog[open]')) return;
+		if (panelOnly || ui.focus || !timer.loaded || document.querySelector('dialog[open]')) return;
 		if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return;
 		const penalty = (p: Penalty) => timer.last && void timer.setPenalty(timer.last.clientId, p);
 		const run: Record<string, () => unknown> = {
@@ -131,6 +140,9 @@
 		timer.init().catch(() => toasts.show('Could not open saved solves.', { kind: 'error' }));
 		return () => {
 			ui.toolbar = undefined;
+			ui.panel = false;
+			ui.solve = undefined;
+			ui.average = undefined;
 			ui.focus = false;
 			void keepAwake(false);
 		};
@@ -162,7 +174,8 @@
 <!-- The phone header (see +layout.svelte). -->
 {#snippet toolbar()}
 	<EventPicker value={timer.eventId} onchange={changeEvent} />
-	{#if timer.loaded}
+	<!-- The panel has its own session picker. -->
+	{#if timer.loaded && !panelOnly}
 		<SessionPicker
 			compact
 			sessions={timer.sessions}
@@ -190,7 +203,13 @@
 <h1 class="sr-only">Timer</h1>
 
 <div class="flex min-h-0 flex-1">
-	<section class="flex min-w-0 flex-1 flex-col gap-2 px-3 pb-3 lg:gap-3 lg:p-4" aria-label="Timer">
+	<section
+		class={[
+			panelOnly ? 'hidden' : 'flex',
+			'min-w-0 flex-1 flex-col gap-2 px-3 pb-3 lg:gap-3 lg:p-4'
+		]}
+		aria-label="Timer"
+	>
 		<div class={['flex items-start gap-2', ui.focus && 'invisible']}>
 			{#if desktop.current}
 				<EventPicker value={timer.eventId} onchange={changeEvent} />
@@ -215,7 +234,7 @@
 		{:else}
 			<TimerPad
 				inspection={usesInspection(timer.eventId, timer.settings.inspection)}
-				disabled={!scramble}
+				disabled={!scramble || panelOnly}
 				sound={timer.settings.sound}
 				hideTime={timer.settings.hideTime}
 				holdMs={timer.settings.holdMs}
@@ -256,7 +275,16 @@
 				<div class={['flex h-44 gap-4', ui.focus && 'invisible']}>
 					<div class="min-w-0 flex-1 rounded-box bg-base-200 p-3">
 						{#if timer.solves.length > 1}
-							<TrendChart results={timer.results} series={timer.stats.series} format={fmt} />
+							<TrendChart results={timer.results} series={timer.stats.series} format={fmt}>
+								{#snippet link()}
+									<a
+										href={resolve('/stats')}
+										class="flex link items-center gap-1 text-base-content"
+									>
+										View stats<ArrowRightIcon class="size-3" aria-hidden="true" />
+									</a>
+								{/snippet}
+							</TrendChart>
 						{:else}
 							<p class="grid h-full place-items-center text-sm text-base-content/70">
 								Your trend shows up after two solves.
@@ -306,9 +334,13 @@
 			{/if}
 		{/if}
 	</section>
-	{#if desktop.current}
+	{#if desktop.current ? timer.settings.panel : ui.panel}
 		<aside
-			class={['w-80 shrink-0 border-l border-base-300 p-4', ui.focus && 'invisible']}
+			class={[
+				'min-h-0 overflow-y-auto p-4',
+				desktop.current ? 'w-80 shrink-0 border-l border-base-300' : 'min-w-0 flex-1',
+				ui.focus && 'invisible'
+			]}
 			aria-label="Session"
 		>
 			{#if timer.loaded}

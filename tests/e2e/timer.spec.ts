@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { isPhone, panel, showSolves, tabs } from './helpers.ts';
 
 const SETTINGS = 'slowcubers:timer-settings';
 
@@ -20,24 +21,13 @@ async function open(page: Page, { inspection = true, hideTime = false } = {}) {
 const time = (page: Page) => page.getByTestId('time');
 const label = (page: Page) => page.getByTestId('phase-label');
 
-/** Phones switch pages with the tabs. Navigation needs timers, so a paused clock must move. */
-async function tab(page: Page, name: 'Timer' | 'Solves', path: string) {
-	const link = page.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name });
-	if (!(await link.isVisible())) return;
-	await link.click();
-	await expect
-		.poll(async () => {
-			await page.clock.runFor(50).catch(() => {});
-			return new URL(page.url()).pathname;
-		})
-		.toBe(path);
-}
-
-/** Desktop shows the solves beside the timer; phones have a Solves tab. */
-const showSolves = (page: Page) => tab(page, 'Solves', '/solves');
-
 async function showTimer(page: Page) {
-	await tab(page, 'Timer', '/');
+	if (isPhone(page)) {
+		await tabs(page).getByRole('link', { name: 'Timer' }).click();
+		await expect(panel(page)).toBeHidden();
+		// The link also navigates, which needs timers: let the paused clock move.
+		await page.clock.runFor(50);
+	}
 	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -250,6 +240,33 @@ test('/stats shows Ao5 after 5 solves', async ({ page }) => {
 	const ao5 = page.locator('[data-stat="Ao5"]');
 	await expect(ao5).toContainText('12.00');
 	await expect(page.getByTestId('solve-list').locator('tbody tr')).toHaveCount(5);
+
+	await expect(page.getByTestId('trend')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'View stats' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Solve 5: 14.00' }).click();
+	const details = page.getByRole('dialog', { name: 'Solve 5' });
+	await expect(details.getByTestId('solve-time')).toHaveText('14.00');
+	await expect(details.getByTitle('Show scramble larger')).toBeVisible();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(details).toBeHidden();
+	for (const name of ['Edit solve 5', 'Delete solve 5']) {
+		await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+	}
+});
+
+test('the trend chart on the timer page links to the stats', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await open(page, { inspection: false });
+	const link = page.getByRole('link', { name: 'View stats' });
+	await keyboardSolve(page, 2000);
+	await expect(page.getByText('Your trend shows up after two solves.')).toBeVisible();
+	await expect(link).toHaveCount(0);
+	await keyboardSolve(page, 3000);
+	await expect(page.getByTestId('trend')).toBeVisible();
+	await page.clock.resume();
+	await link.click();
+	await expect(page).toHaveURL(/\/stats$/);
+	await expect(page.getByTestId('solve-list').locator('tbody tr')).toHaveCount(2);
 });
 
 test('keyboard only: timer and stats with Tab, Space and Enter', async ({ page }) => {
@@ -451,4 +468,129 @@ test('timer settings keeps the legal and source links reachable', async ({ page 
 		await expect(link).toBeInViewport();
 		await expect(link).toHaveAttribute('href', href);
 	}
+});
+
+test('desktop: Solves hides and shows the panel, and a reload keeps the choice', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await open(page, { inspection: false });
+	const nav = page.getByRole('navigation', { name: 'Sidebar' });
+	const solves = nav.getByRole('button', { name: 'Solves' });
+	const timer = page.getByRole('region', { name: 'Timer', exact: true });
+	await expect(panel(page)).toBeVisible();
+	await expect(solves).toHaveAttribute('aria-pressed', 'true');
+	const before = (await timer.boundingBox())!.width;
+
+	await solves.click();
+	await expect(panel(page)).toBeHidden();
+	await expect(solves).toHaveAttribute('aria-pressed', 'false');
+	await expect(nav.getByRole('link', { name: 'Timer' })).toHaveAttribute('aria-current', 'page');
+	expect((await timer.boundingBox())!.width).toBeGreaterThan(before + 300);
+	// The other settings are still there, and Space goes to the timer instead of the clicked button.
+	expect(
+		JSON.parse((await page.evaluate((k) => localStorage.getItem(k), SETTINGS)) ?? '{}')
+	).toMatchObject({ panel: false, inspection: false, sound: false, preview: false });
+	await keyboardSolve(page, 2000);
+	await expect(panel(page)).toBeHidden();
+
+	await page.clock.resume();
+	await page.reload();
+	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+	await expect(panel(page)).toBeHidden();
+	await solves.click();
+	await expect(panel(page)).toBeVisible();
+	await page.reload();
+	await expect(panel(page)).toBeVisible({ timeout: 30_000 });
+});
+
+test('phone: Solves takes the place of the timer, which stays quiet', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await open(page, { inspection: false });
+	const solves = tabs(page).getByRole('button', { name: 'Solves' });
+	const timerTab = tabs(page).getByRole('link', { name: 'Timer' });
+	await keyboardSolve(page, 2000);
+	await expect(panel(page)).toBeHidden();
+
+	await solves.click();
+	await expect(panel(page)).toBeVisible();
+	await expect(time(page)).toBeHidden();
+	await expect(solves).toHaveAttribute('aria-pressed', 'true');
+	await expect(timerTab).not.toHaveAttribute('aria-current');
+	await page.keyboard.down('Space');
+	await page.clock.runFor(400);
+	await page.keyboard.up('Space');
+	await page.clock.runFor(400);
+	await page.keyboard.press('Alt+3');
+	await expect(page.locator('[data-phase]')).toHaveAttribute('data-phase', 'stopped');
+	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(1);
+	await expect(page.getByTestId('recent-solves')).toContainText('2.00');
+
+	await solves.click();
+	await expect(panel(page)).toBeHidden();
+	await expect(time(page)).toHaveText('2.00');
+	await expect(timerTab).toHaveAttribute('aria-current', 'page');
+
+	await solves.click();
+	await showTimer(page);
+	await keyboardSolve(page, 3000);
+	await expect(time(page)).toHaveText('3.00');
+
+	// Not remembered.
+	await solves.click();
+	await expect(panel(page)).toBeVisible();
+	await page.clock.resume();
+	await page.reload();
+	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+	await expect(panel(page)).toBeHidden();
+});
+
+test('Solves on another page opens the timer page with the panel shown', async ({ page }) => {
+	// Hidden on desktop before: opening it from elsewhere shows it, and keeps the other settings.
+	await page.addInitScript(
+		([key, value]) => {
+			if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+		},
+		[SETTINGS, JSON.stringify({ panel: false, inspection: false, holdMs: 550 })]
+	);
+	await page.goto('/stats');
+	const solves = page.getByRole('navigation').getByRole('button', { name: 'Solves' });
+	await expect(solves).toHaveAttribute('aria-pressed', 'false');
+	await solves.click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(panel(page)).toBeVisible();
+	await expect(solves).toHaveAttribute('aria-pressed', 'true');
+	expect(
+		JSON.parse((await page.evaluate((k) => localStorage.getItem(k), SETTINGS)) ?? '{}')
+	).toMatchObject({ panel: !isPhone(page), inspection: false, holdMs: 550 });
+
+	// Leaving resets it on phones; desktop keeps it.
+	await page.getByRole('navigation').getByRole('link', { name: 'Stats', exact: true }).click();
+	await expect(page).toHaveURL(/\/stats$/);
+	await page.getByRole('navigation').getByRole('link', { name: 'Timer', exact: true }).click();
+	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+	await expect(panel(page)).toBeVisible({ visible: !isPhone(page) });
+});
+
+test('the scramble in the details of a solve opens larger and closes back to them', async ({
+	page
+}) => {
+	await open(page, { inspection: false });
+	const scramble = (await page.getByTestId('scramble').innerText()).trim();
+	await keyboardSolve(page, 2000);
+	await showSolves(page);
+	await page.getByRole('button', { name: /^Solve 1: 2.00/ }).click();
+	const details = page.getByRole('dialog', { name: 'Solve 1', exact: true });
+	await details.getByTitle('Show scramble larger').click();
+	const large = page.getByRole('dialog', { name: 'Scramble', exact: true });
+	await expect(large).toBeVisible();
+	const moves = (s: string) => s.trim().split(/\s+/).join(' ');
+	expect(moves(await large.locator('p').innerText())).toBe(moves(scramble));
+	await large.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(large).toBeHidden();
+	await expect(details).toBeVisible();
+	await details.getByTitle('Show scramble larger').click();
+	await page.keyboard.press('Escape');
+	await expect(large).toBeHidden();
+	await expect(details).toBeVisible();
 });

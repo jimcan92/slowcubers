@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 
 const PUBLIC = [
 	'/',
-	'/solves',
 	'/stats',
 	'/login',
 	'/welcome',
@@ -30,6 +29,7 @@ const PROTECTED = [
 
 const OLD = [
 	['/timer', '/'],
+	['/solves', '/'],
 	['/leaderboard', '/leaderboards'],
 	['/profile', '/me/settings']
 ] as const;
@@ -86,12 +86,13 @@ for (const width of [360, 1280]) {
 	test.describe(`navigation at ${width}px`, () => {
 		test.use({ viewport: { width, height: 800 } });
 		test('rail or tabs replace the drawer and mark the active route', async ({ page }) => {
-			await page.goto('/solves');
+			await page.goto('/');
 			await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
 			const nav = page.getByRole('navigation', { name: width >= 1024 ? 'Sidebar' : 'Tabs' });
 			await expect(nav).toBeVisible();
-			await expect(nav.getByRole('link')).toHaveCount(3);
-			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Solves/);
+			await expect(nav.getByRole('link')).toHaveText([/Timer/, /Stats/]);
+			await expect(nav.getByRole('button')).toHaveText([/Solves/]);
+			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Timer/);
 			await nav.getByRole('link', { name: 'Stats', exact: true }).click();
 			await expect(page).toHaveURL(/\/stats$/);
 			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Stats/);
@@ -108,7 +109,8 @@ for (const width of [360, 1280]) {
 		for (const path of ['/', '/stats']) {
 			test(`${path} has one on-screen theme control without a menu button`, async ({ page }) => {
 				await page.goto(path);
-				if (path === '/') await expect(page.getByLabel('Session', { exact: true })).toBeVisible();
+				if (path === '/')
+					await expect(page.getByRole('combobox', { name: 'Session', exact: true })).toBeVisible();
 				await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
 				const theme = page.getByLabel('Theme', { exact: true });
 				await expect(theme).toHaveCount(1);
