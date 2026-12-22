@@ -16,17 +16,27 @@ export function freshUntil(session: { createdAt: Date | string }): number {
 	return new Date(session.createdAt).getTime() + FRESH_AGE * 1000;
 }
 
+/** The account a sync request is meant for (see src/lib/sync/client.ts); older clients do not send it. */
+const USER_HEADER = 'x-slowcubers-user';
+
 export const MEMBER_STATUSES: readonly Profile['status'][] = ['active', 'limited'];
 
 export type MemberResult =
 	{ ok: true; db: Db; userId: string; profile: Profile } | { ok: false; response: Response };
 
-/** For JSON APIs: a logged-in, onboarded, not deleted/banned member. */
-export async function requireMember(locals: App.Locals): Promise<MemberResult> {
+/**
+ * For JSON APIs: a logged-in, onboarded, not deleted/banned member. 409 when the request names
+ * another account: a tab still showing the member who was logged in before.
+ */
+export async function requireMember(locals: App.Locals, request?: Request): Promise<MemberResult> {
 	const db = await getDb();
 	if (!db) return { ok: false, response: json({ error: 'accounts_disabled' }, { status: 503 }) };
 	if (!locals.user)
 		return { ok: false, response: json({ error: 'unauthorized' }, { status: 401 }) };
+	const meantFor = request?.headers.get(USER_HEADER);
+	if (meantFor != null && meantFor !== locals.user.id) {
+		return { ok: false, response: json({ error: 'other_account' }, { status: 409 }) };
+	}
 	const profile = locals.profile;
 	if (!profile) return { ok: false, response: json({ error: 'onboarding' }, { status: 403 }) };
 	if (!MEMBER_STATUSES.includes(profile.status)) {

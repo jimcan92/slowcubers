@@ -15,6 +15,7 @@ const TABLES = [
 	'scramble_pool',
 	'practice_sessions',
 	'solves',
+	'solve_deletions',
 	'personal_bests',
 	'proofs',
 	'wca_links',

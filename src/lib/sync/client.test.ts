@@ -13,7 +13,9 @@ import {
 	MIN_BACKOFF_MS,
 	SyncClient,
 	SyncScheduler,
+	USER_HEADER,
 	cursorKey,
+	deletionCursorKey,
 	type PulledSolve
 } from './client.ts';
 
@@ -46,10 +48,13 @@ function memoryStorage() {
 	};
 }
 
+/** Answers both pull endpoints with nothing new. */
+const EMPTY_PULL = { json: { solves: [], clientIds: [], next: null, lastDeletedAt: null } };
+
 /** Accepts every pushed solve; pull returns `pulled` once. */
 function happyServer(pulled: PulledSolve[] = []) {
 	let served = false;
-	return (path: string, body: unknown) => {
+	return (path: string, body: unknown): ReturnType<Handler> => {
 		if (path === '/api/solves/sync') {
 			const ids = (body as { solves: { clientId: string }[] }).solves.map((s) => s.clientId);
 			return { json: { accepted: ids, duplicates: [] } };
@@ -159,7 +164,7 @@ describe('push', () => {
 							duplicates: [(body as { solves: { clientId: string }[] }).solves[0].clientId]
 						}
 					}
-				: { json: { solves: [], next: null } }
+				: EMPTY_PULL
 		);
 		await c.run();
 		expect((calls[0].body as { solves: { timeMs: number }[] }).solves[0].timeMs).toBe(1);
@@ -202,7 +207,7 @@ describe('push', () => {
 		});
 		const { c, calls } = client(happyServer());
 		await c.run();
-		expect(calls.filter((x) => x.path !== '/api/solves?since=0&afterId=0&limit=500')).toEqual([]);
+		expect(calls.filter((x) => x.body !== undefined)).toEqual([]);
 		expect((await db.solves.get('legacy-1'))?.syncedAt).toBe(-1);
 	});
 
@@ -210,7 +215,7 @@ describe('push', () => {
 		await addSolves(4);
 		const sizes: number[] = [];
 		const { c } = client((path, body) => {
-			if (path !== '/api/solves/sync') return { json: { solves: [], next: null } };
+			if (path !== '/api/solves/sync') return EMPTY_PULL;
 			const solves = (body as { solves: { clientId: string; timeMs: number }[] }).solves;
 			sizes.push(solves.length);
 			if (solves.length > 2) return { status: 429, json: { error: 'too_fast' } };
@@ -237,7 +242,7 @@ describe('push', () => {
 				void updateSolve(db, a.clientId, { penalty: 'dnf' });
 				return { json: { accepted: [a.clientId], duplicates: [] } };
 			}
-			return { json: { solves: [], next: null } };
+			return EMPTY_PULL;
 		});
 		await c.run();
 		await new Promise((r) => setTimeout(r, 10));
@@ -295,6 +300,32 @@ describe('errors', () => {
 		expect(c.status).toBe('stopped');
 		expect(calls).toHaveLength(1);
 		expect(statuses).toEqual(['syncing', 'stopped']);
+	});
+
+	it('names its account on every request and stops when another one is logged in', async () => {
+		const users: (string | null)[] = [];
+		const wrap = (handler: Handler): typeof fetch => {
+			const f = mockFetch(handler).fn;
+			return (input, init) => {
+				users.push(new Headers(init?.headers).get(USER_HEADER));
+				return f(input, init);
+			};
+		};
+		const [a] = await addSolves(1);
+		await new SyncClient({ db, userId: 'u1', now, fetch: wrap(happyServer()) }).run();
+		await deleteSolve(db, a.clientId);
+		await new SyncClient({ db, userId: 'u1', now, fetch: wrap(happyServer()) }).run();
+		// Push, pull, deletions; then delete, pull, deletions.
+		expect(users).toEqual(Array(6).fill('u1'));
+
+		await addSolves(1);
+		users.length = 0;
+		const c = new SyncClient({ db, userId: 'u1', now, fetch: wrap(() => ({ status: 409 })) });
+		await c.run();
+		await c.reconnect();
+		expect(c.status).toBe('stopped');
+		expect(users).toHaveLength(1);
+		expect(await db.solves.filter((s) => s.syncedAt === null).count()).toBe(1);
 	});
 
 	it('network errors pause without throwing', async () => {
@@ -416,7 +447,7 @@ describe('pull', () => {
 	});
 
 	it('restarts from zero when the stored cursor is unreadable', async () => {
-		const { c, calls, storage } = client(() => ({ json: { solves: [], next: null } }));
+		const { c, calls, storage } = client(() => EMPTY_PULL);
 		storage.setItem(cursorKey('u1'), '{bad');
 		await c.pull();
 		expect(calls[0].path).toBe('/api/solves?since=0&afterId=0&limit=500');
@@ -433,42 +464,327 @@ describe('a single too-dense solve', () => {
 	});
 });
 
+describe('deletions', () => {
+	const T = 1_700_000_500_000;
+	const path = (since = 0, afterId = 0) =>
+		`/api/solves/deletions?since=${since}&afterId=${afterId}&limit=500`;
+
+	it('runs push, pull, then deletions and removes synced solves for real', async () => {
+		const [a, b] = await addSolves(2);
+		const onChange = vi.fn();
+		let gone: string[] = [];
+		const server = happyServer();
+		const { c, calls, storage } = client(
+			(p, body) =>
+				p.startsWith('/api/solves/deletions?')
+					? { json: { clientIds: gone, next: null, lastDeletedAt: gone.length ? T : null } }
+					: server(p, body),
+			{ onChange }
+		);
+		await c.run();
+		expect(calls.map((x) => x.path.split('?')[0])).toEqual([
+			'/api/solves/sync',
+			'/api/solves',
+			'/api/solves/deletions'
+		]);
+		expect(onChange).not.toHaveBeenCalled();
+
+		gone = [a.clientId, '99999999-9999-4999-8999-999999999999'];
+		await c.run();
+		expect(await db.solves.get(a.clientId)).toBeUndefined();
+		expect(await db.solves.get(b.clientId)).toBeDefined();
+		expect(onChange).toHaveBeenCalledOnce();
+		expect(JSON.parse(storage.m.get(deletionCursorKey('u1'))!)).toEqual({ since: T, afterId: 0 });
+
+		// The same tombstone again changes nothing.
+		await c.run();
+		expect(calls.at(-1)?.path).toBe(path(T));
+		expect(onChange).toHaveBeenCalledOnce();
+	});
+
+	it('keeps unsynced changes, refused solves and solves deleted here (for Undo)', async () => {
+		const [edited, refused, deletedHere] = await addSolves(3);
+		await db.solves.update(refused.clientId, { syncedAt: -1 });
+		await db.solves.update(deletedHere.clientId, { deleted: true, syncedAt: t });
+		const ids = [edited, refused, deletedHere].map((s) => s.clientId);
+		const { c } = client(() => ({ json: { clientIds: ids, next: null, lastDeletedAt: T } }));
+		expect(await c.pullDeletions()).toBe(0);
+		expect(await db.solves.count()).toBe(3);
+	});
+
+	it('pages with its own cursor', async () => {
+		const pages = [
+			{ clientIds: [], next: { since: T, afterId: 9 }, lastDeletedAt: T },
+			{ clientIds: [], next: null, lastDeletedAt: null }
+		];
+		const { c, calls, storage } = client(() => ({ json: pages.shift() }));
+		storage.setItem(cursorKey('u1'), JSON.stringify({ since: 5, afterId: 5 }));
+		await c.pullDeletions();
+		expect(calls.map((x) => x.path)).toEqual([path(), path(T, 9)]);
+		expect(JSON.parse(storage.m.get(deletionCursorKey('u1'))!)).toEqual({ since: T, afterId: 0 });
+		expect(JSON.parse(storage.m.get(cursorKey('u1'))!)).toEqual({ since: 5, afterId: 5 });
+	});
+
+	it('a 404 from an older server does not break the sync; other errors pause it', async () => {
+		const { c, storage } = client(happyServer());
+		await c.run();
+		expect(c.status).toBe('idle');
+		expect(storage.m.has(deletionCursorKey('u1'))).toBe(false);
+
+		const failing = client((p) =>
+			p.startsWith('/api/solves/deletions?')
+				? { status: 500 }
+				: { json: { solves: [], next: null } }
+		);
+		await failing.c.run();
+		expect(failing.c.status).toBe('paused');
+	});
+
+	const pulled = (clientId: string): PulledSolve => ({
+		clientId,
+		eventId: '333',
+		sessionId: null,
+		timeMs: 10_000,
+		penalty: 'none',
+		inspectionMs: null,
+		scramble: 'R',
+		source: 'timer',
+		createdAt: 1_700_000_000_000,
+		syncedAt: T
+	});
+
+	it('brings back a solve deleted here once another device restored it', async () => {
+		const [a] = await addSolves(1);
+		await client(happyServer()).c.run();
+		await deleteSolve(db, a.clientId);
+		await client(happyServer()).c.run();
+		expect(await db.solves.get(a.clientId)).toMatchObject({ deleted: true, serverKnown: false });
+
+		expect(await client(happyServer([pulled(a.clientId)])).c.pull()).toBe(1);
+		expect(await db.solves.get(a.clientId)).toMatchObject({
+			deleted: false,
+			serverKnown: true,
+			syncedAt: T
+		});
+	});
+
+	it('re-sends a delete the server never heard of', async () => {
+		const [a] = await addSolves(1);
+		// The push arrived but its answer was lost, then the user deleted the solve.
+		await deleteSolve(db, a.clientId);
+		const { c, calls } = client(happyServer([pulled(a.clientId)]));
+		await c.run();
+		expect(calls.some((x) => x.path === '/api/solves/delete')).toBe(false);
+		await c.run();
+		expect(calls.find((x) => x.path === '/api/solves/delete')?.body).toEqual({
+			clientIds: [a.clientId]
+		});
+		expect(await db.solves.get(a.clientId)).toMatchObject({ deleted: true, serverKnown: false });
+	});
+
+	it('sends a delete made while the first push was in flight', async () => {
+		const [a] = await addSolves(1);
+		const server = happyServer();
+		const calls: string[] = [];
+		let raced = false;
+		const c = new SyncClient({
+			db,
+			userId: 'u1',
+			now,
+			fetch: (async (input: string, init?: RequestInit) => {
+				calls.push(input.split('?')[0]);
+				if (input === '/api/solves/sync' && !raced) {
+					raced = true;
+					await deleteSolve(db, a.clientId);
+				}
+				const r = server(input, init?.body ? JSON.parse(String(init.body)) : undefined);
+				return new Response(JSON.stringify(r.json ?? {}), {
+					status: r.status ?? 200
+				});
+			}) as unknown as typeof fetch
+		});
+		await c.run();
+		expect(calls).not.toContain('/api/solves/delete');
+		await c.run();
+		expect(calls).toContain('/api/solves/delete');
+	});
+});
+
+describe('reconnect', () => {
+	it('clears a network backoff and runs at once', async () => {
+		await addSolves(1);
+		let offline = true;
+		const f = mockFetch(happyServer());
+		const c = new SyncClient({
+			db,
+			userId: 'u1',
+			now,
+			fetch: ((...args: Parameters<typeof fetch>) =>
+				offline ? Promise.reject(new TypeError('Failed to fetch')) : f.fn(...args)) as typeof fetch
+		});
+		await c.run();
+		expect(c.nextAllowedAt).toBe(t + MIN_BACKOFF_MS);
+		offline = false;
+		await c.run();
+		expect(f.calls).toHaveLength(0);
+		await c.reconnect();
+		expect(c.status).toBe('idle');
+		expect(c.backoffMs).toBe(0);
+		expect(f.calls[0].path).toBe('/api/solves/sync');
+	});
+
+	it.each([
+		{ status: 429, headers: { 'retry-after': '60' }, wait: 60_000 },
+		{ status: 503, headers: undefined, wait: MIN_BACKOFF_MS }
+	])('keeps the wait after a $status', async ({ status, headers, wait }) => {
+		await addSolves(1);
+		const { c, calls } = client(() => ({ status, headers }));
+		await c.run();
+		await c.reconnect();
+		expect(calls).toHaveLength(1);
+		expect(c.nextAllowedAt).toBe(t + wait);
+	});
+
+	it('keeps the server wait when a lost connection came before it', async () => {
+		await addSolves(1);
+		let answer = () => Promise.reject<Response>(new TypeError('offline'));
+		const c = new SyncClient({ db, userId: 'u1', now, fetch: () => answer() });
+		await c.run();
+		t = c.nextAllowedAt;
+		answer = () => Promise.resolve(new Response('{}', { status: 503 }));
+		await c.run();
+		const until = c.nextAllowedAt;
+		expect(until).toBeGreaterThan(t);
+		await c.reconnect();
+		expect(c.nextAllowedAt).toBe(until);
+	});
+
+	it('waits for a run that is about to fail, then runs again', async () => {
+		await addSolves(1);
+		const f = mockFetch(happyServer());
+		let fail: (e: Error) => void = () => {};
+		let first = true;
+		let started = () => {};
+		const inFlight = new Promise<void>((r) => (started = r));
+		const c = new SyncClient({
+			db,
+			userId: 'u1',
+			now,
+			fetch: ((...args: Parameters<typeof fetch>) => {
+				if (!first) return f.fn(...args);
+				first = false;
+				started();
+				return new Promise((_, reject) => (fail = reject));
+			}) as typeof fetch
+		});
+		void c.run();
+		await inFlight;
+		const back = c.reconnect();
+		fail(new TypeError('network changed'));
+		await back;
+		expect(c.status).toBe('idle');
+	});
+
+	it('a client stopped mid-run stays stopped', async () => {
+		await addSolves(1);
+		const statuses: string[] = [];
+		const { c } = client(happyServer(), { onStatus: (s) => statuses.push(s) });
+		const running = c.run();
+		c.stop();
+		await running;
+		await c.reconnect();
+		expect(c.status).toBe('stopped');
+		expect(statuses).toEqual(['syncing', 'stopped']);
+	});
+});
+
 describe('SyncScheduler', () => {
-	beforeEach(() =>
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
-	);
-	afterEach(() => vi.useRealTimers());
+	const target = () => {
+		const listeners: Record<string, () => void> = {};
+		return {
+			listeners,
+			addEventListener: (k: string, f: () => void) => (listeners[k] = f),
+			removeEventListener: (k: string, f: () => void) => {
+				if (listeners[k] === f) delete listeners[k];
+			}
+		};
+	};
+	let win: ReturnType<typeof target>;
+	let doc: ReturnType<typeof target> & { visibilityState: string };
+	let nav: { onLine: boolean };
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+		win = target();
+		doc = { ...target(), visibilityState: 'visible' };
+		nav = { onLine: true };
+		vi.stubGlobal('window', win);
+		vi.stubGlobal('document', doc);
+		vi.stubGlobal('navigator', nav);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	function scheduler() {
+		const run = vi.fn(() => Promise.resolve());
+		const reconnect = vi.fn(() => Promise.resolve());
+		const stop = vi.fn();
+		const s = new SyncScheduler({ run, reconnect, stop } as unknown as SyncClient);
+		return { s, run, reconnect, stop };
+	}
 
 	it('runs on start, online, debounced changes and every minute while visible', () => {
-		const run = vi.fn(() => Promise.resolve());
-		const stop = vi.fn();
-		const s = new SyncScheduler({ run, stop } as unknown as SyncClient);
-		const listeners: Record<string, () => void> = {};
-		vi.stubGlobal('window', {
-			addEventListener: (k: string, f: () => void) => (listeners[k] = f),
-			removeEventListener: (k: string) => delete listeners[k]
-		});
-		vi.stubGlobal('document', { visibilityState: 'visible' });
-
+		const { s, run, reconnect, stop } = scheduler();
 		s.start();
 		expect(run).toHaveBeenCalledTimes(1);
-		listeners.online();
-		expect(run).toHaveBeenCalledTimes(2);
+		win.listeners.online();
+		expect(reconnect).toHaveBeenCalledTimes(1);
 		s.schedule();
 		s.schedule();
 		vi.advanceTimersByTime(1999);
-		expect(run).toHaveBeenCalledTimes(2);
+		expect(run).toHaveBeenCalledTimes(1);
 		vi.advanceTimersByTime(1);
-		expect(run).toHaveBeenCalledTimes(3);
+		expect(run).toHaveBeenCalledTimes(2);
 		vi.advanceTimersByTime(60_000 - 2000);
-		expect(run).toHaveBeenCalledTimes(4);
-		(document as { visibilityState: string }).visibilityState = 'hidden';
+		expect(run).toHaveBeenCalledTimes(3);
+		doc.visibilityState = 'hidden';
 		vi.advanceTimersByTime(60_000);
-		expect(run).toHaveBeenCalledTimes(4);
+		expect(run).toHaveBeenCalledTimes(3);
 
+		s.schedule();
 		s.stop();
+		vi.advanceTimersByTime(120_000);
+		expect(run).toHaveBeenCalledTimes(3);
 		expect(stop).toHaveBeenCalled();
-		expect(listeners.online).toBeUndefined();
-		vi.unstubAllGlobals();
+		expect(win.listeners).toEqual({});
+		expect(doc.listeners).toEqual({});
+	});
+
+	it('runs when the page becomes visible again, not when it is hidden', () => {
+		const { s, run } = scheduler();
+		s.start();
+		doc.visibilityState = 'hidden';
+		doc.listeners.visibilitychange();
+		expect(run).toHaveBeenCalledTimes(1);
+		doc.visibilityState = 'visible';
+		doc.listeners.visibilitychange();
+		expect(run).toHaveBeenCalledTimes(2);
+		s.stop();
+	});
+
+	it('sends nothing and raises no backoff while offline', () => {
+		nav.onLine = false;
+		const { c, calls } = client(happyServer());
+		const s = new SyncScheduler(c);
+		s.start();
+		s.schedule();
+		vi.advanceTimersByTime(5 * 60_000);
+		doc.listeners.visibilitychange();
+		expect(calls).toHaveLength(0);
+		expect(c.status).toBe('idle');
+		expect(c.backoffMs).toBe(0);
+		s.stop();
 	});
 });

@@ -4,6 +4,8 @@ import { schema, type Db } from '../../src/lib/server/db/index.ts';
 import { POST as syncPOST } from '../../src/routes/api/solves/sync/+server.ts';
 import { POST as deletePOST } from '../../src/routes/api/solves/delete/+server.ts';
 import { GET as pullGET } from '../../src/routes/api/solves/+server.ts';
+import { GET as deletionsGET } from '../../src/routes/api/solves/deletions/+server.ts';
+import { purge, softDeleteAccount } from '../../src/lib/server/accounts/deletion.ts';
 import { MAX_PER_HOUR } from '../../src/lib/server/solves.ts';
 import { event, freshDb, jsonRequest, login, restoreEnv, solve, type Login } from './helpers.ts';
 
@@ -29,6 +31,21 @@ async function pull(query: string, who: Login = me) {
 		event(new Request(`http://x/api/solves?${query}`), who.locals) as never
 	)) as Response;
 	return { status: res.status, body: await res.json() };
+}
+
+async function remove(clientIds: string[], who: Login = me) {
+	const res = (await deletePOST(
+		event(jsonRequest('http://x/api/solves/delete', { clientIds }), who.locals) as never
+	)) as Response;
+	expect(res.status).toBe(200);
+	return (await res.json()).deleted as string[];
+}
+
+async function deletions(query = 'since=0', who: Login | null = me) {
+	const res = (await deletionsGET(
+		event(new Request(`http://x/api/solves/deletions?${query}`), who?.locals) as never
+	)) as Response;
+	return { status: res.status, headers: res.headers, body: await res.json() };
 }
 
 const pbs = (userId: string, eventId = '333') =>
@@ -193,5 +210,141 @@ describe('GET /api/solves', () => {
 		const later = await pull(`since=${Date.now() + 1000}`);
 		expect(later.body.solves).toEqual([]);
 		expect((await pull('since=abc')).status).toBe(400);
+	});
+});
+
+describe('GET /api/solves/deletions', () => {
+	it('needs a member, a valid query, and is rate limited and never cached', async () => {
+		expect((await deletions('since=0', null)).status).toBe(401);
+		const noProfile = await login({ email: 'np2@test.invalid' });
+		expect((await deletions('since=0', noProfile)).status).toBe(403);
+		expect((await deletions('since=abc')).status).toBe(400);
+		expect((await deletions('limit=501')).status).toBe(400);
+		const ok = await deletions();
+		expect(ok.status).toBe(200);
+		expect(ok.headers.get('cache-control')).toBe('private, no-store');
+		expect(ok.body).toEqual({ clientIds: [], next: null, lastDeletedAt: null });
+		let limited = 0;
+		for (let i = 0; i < 60; i++) if ((await deletions()).status === 429) limited++;
+		expect(limited).toBeGreaterThan(0);
+	});
+
+	it('lists only solves that were really deleted, and only to their owner', async () => {
+		const other = await login({ email: 'o3@test.invalid', handle: 'other_three' });
+		const mine = solve();
+		const theirs = solve();
+		await sync({ solves: [mine] });
+		await sync({ solves: [theirs] }, other);
+
+		const before = Date.now();
+		expect(await remove([mine.clientId, theirs.clientId, crypto.randomUUID()])).toEqual([
+			mine.clientId
+		]);
+		const res = await deletions();
+		expect(res.body.clientIds).toEqual([mine.clientId]);
+		expect(res.body.lastDeletedAt).toBeGreaterThanOrEqual(before);
+		expect((await deletions('since=0', other)).body.clientIds).toEqual([]);
+
+		await remove([theirs.clientId], other);
+		expect((await deletions()).body.clientIds).toEqual([mine.clientId]);
+		expect((await deletions('since=0', other)).body.clientIds).toEqual([theirs.clientId]);
+		// Resuming from the last page re-reads that millisecond and nothing older.
+		expect((await deletions(`since=${res.body.lastDeletedAt + 1}`)).body.clientIds).toEqual([]);
+	});
+
+	it('an edit (delete + re-push) and an undo leave the solve alive without a tombstone', async () => {
+		const s = solve();
+		const deleted = solve();
+		await sync({ solves: [s, deleted] });
+		await remove([s.clientId, deleted.clientId]);
+		expect((await deletions()).body.clientIds).toHaveLength(2);
+
+		const back = await sync({ solves: [{ ...s, penalty: 'plus2' }] });
+		expect(back.body.accepted).toEqual([s.clientId]);
+		expect((await deletions()).body.clientIds).toEqual([deleted.clientId]);
+		const { solves } = (await pull('since=0')).body;
+		expect(solves).toHaveLength(1);
+		expect(solves[0]).toMatchObject({ clientId: s.clientId, penalty: 'plus2' });
+
+		// Deleting it again is reported again.
+		await remove([s.clientId]);
+		expect((await deletions()).body.clientIds.sort()).toEqual(
+			[s.clientId, deleted.clientId].sort()
+		);
+	});
+
+	it("re-pushing a solve leaves another member's tombstone with the same id alone", async () => {
+		const other = await login({ email: 'o4@test.invalid', handle: 'other_four' });
+		const s = solve();
+		await sync({ solves: [s] }, other);
+		await remove([s.clientId], other);
+		await sync({ solves: [s] });
+		expect((await deletions('since=0', other)).body.clientIds).toEqual([s.clientId]);
+	});
+
+	it('refreshes an existing tombstone so a cursor past it sees it again', async () => {
+		const s = solve();
+		await sync({ solves: [s] });
+		await db
+			.insert(schema.solveDeletions)
+			.values({ userId: me.userId, clientId: s.clientId, deletedAt: new Date(1_000) });
+		const [old] = await db.select().from(schema.solveDeletions);
+		await remove([s.clientId]);
+		const rows = await db.select().from(schema.solveDeletions);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).toBeGreaterThan(old.id);
+		expect((await deletions(`since=1000&afterId=${old.id}`)).body.clientIds).toEqual([s.clientId]);
+	});
+
+	it('pages through deletions made in the same millisecond', async () => {
+		const batch = Array.from({ length: 5 }, () => solve());
+		await sync({ solves: batch });
+		await remove(batch.map((s) => s.clientId));
+		const seen: string[] = [];
+		let query = 'since=0&limit=2';
+		for (let page = 0; page < 3; page++) {
+			const { body } = await deletions(query);
+			seen.push(...body.clientIds);
+			if (!body.next) break;
+			query = `since=${body.next.since}&afterId=${body.next.afterId}&limit=2`;
+		}
+		expect(seen).toHaveLength(5);
+		expect([...seen].sort()).toEqual(batch.map((s) => s.clientId).sort());
+	});
+
+	it('goes away with the account', async () => {
+		const s = solve();
+		await sync({ solves: [s] });
+		await remove([s.clientId]);
+		await softDeleteAccount(db, me.userId, { now: new Date(Date.now() - 8 * 24 * 3600 * 1000) });
+		await purge(db);
+		expect(await db.$count(schema.solveDeletions)).toBe(0);
+	});
+});
+
+describe('the account header', () => {
+	it('409s on every endpoint for another account; the same one or none is fine', async () => {
+		const other = await login({ email: 'o5@test.invalid', handle: 'other_five' });
+		const s = solve();
+		const endpoints = [
+			[syncPOST, () => jsonRequest('http://x/api/solves/sync', { solves: [s] })],
+			[pullGET, () => new Request('http://x/api/solves')],
+			[deletionsGET, () => new Request('http://x/api/solves/deletions')],
+			[deletePOST, () => jsonRequest('http://x/api/solves/delete', { clientIds: [s.clientId] })]
+		] as const;
+		const call = async (i: number, user?: string) => {
+			const [handler, request] = endpoints[i];
+			const req = request();
+			if (user !== undefined) req.headers.set('x-slowcubers-user', user);
+			return (await handler(event(req, me.locals) as never)) as Response;
+		};
+		for (let i = 0; i < endpoints.length; i++) {
+			const refused = await call(i, other.userId);
+			expect(refused.status).toBe(409);
+			expect(await refused.json()).toEqual({ error: 'other_account' });
+			if (i === 0) expect(await db.$count(schema.solves)).toBe(0);
+			expect((await call(i, me.userId)).status).toBe(200);
+			expect((await call(i)).status).toBe(200);
+		}
 	});
 });

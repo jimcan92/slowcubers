@@ -1,5 +1,4 @@
 import {
-	SlowCubersDb,
 	createSession,
 	defaultSessionId,
 	deleteSolve,
@@ -11,10 +10,12 @@ import {
 	restoreSolve,
 	saveSolve,
 	updateSolve,
+	type SlowCubersDb,
 	type StoredSession,
 	type StoredSolve
 } from '#lib/timer/db.ts';
 import { SyncClient, SyncScheduler, type SyncStatus } from '#lib/sync/client.ts';
+import { claimSolves, openMemberDb, openSharedDb } from '#lib/timer/accounts.ts';
 import { importSolves, type ParsedImport } from '#lib/timer/import.ts';
 import { isEventId, type EventId } from '#lib/timer/events.ts';
 import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
@@ -78,6 +79,13 @@ function readJson<T>(key: string): Partial<T> {
 	}
 }
 
+/** Whose solves are shown, and the database they are in. */
+interface Account {
+	userId: string | null;
+	db: SlowCubersDb;
+	loading: Promise<void>;
+}
+
 export class TimerState {
 	eventId = $state<EventId>('333');
 	sessionId = $state(defaultSessionId('333'));
@@ -93,28 +101,78 @@ export class TimerState {
 	readonly stats = $derived(sessionStats(this.results));
 	readonly last = $derived(this.solves.at(-1));
 
-	private db: SlowCubersDb | undefined;
-	private loading: Promise<void> | undefined;
+	private account: Account | undefined;
 	private sync: SyncScheduler | undefined;
-	private syncUser: string | null = null;
+	/** Where each solve was deleted: Undo may come after a switch to another account. */
+	// Never shown, so it needs no reactivity.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	private deletedIn = new Map<string, Account>();
 
 	constructor(
-		private makeDb: () => SlowCubersDb = () => new SlowCubersDb(),
+		private openDb: (userId: string | null) => SlowCubersDb = (id) =>
+			id ? openMemberDb(id) : openSharedDb(),
 		private syncFetch?: typeof fetch
 	) {}
 
-	/** Turn server sync on for a logged-in member (with a profile), off for `null`. */
-	async setAccount(userId: string | null) {
-		if (userId === this.syncUser) return;
-		this.syncUser = userId;
+	/**
+	 * Show the solves of a member (logged in with a profile), or the logged-out ones for `null`.
+	 * What is on screen goes at once; from here on, everything is saved for the new account.
+	 */
+	async setAccount(userId: string | null): Promise<void> {
+		if (this.account?.userId === userId) return this.account.loading;
 		this.sync?.stop();
 		this.sync = undefined;
 		this.syncStatus = 'off';
+		this.loaded = false;
+		this.solves = [];
+		this.sessions = [];
+		this.sessionId = defaultSessionId(this.eventId);
+		const account: Account = { userId, db: this.openDb(userId), loading: Promise.resolve() };
+		this.account = account;
+		account.loading = this.load(account);
+		return account.loading;
+	}
+
+	/** Resolves when the solves of the current account are loaded. */
+	async init(): Promise<void> {
+		await this.current.loading;
+	}
+
+	private async load(account: Account) {
+		this.settings = readSettings(readJson<TimerSettings>(SETTINGS_KEY));
+		const { userId, db } = account;
+		const shared = userId ? this.openDb(null) : db;
+		try {
+			await migrateLegacy(shared, localStorage);
+		} catch {
+			// Old data stays in localStorage and is retried next load.
+		}
+		let claimed = true;
+		if (userId) {
+			try {
+				await claimSolves(shared, db, userId);
+			} catch {
+				// The solves stay where they are and are retried next load.
+				claimed = false;
+			} finally {
+				shared.close();
+			}
+		}
+		if (account !== this.account) return;
+		const saved = readJson<{ eventId: string; sessionId: string }>(CURRENT_KEY);
+		const eventId = saved.eventId && isEventId(saved.eventId) ? saved.eventId : '333';
+		await this.selectEvent(eventId, saved.sessionId);
+		if (account !== this.account) return;
+		this.loaded = true;
 		if (!userId) return;
-		await this.init();
-		if (this.syncUser !== userId) return;
+		if (claimed) this.startSync(account, userId);
+		// Pulling first would hide edits that still wait in the shared database.
+		else this.syncStatus = 'paused';
+	}
+
+	private startSync({ db }: Account, userId: string) {
 		const client = new SyncClient({
-			db: this.store,
+			db,
 			userId,
 			fetch: this.syncFetch,
 			storage: localStorage,
@@ -126,39 +184,28 @@ export class TimerState {
 		this.sync.start();
 	}
 
-	/** Re-read sessions and solves after another device's solves arrive. */
+	/** Re-read sessions and solves, unless the user went elsewhere meanwhile. */
 	private async reload() {
-		this.sessions = await listSessions(this.store, this.eventId);
-		this.solves = await listSolves(this.store, this.eventId, this.sessionId);
+		const { current: account, eventId, sessionId } = this;
+		const sessions = await listSessions(account.db, eventId);
+		const solves = await listSolves(account.db, eventId, sessionId);
+		if (account !== this.account || eventId !== this.eventId || sessionId !== this.sessionId)
+			return;
+		this.sessions = sessions;
+		this.solves = solves;
 	}
 
 	private changed() {
 		this.sync?.schedule();
 	}
 
-	/** Open the database, migrate old data and load the saved event/session. Safe to call twice. */
-	init(): Promise<void> {
-		this.loading ??= this.load();
-		return this.loading;
-	}
-
-	private async load() {
-		this.settings = readSettings(readJson<TimerSettings>(SETTINGS_KEY));
-		this.db = this.makeDb();
-		try {
-			await migrateLegacy(this.db, localStorage);
-		} catch {
-			// Old data stays in localStorage and is retried next load.
-		}
-		const current = readJson<{ eventId: string; sessionId: string }>(CURRENT_KEY);
-		const eventId = current.eventId && isEventId(current.eventId) ? current.eventId : '333';
-		await this.selectEvent(eventId, current.sessionId);
-		this.loaded = true;
-	}
-
-	private get store(): SlowCubersDb {
-		if (!this.db) throw new Error('TimerState.init() was not called');
-		return this.db;
+	/**
+	 * Methods read this once, before their first `await`, so a switch of account in between cannot
+	 * send a change to the wrong database.
+	 */
+	private get current(): Account {
+		if (!this.account) throw new Error('TimerState.setAccount() was not called');
+		return this.account;
 	}
 
 	private remember() {
@@ -173,9 +220,12 @@ export class TimerState {
 		localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
 	}
 
+	/** An unknown session (say, another account's) falls back to the first one. */
 	async selectEvent(eventId: EventId, sessionId?: string) {
-		await ensureDefaultSession(this.store, eventId);
-		const sessions = await listSessions(this.store, eventId);
+		const account = this.current;
+		await ensureDefaultSession(account.db, eventId);
+		const sessions = await listSessions(account.db, eventId);
+		if (account !== this.account) return;
 		const pick = sessions.find((s) => s.id === sessionId) ?? sessions[0];
 		this.eventId = eventId;
 		this.sessions = sessions;
@@ -183,59 +233,74 @@ export class TimerState {
 	}
 
 	async selectSession(sessionId: string) {
+		const account = this.current;
 		this.sessionId = sessionId;
-		this.solves = await listSolves(this.store, this.eventId, sessionId);
+		const solves = await listSolves(account.db, this.eventId, sessionId);
+		if (account !== this.account) return;
+		this.solves = solves;
 		this.remember();
 	}
 
 	async newSession(name: string) {
-		const s = await createSession(this.store, this.eventId, name);
+		const account = this.current;
+		const s = await createSession(account.db, this.eventId, name);
+		if (account !== this.account) return;
 		this.sessions = [...this.sessions, s];
 		await this.selectSession(s.id);
 	}
 
 	async renameSession(id: string, name: string) {
-		await renameSession(this.store, id, name);
-		this.sessions = await listSessions(this.store, this.eventId);
+		const account = this.current;
+		await renameSession(account.db, id, name);
+		const sessions = await listSessions(account.db, this.eventId);
+		if (account === this.account) this.sessions = sessions;
 	}
 
 	async addSolve(result: SolveResult, scramble: string, source: StoredSolve['source'] = 'timer') {
-		const solve = await saveSolve(this.store, {
-			eventId: this.eventId,
-			sessionId: this.sessionId,
+		const { current: account, eventId, sessionId, loaded } = this;
+		if (!loaded) await ensureDefaultSession(account.db, eventId);
+		const solve = await saveSolve(account.db, {
+			eventId,
+			sessionId,
 			timeMs: result.timeMs,
 			penalty: result.penalty,
 			inspectionMs: result.inspectionMs,
 			scramble,
 			source
 		});
-		this.solves = [...this.solves, solve];
+		if (!loaded) {
+			// The list being loaded may have been read just before this solve.
+			await account.loading.catch(() => {});
+			if (account === this.account) await this.reload();
+		} else if (account === this.account && sessionId === this.sessionId) {
+			this.solves = [...this.solves, solve];
+		}
 		this.changed();
 		return solve;
 	}
 
-	private replace(solve: StoredSolve | undefined) {
-		if (!solve) return;
-		this.solves = this.solves.map((s) => (s.clientId === solve.clientId ? solve : s));
+	private async update(clientId: string, changes: Parameters<typeof updateSolve>[2]) {
+		const account = this.current;
+		const solve = await updateSolve(account.db, clientId, changes);
+		if (account !== this.account || !solve) return;
+		this.solves = this.solves.map((s) => (s.clientId === clientId ? solve : s));
+		this.changed();
 	}
 
 	async setPenalty(clientId: string, penalty: Penalty) {
-		this.replace(await updateSolve(this.store, clientId, { penalty }));
-		this.changed();
+		await this.update(clientId, { penalty });
 	}
 
 	/** Editing the time itself marks the solve as manual. */
 	async editTime(clientId: string, timeMs: number) {
-		this.replace(
-			await updateSolve(this.store, clientId, { timeMs: Math.round(timeMs), source: 'manual' })
-		);
-		this.changed();
+		await this.update(clientId, { timeMs: Math.round(timeMs), source: 'manual' });
 	}
 
 	/** Add solves from a csTimer or Twisty Timer export, then show where they went. */
 	async importFile(parsed: ParsedImport) {
-		const result = await importSolves(this.store, parsed);
-		if (result.added) {
+		const account = this.current;
+		const result = await importSolves(account.db, parsed);
+		if (result.added && account === this.account) {
 			const here = parsed.sessions.filter((s) => s.eventId === this.eventId);
 			const largest = (list: ParsedImport['sessions']) =>
 				list.toSorted((a, b) => b.solves.length - a.solves.length)[0];
@@ -248,14 +313,22 @@ export class TimerState {
 	}
 
 	async remove(clientId: string) {
-		await deleteSolve(this.store, clientId);
+		const account = this.current;
+		this.deletedIn.set(clientId, account);
+		await deleteSolve(account.db, clientId);
+		if (account !== this.account) return;
 		this.solves = this.solves.filter((s) => s.clientId !== clientId);
 		this.changed();
 	}
 
 	async restore(clientId: string) {
-		await restoreSolve(this.store, clientId);
-		this.solves = await listSolves(this.store, this.eventId, this.sessionId);
+		const account = this.current;
+		const { db } = this.deletedIn.get(clientId) ?? account;
+		// Not there any more: a login moved it to the member's database.
+		if (!(await updateSolve(db, clientId, { deleted: false })))
+			await restoreSolve(account.db, clientId);
+		if (account !== this.account) return;
+		await this.reload();
 		this.changed();
 	}
 }

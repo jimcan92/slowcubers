@@ -291,6 +291,23 @@ export const solves = pgTable(
 	]
 );
 
+/** Tombstones: tell a member's other devices which solves were deleted. Gone again when a solve is re-sent. */
+export const solveDeletions = pgTable(
+	'solve_deletions',
+	{
+		id: bigId(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		clientId: text('client_id').notNull(),
+		deletedAt: ts('deleted_at').notNull()
+	},
+	(t) => [
+		uniqueIndex('solve_deletions_user_client_uq').on(t.userId, t.clientId),
+		index('solve_deletions_user_deleted_idx').on(t.userId, t.deletedAt, t.id)
+	]
+).enableRLS();
+
 export const personalBests = pgTable(
 	'personal_bests',
 	{

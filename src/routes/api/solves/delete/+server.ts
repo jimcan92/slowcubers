@@ -5,7 +5,7 @@ import { deleteBody, deleteSolves } from '#lib/server/solves.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-	const member = await requireMember(locals);
+	const member = await requireMember(locals, request);
 	if (!member.ok) return member.response;
 	const limit = rateLimit(`solves-delete:${member.userId}`, 30, 60_000);
 	if (!limit.ok) return tooManyRequests(limit);
