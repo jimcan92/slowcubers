@@ -86,6 +86,11 @@
 	.scramble[data-length='long'] {
 		--base: 0.8rem;
 	}
+	@media (min-width: 560px) and (max-width: 1023px) and (max-height: 500px) {
+		.scramble {
+			min-height: 2lh;
+		}
+	}
 	@media (min-width: 1024px) {
 		.scramble {
 			min-height: 2lh;

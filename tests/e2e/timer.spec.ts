@@ -653,3 +653,60 @@ for (const height of [540, 600, 800]) {
 		await expect(large).toBeHidden();
 	});
 }
+
+for (const [width, height] of [
+	[667, 300],
+	[740, 360]
+]) {
+	test(`phone on its side (${width}x${height}): nothing overlaps after a solve`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height });
+		await open(page, { inspection: false, preview: true });
+		await keyboardSolve(page, 12_340);
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		const parts = {
+			scramble: page.getByTestId('scramble'),
+			time: time(page),
+			label: label(page),
+			actions: page.getByRole('group', { name: 'Last solve' }),
+			stats: page.getByTestId('quick-stats'),
+			drawing: page.getByTitle('Show drawing larger')
+		};
+		// Wait for the glide back.
+		await expect
+			.poll(async () => {
+				const boxes = await Promise.all(
+					Object.entries(parts).map(async ([name, l]) => ({ name, ...(await l.boundingBox())! }))
+				);
+				return boxes.flatMap((a, i) =>
+					boxes
+						.slice(i + 1)
+						.filter(
+							(b) =>
+								a.x < b.x + b.width - 1 &&
+								b.x < a.x + a.width - 1 &&
+								a.y < b.y + b.height - 1 &&
+								b.y < a.y + a.height - 1
+						)
+						.map((b) => `${a.name}/${b.name}`)
+				);
+			})
+			.toEqual([]);
+		for (const part of Object.values(parts)) await expect(part).toBeInViewport({ ratio: 1 });
+	});
+}
+
+test('phone header: settings, event, session, then theme', async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	await open(page);
+	const header = page.locator('header');
+	const parts = [
+		header.getByRole('button', { name: 'Timer settings' }),
+		header.getByLabel('Event', { exact: true }),
+		header.getByLabel('Session', { exact: true }),
+		header.getByLabel('Theme', { exact: true })
+	];
+	const xs = await Promise.all(parts.map(async (p) => (await p.boundingBox())!.x));
+	expect(xs).toEqual([...xs].sort((a, b) => a - b));
+});

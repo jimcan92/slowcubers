@@ -368,4 +368,10 @@
 			--base: 9.5rem;
 		}
 	}
+	/* A phone on its side has little height (see `sideways` in the timer page). */
+	@media (min-width: 560px) and (max-width: 1023px) and (max-height: 500px) {
+		.time {
+			font-size: min(20dvh, calc(100cqw / (var(--chars) * 0.62)));
+		}
+	}
 </style>
