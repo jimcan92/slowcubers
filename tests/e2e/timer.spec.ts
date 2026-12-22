@@ -376,14 +376,37 @@ test('Space does not start the timer behind an open dialog', async ({ page }) =>
 	await expect(label(page)).not.toHaveText('Solving');
 });
 
-for (const event of ['777', 'minx']) {
-	test(`${event}: the long scramble leaves the timer on a small phone`, async ({ page }) => {
+test('the digits stay put whatever the length of the 3x3 scramble', async ({ page }) => {
+	await open(page);
+	const y = async () => (await time(page).boundingBox())!.y;
+	const home = await y();
+	const scramble = page.getByTestId('scramble');
+	// Shortest and longest text TNoodle gives for 3x3, whatever this run's random scrambles are.
+	for (const text of [Array(17).fill('R').join(' '), Array(21).fill("R'").join(' ')]) {
+		await scramble.evaluate((el, t) => {
+			const move = el.querySelector('span')!;
+			el.replaceChildren(
+				...t.split(' ').flatMap((m) => {
+					const span = move.cloneNode() as HTMLElement;
+					span.textContent = m;
+					return [span, document.createTextNode(' ')];
+				})
+			);
+		}, text);
+		expect(Math.abs((await y()) - home)).toBeLessThanOrEqual(1);
+	}
+});
+
+for (const event of ['333', '777', 'minx']) {
+	test(`${event}: the scramble leaves the timer on a small phone`, async ({ page }) => {
 		await page.setViewportSize({ width: 360, height: 640 });
 		await open(page);
 		await page.getByLabel('Event').selectOption(event);
-		await expect(page.getByTestId('scramble')).toHaveAttribute('data-length', 'long', {
-			timeout: 30_000
-		});
+		await expect(page.getByTestId('scramble')).toHaveAttribute(
+			'data-length',
+			event === '333' ? 'short' : 'long',
+			{ timeout: 30_000 }
+		);
 		await expect(time(page)).toBeInViewport({ ratio: 1 });
 		const scramble = (await page.getByTestId('scramble').boundingBox())!;
 		expect((await time(page).boundingBox())!.y).toBeGreaterThan(scramble.y + scramble.height);
