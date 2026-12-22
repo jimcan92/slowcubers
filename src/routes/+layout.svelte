@@ -12,7 +12,7 @@
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { takeNotice } from '#lib/states/notices.ts';
-	import { pwa } from '#lib/states/pwa.svelte.ts';
+	import { pwa, registerWorker } from '#lib/states/pwa.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
@@ -20,7 +20,10 @@
 	let { data, children } = $props();
 
 	// Not in onMount: the browser offers the install prompt once, and early.
-	if (browser) pwa.start();
+	if (browser) {
+		pwa.start();
+		registerWorker();
+	}
 
 	const loggedIn = $derived(!!data.user);
 	const canLogin = $derived(data.features.providers.length > 0);

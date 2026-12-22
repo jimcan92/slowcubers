@@ -16,3 +16,20 @@ export async function showSolves(page: Page) {
 	}
 	await expect(panel(page)).toBeVisible();
 }
+
+/** How far the page is wider than the screen, and the controls and texts that leave the screen. */
+export async function expectNoSideways(page: Page) {
+	const outside = await page.evaluate(() => {
+		const width = document.documentElement.clientWidth;
+		const bad = [...document.querySelectorAll('main :is(input, select, button, a, span, p, label)')]
+			.filter((el) => {
+				const r = el.getBoundingClientRect();
+				return (
+					r.width > 0 && !el.closest('dialog, .sr-only') && (r.left < 0 || r.right > width + 1)
+				);
+			})
+			.map((el) => `${el.tagName} ${el.textContent?.trim().slice(0, 40)}`);
+		return { scroll: document.documentElement.scrollWidth - width, bad };
+	});
+	expect(outside).toEqual({ scroll: 0, bad: [] });
+}

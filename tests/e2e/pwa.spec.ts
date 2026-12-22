@@ -66,6 +66,19 @@ test('the manifest and its icons', async ({ page }) => {
 	expect(await pixelSize(page, touch!)).toBe('180x180');
 });
 
+test('the service worker is registered once, with the version in its URL', async ({ page }) => {
+	await visit(page, '/');
+	const workers = await page.evaluate(async () =>
+		(await navigator.serviceWorker.getRegistrations()).map((r) => ({
+			scope: new URL(r.scope).pathname,
+			url: (r.active ?? r.waiting ?? r.installing)!.scriptURL
+		}))
+	);
+	expect(workers).toHaveLength(1);
+	expect(workers[0].scope).toBe('/');
+	expect(workers[0].url).toMatch(/\/service-worker\.js\?v=.+/);
+});
+
 test('offline: / opens after one online visit', async ({ page, context }) => {
 	await visit(page, '/');
 	await context.setOffline(true);

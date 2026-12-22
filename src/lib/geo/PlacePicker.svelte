@@ -81,7 +81,7 @@
 				<option value={r.code}>{r.name}</option>
 			{/each}
 		</select>
-		{#if errors.region}<span class="label text-error">{errors.region}</span>{/if}
+		{#if errors.region}<span class="label whitespace-normal text-error">{errors.region}</span>{/if}
 	</label>
 
 	{#if midOptions.length}
@@ -104,7 +104,9 @@
 				{/each}
 			</select>
 			{#if midIsCity ? errors.city : errors.province}
-				<span class="label text-error">{midIsCity ? errors.city : errors.province}</span>
+				<span class="label whitespace-normal text-error">
+					{midIsCity ? errors.city : errors.province}
+				</span>
 			{/if}
 		</label>
 	{/if}
@@ -126,7 +128,7 @@
 					<option value={c.code}>{c.name}</option>
 				{/each}
 			</select>
-			{#if errors.city}<span class="label text-error">{errors.city}</span>{/if}
+			{#if errors.city}<span class="label whitespace-normal text-error">{errors.city}</span>{/if}
 		</label>
 	{/if}
 

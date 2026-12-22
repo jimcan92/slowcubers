@@ -257,11 +257,19 @@
 		aria-label="Timer"
 	>
 		<div class={sideways.current ? 'flex min-w-0 flex-1 flex-col gap-2' : 'contents'}>
-			<div class={['flex items-start gap-2', ui.focus && 'invisible']}>
+			<!-- On its side: a fixed height, less when the timer needs the room. The scramble in it never
+			     changes that, so nothing overlaps and the digits stay put. -->
+			<div
+				class={[
+					'flex gap-2',
+					sideways.current ? 'min-h-0 basis-[30dvh]' : 'items-start',
+					ui.focus && 'invisible'
+				]}
+			>
 				{#if desktop.current}
 					<EventPicker value={timer.eventId} onchange={changeEvent} />
 				{/if}
-				<div class="min-w-0 flex-1">
+				<div class="flex min-w-0 flex-1">
 					<ScrambleBox
 						bind:zoomed
 						eventId={timer.eventId}

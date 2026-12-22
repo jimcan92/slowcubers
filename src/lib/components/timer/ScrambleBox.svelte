@@ -28,32 +28,44 @@
 	$effect.pre(() => {
 		if (scramble) length = lengthOf(scramble);
 	});
+	/**
+	 * Characters a line must hold for the scramble to take two lines. A line can end early by the
+	 * longest move. 32 fits every 3x3 scramble (21 moves), so its size stays the same.
+	 */
+	const lineChars = $derived.by(() => {
+		const longest = Math.max(0, ...scramble.split(/\s+/).map((move) => move.length));
+		return Math.max(32, Math.ceil((scramble.length + longest - 1) / 2));
+	});
 </script>
 
-<div class="flex items-start gap-1">
-	{#if scramble}
-		<button
-			type="button"
-			title="Show scramble larger"
-			aria-haspopup="dialog"
-			onclick={() => (zoomed = true)}
-			class="scramble cursor-pointer rounded-field hover:bg-base-200 min-w-0 flex-1 self-center overflow-y-auto text-center font-mono leading-relaxed break-words lg:whitespace-pre-line"
-			data-length={length}
-			style:--factor={FACTOR[size]}
-			data-testid="scramble"
-		>
-			<Moves {scramble} />
-		</button>
-	{:else}
-		<p
-			class="scramble min-w-0 flex-1 self-center text-center font-mono leading-relaxed text-base-content/70"
-			data-length={length}
-			style:--factor={FACTOR[size]}
-			data-testid="scramble-loading"
-		>
-			{loading ? 'Generating scramble…' : 'No scramble'}
-		</p>
-	{/if}
+<div class="flex min-w-0 flex-1 items-start gap-1">
+	<div class="space min-w-0 flex-1 self-center">
+		{#if scramble}
+			<button
+				type="button"
+				title="Show scramble larger"
+				aria-haspopup="dialog"
+				onclick={() => (zoomed = true)}
+				class="scramble cursor-pointer rounded-field hover:bg-base-200 block w-full overflow-y-auto text-center font-mono leading-relaxed break-words lg:whitespace-pre-line"
+				data-length={length}
+				style:--factor={FACTOR[size]}
+				style:--line={lineChars}
+				data-testid="scramble"
+			>
+				<Moves {scramble} />
+			</button>
+		{:else}
+			<p
+				class="scramble text-center font-mono leading-relaxed text-base-content/70"
+				data-length={length}
+				style:--factor={FACTOR[size]}
+				style:--line={lineChars}
+				data-testid="scramble-loading"
+			>
+				{loading ? 'Generating scramble…' : 'No scramble'}
+			</p>
+		{/if}
+	</div>
 	<div class="flex flex-col sm:flex-row">
 		<button
 			type="button"
@@ -87,8 +99,23 @@
 		--base: 0.8rem;
 	}
 	@media (min-width: 560px) and (max-width: 1023px) and (max-height: 500px) {
+		/* The page gives this a height that no scramble changes; the text is sized to fit two lines. */
+		.space {
+			align-self: stretch;
+			display: grid;
+			align-items: center;
+			container-type: size;
+		}
 		.scramble {
-			min-height: 2lh;
+			min-height: 0;
+			max-height: 100cqh;
+		}
+		/* A character is 0.6em wide and a line 1.625em high (leading-relaxed). */
+		.scramble[data-length='short'] {
+			font-size: max(
+				0.75rem,
+				min(calc(var(--base) * var(--factor)), calc(100cqw / (var(--line) * 0.62)), 30cqh)
+			);
 		}
 	}
 	@media (min-width: 1024px) {

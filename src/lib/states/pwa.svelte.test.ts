@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PwaState, manualInstall } from './pwa.svelte.ts';
+import { PwaState, manualInstall, registerWorker } from './pwa.svelte.ts';
+
+const app = vi.hoisted(() => ({ dev: false, version: '17 a' }));
+vi.mock('$app/env', () => app);
 
 const IPHONE =
 	'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -110,5 +113,54 @@ describe('PwaState', () => {
 		matches = true;
 		expect(started().standalone).toBe(true);
 		await Promise.resolve();
+	});
+});
+
+describe('registerWorker', () => {
+	const register = vi.fn(() => Promise.resolve());
+
+	beforeEach(() => {
+		app.dev = false;
+		register.mockReset().mockResolvedValue();
+		vi.stubGlobal('navigator', { serviceWorker: { register } });
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('has the version in the URL, so a cached worker of an older one is never used', () => {
+		vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+		registerWorker();
+		expect(register).toHaveBeenCalledExactlyOnceWith('/service-worker.js?v=17%20a', {
+			type: 'module'
+		});
+	});
+
+	it('waits for the page to load', () => {
+		vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+		registerWorker();
+		expect(register).not.toHaveBeenCalled();
+		window.dispatchEvent(new Event('load'));
+		expect(register).toHaveBeenCalledOnce();
+	});
+
+	it('does nothing in development or without support', () => {
+		vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+		app.dev = true;
+		registerWorker();
+		app.dev = false;
+		vi.stubGlobal('navigator', {});
+		registerWorker();
+		expect(register).not.toHaveBeenCalled();
+	});
+
+	// An unhandled rejection would fail the run.
+	it('ignores a browser that refuses', async () => {
+		vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+		register.mockRejectedValue(new Error('no'));
+		registerWorker();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(register).toHaveBeenCalledOnce();
 	});
 });

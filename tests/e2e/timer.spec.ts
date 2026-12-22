@@ -3,12 +3,15 @@ import { isPhone, panel, showSolves, tabs } from './helpers.ts';
 
 const SETTINGS = 'slowcubers:timer-settings';
 
-async function open(page: Page, { inspection = true, hideTime = false, preview = false } = {}) {
+async function open(
+	page: Page,
+	{ inspection = true, hideTime = false, preview = false, scrambleSize = 'm' } = {}
+) {
 	await page.addInitScript(
 		([key, value]) => {
 			if (!localStorage.getItem(key)) localStorage.setItem(key, value);
 		},
-		[SETTINGS, JSON.stringify({ inspection, hideTime, sound: false, preview })]
+		[SETTINGS, JSON.stringify({ inspection, hideTime, sound: false, preview, scrambleSize })]
 	);
 	await page.clock.install();
 	await page.goto('/');
@@ -392,23 +395,29 @@ test('Space does not start the timer behind an open dialog', async ({ page }) =>
 	await expect(label(page)).not.toHaveText('Solving');
 });
 
+// Shortest and longest text TNoodle gives for 3x3, whatever this run's random scrambles are.
+const SHORTEST = Array(17).fill('R').join(' ');
+const LONGEST = Array(21).fill("R'").join(' ');
+
+async function forceScramble(page: Page, text: string) {
+	await page.getByTestId('scramble').evaluate((el, t) => {
+		const move = el.querySelector('span')!;
+		el.replaceChildren(
+			...t.split(' ').flatMap((m) => {
+				const span = move.cloneNode() as HTMLElement;
+				span.textContent = m;
+				return [span, document.createTextNode(' ')];
+			})
+		);
+	}, text);
+}
+
 test('the digits stay put whatever the length of the 3x3 scramble', async ({ page }) => {
 	await open(page);
 	const y = async () => (await time(page).boundingBox())!.y;
 	const home = await y();
-	const scramble = page.getByTestId('scramble');
-	// Shortest and longest text TNoodle gives for 3x3, whatever this run's random scrambles are.
-	for (const text of [Array(17).fill('R').join(' '), Array(21).fill("R'").join(' ')]) {
-		await scramble.evaluate((el, t) => {
-			const move = el.querySelector('span')!;
-			el.replaceChildren(
-				...t.split(' ').flatMap((m) => {
-					const span = move.cloneNode() as HTMLElement;
-					span.textContent = m;
-					return [span, document.createTextNode(' ')];
-				})
-			);
-		}, text);
+	for (const text of [SHORTEST, LONGEST]) {
+		await forceScramble(page, text);
 		expect(Math.abs((await y()) - home)).toBeLessThanOrEqual(1);
 	}
 });
@@ -658,28 +667,34 @@ for (const [width, height] of [
 	[667, 300],
 	[740, 360]
 ]) {
-	test(`phone on its side (${width}x${height}): nothing overlaps after a solve`, async ({
-		page
-	}) => {
-		await page.setViewportSize({ width, height });
-		await open(page, { inspection: false, preview: true });
-		await keyboardSolve(page, 12_340);
-		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
-		const parts = {
-			scramble: page.getByTestId('scramble'),
-			time: time(page),
-			label: label(page),
-			actions: page.getByRole('group', { name: 'Last solve' }),
-			stats: page.getByTestId('quick-stats'),
-			drawing: page.getByTitle('Show drawing larger')
-		};
-		// Wait for the glide back.
-		await expect
-			.poll(async () => {
+	for (const scrambleSize of ['m', 'xl']) {
+		test(`phone on its side (${width}x${height}), scramble size ${scrambleSize}: nothing overlaps or moves`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			await open(page, { inspection: false, preview: true, scrambleSize });
+			const y = async () => (await time(page).boundingBox())!.y;
+			const home = await y();
+			await keyboardSolve(page, 12_340);
+			const scramble = page.getByTestId('scramble');
+			await expect(scramble).toBeVisible({ timeout: 30_000 });
+			// Wait for the glide back.
+			await expect.poll(async () => Math.abs((await y()) - home)).toBeLessThanOrEqual(1);
+
+			const parts = {
+				scramble,
+				time: time(page),
+				label: label(page),
+				actions: page.getByRole('group', { name: 'Last solve' }),
+				stats: page.getByTestId('quick-stats'),
+				drawing: page.getByTitle('Show drawing larger')
+			};
+			for (const text of [SHORTEST, LONGEST]) {
+				await forceScramble(page, text);
 				const boxes = await Promise.all(
 					Object.entries(parts).map(async ([name, l]) => ({ name, ...(await l.boundingBox())! }))
 				);
-				return boxes.flatMap((a, i) =>
+				const overlaps = boxes.flatMap((a, i) =>
 					boxes
 						.slice(i + 1)
 						.filter(
@@ -691,10 +706,16 @@ for (const [width, height] of [
 						)
 						.map((b) => `${a.name}/${b.name}`)
 				);
-			})
-			.toEqual([]);
-		for (const part of Object.values(parts)) await expect(part).toBeInViewport({ ratio: 1 });
-	});
+				expect(overlaps).toEqual([]);
+				for (const part of Object.values(parts)) await expect(part).toBeInViewport({ ratio: 1 });
+				// All of the scramble shows, without scrolling in its box.
+				expect(
+					await scramble.evaluate((el) => el.scrollHeight - el.clientHeight)
+				).toBeLessThanOrEqual(1);
+				expect(Math.abs((await y()) - home)).toBeLessThanOrEqual(1);
+			}
+		});
+	}
 }
 
 test('phone header: settings, event, session, then theme', async ({ page }) => {

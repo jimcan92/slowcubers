@@ -1,3 +1,6 @@
+import { dev, version } from '$app/env';
+import { resolve } from '$app/paths';
+
 /** Chrome's install event; not in TypeScript's DOM types. */
 export interface InstallPromptEvent extends Event {
 	prompt(): Promise<unknown>;
@@ -12,6 +15,25 @@ export function manualInstall(ua: string, touchPoints: number): InstallWay | und
 	if (/FBAN|FBAV|Instagram/.test(ua)) return 'in-app';
 	// iPads say they are Macs; Macs have no touch screen.
 	if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
+}
+
+/**
+ * Kit would register plain `/service-worker.js`, but the CDN keeps that file for hours, so browsers
+ * would miss a deploy. A URL per version is never stale, and replaces the worker of the same scope.
+ */
+export function registerWorker() {
+	if (dev || !('serviceWorker' in navigator)) return;
+	const register = async () => {
+		try {
+			const url = `${resolve('/')}service-worker.js?v=${encodeURIComponent(version)}`;
+			await navigator.serviceWorker.register(url, { type: 'module' });
+		} catch {
+			// The site works without it, only not offline.
+		}
+	};
+	// After the load, so saving the files for offline use does not slow the page down.
+	if (document.readyState === 'complete') void register();
+	else window.addEventListener('load', register, { once: true });
 }
 
 export class PwaState {
