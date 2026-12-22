@@ -27,6 +27,8 @@
 	import { formatFor, formatSolve } from '#lib/timer/stats.ts';
 
 	const desktop = new MediaQuery('min-width: 1024px');
+	/** Small phones, landscape: the drawing is a thumbnail beside the stats, to leave the timer room. */
+	const short = new MediaQuery('max-height: 660px');
 	/** Phones show the solves in place of the timer, which stays mounted but must not react. */
 	const panelOnly = $derived(!desktop.current && ui.panel);
 
@@ -227,7 +229,15 @@
 		{onclick}
 	>
 		<span class="text-xs text-base-content/70">{label}</span>
-		<span class="font-mono text-lg font-semibold tabular-nums">{value}</span>
+		<span
+			class={[
+				'font-mono font-semibold tabular-nums',
+				// Times from a minute up get smaller, so they fit beside the thumbnail.
+				!short.current || value.length < 7 ? 'text-lg' : value.length < 8 ? 'text-base' : 'text-sm'
+			]}
+		>
+			{value}
+		</span>
 	</button>
 {/snippet}
 
@@ -252,7 +262,6 @@
 					{scramble}
 					loading={scrambling}
 					size={timer.settings.scrambleSize}
-					drawing={!desktop.current || !timer.settings.preview || manual}
 					onnext={nextScramble}
 				/>
 			</div>
@@ -340,32 +349,45 @@
 					{/if}
 				</div>
 			{:else}
-				<div class={['grid grid-cols-3 gap-2', ui.focus && 'invisible']} data-testid="quick-stats">
-					{@render stat(
-						'Ao5',
-						fmt(timer.stats.ao5.current),
-						timer.stats.ao5.current === undefined
-							? undefined
-							: () => (ui.average = { key: 'ao5', end: timer.solves.length - 1 })
-					)}
-					{@render stat(
-						'Ao12',
-						fmt(timer.stats.ao12.current),
-						timer.stats.ao12.current === undefined
-							? undefined
-							: () => (ui.average = { key: 'ao12', end: timer.solves.length - 1 })
-					)}
-					{@render stat(
-						'Best',
-						fmt(timer.stats.single.best),
-						timer.stats.bestAt.single === undefined
-							? undefined
-							: () => (ui.solve = timer.solves[timer.stats.bestAt.single!]?.clientId)
-					)}
+				<div class={['flex gap-2', ui.focus && 'invisible']}>
+					<div class="grid min-w-0 flex-1 grid-cols-3 gap-2" data-testid="quick-stats">
+						{@render stat(
+							'Ao5',
+							fmt(timer.stats.ao5.current),
+							timer.stats.ao5.current === undefined
+								? undefined
+								: () => (ui.average = { key: 'ao5', end: timer.solves.length - 1 })
+						)}
+						{@render stat(
+							'Ao12',
+							fmt(timer.stats.ao12.current),
+							timer.stats.ao12.current === undefined
+								? undefined
+								: () => (ui.average = { key: 'ao12', end: timer.solves.length - 1 })
+						)}
+						{@render stat(
+							'Best',
+							fmt(timer.stats.single.best),
+							timer.stats.bestAt.single === undefined
+								? undefined
+								: () => (ui.solve = timer.solves[timer.stats.bestAt.single!]?.clientId)
+						)}
+					</div>
+					{#if short.current && timer.settings.preview && !manual}
+						<div class="h-14 w-20 shrink-0 rounded-field bg-base-200 p-1">
+							{#if scramble}
+								<ScramblePreview
+									eventId={timer.eventId}
+									{scramble}
+									class="h-12"
+									onclick={() => (zoomed = true)}
+								/>
+							{/if}
+						</div>
+					{/if}
 				</div>
-				{#if timer.settings.preview && !manual}
-					<!-- Short screens (landscape, small phones) keep the room for the timer. -->
-					<div class={['h-28 [@media(max-height:660px)]:hidden', ui.focus && 'invisible']}>
+				{#if !short.current && timer.settings.preview && !manual}
+					<div class={['h-28', ui.focus && 'invisible']}>
 						{#if scramble}
 							<ScramblePreview
 								eventId={timer.eventId}
