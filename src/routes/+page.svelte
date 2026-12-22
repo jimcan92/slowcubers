@@ -29,6 +29,10 @@
 	const desktop = new MediaQuery('min-width: 1024px');
 	/** Small phones, landscape: the drawing is a thumbnail beside the stats, to leave the timer room. */
 	const short = new MediaQuery('max-height: 660px');
+	/** A phone on its side: the buttons and stats go beside the timer. Matches the CSS in TimerPad. */
+	const sideways = new MediaQuery(
+		'(min-width: 560px) and (max-width: 1023px) and (max-height: 500px)'
+	);
 	/** Phones show the solves in place of the timer, which stays mounted but must not react. */
 	const panelOnly = $derived(!desktop.current && ui.panel);
 
@@ -206,6 +210,7 @@
 
 <!-- The phone header (see +layout.svelte). -->
 {#snippet toolbar()}
+	{@render settingsButton()}
 	<EventPicker value={timer.eventId} onchange={changeEvent} />
 	<!-- The panel has its own session picker. -->
 	{#if timer.loaded && !panelOnly}
@@ -218,7 +223,6 @@
 	{:else}
 		<span class="flex-1"></span>
 	{/if}
-	{@render settingsButton()}
 {/snippet}
 
 {#snippet stat(label: string, value: string, onclick?: () => void)}
@@ -247,159 +251,170 @@
 	<section
 		class={[
 			panelOnly ? 'hidden' : 'flex',
-			'min-w-0 flex-1 flex-col gap-2 px-3 pb-3 lg:gap-3 lg:p-4'
+			'min-w-0 flex-1 gap-2 px-3 pb-3 lg:gap-3 lg:p-4',
+			!sideways.current && 'flex-col'
 		]}
 		aria-label="Timer"
 	>
-		<div class={['flex items-start gap-2', ui.focus && 'invisible']}>
-			{#if desktop.current}
-				<EventPicker value={timer.eventId} onchange={changeEvent} />
-			{/if}
-			<div class="min-w-0 flex-1">
-				<ScrambleBox
-					bind:zoomed
-					eventId={timer.eventId}
-					{scramble}
-					loading={scrambling}
-					size={timer.settings.scrambleSize}
-					onnext={nextScramble}
-				/>
-			</div>
-			{#if desktop.current}{@render settingsButton()}{/if}
-		</div>
-
-		{#if !timer.loaded}
-			<Skeleton rows={2} label="Loading timer" />
-		{:else if manual}
-			<div class="grid flex-1 place-items-center">
-				<ManualEntry disabled={!scramble} onsubmit={onmanual} />
-			</div>
-		{:else}
-			<TimerPad
-				bind:this={pad}
-				inspection={usesInspection(timer.eventId, timer.settings.inspection)}
-				disabled={!scramble || panelOnly}
-				sound={timer.settings.sound}
-				hideTime={timer.settings.hideTime}
-				holdMs={timer.settings.holdMs}
-				size={timer.settings.timerSize}
-				{touch}
-				{stoppedText}
-				{onphase}
-				onsolve={(r) => onsolve(r)}
-			/>
-		{/if}
-
-		{#if timer.loaded}
-			<!-- The row keeps its height without a solve, so the digits stay put after the first one. -->
-			<div class={['min-h-10', ui.focus && 'invisible']}>
-				{#if timer.last}
-					<LastSolveActions
-						solve={timer.last}
-						onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
-						ondelete={() => deleteSolve(timer.last!.clientId)}
-					/>
+		<div class={sideways.current ? 'flex min-w-0 flex-1 flex-col gap-2' : 'contents'}>
+			<div class={['flex items-start gap-2', ui.focus && 'invisible']}>
+				{#if desktop.current}
+					<EventPicker value={timer.eventId} onchange={changeEvent} />
 				{/if}
+				<div class="min-w-0 flex-1">
+					<ScrambleBox
+						bind:zoomed
+						eventId={timer.eventId}
+						{scramble}
+						loading={scrambling}
+						size={timer.settings.scrambleSize}
+						onnext={nextScramble}
+					/>
+				</div>
+				{#if desktop.current}{@render settingsButton()}{/if}
 			</div>
 
-			{#if timer.syncStatus === 'paused'}
-				<p
-					class={[
-						'flex items-center justify-center gap-2 text-xs text-base-content/70',
-						ui.focus && 'invisible'
-					]}
-					data-testid="sync-paused"
-				>
-					<span class="badge badge-sm badge-warning">Sync paused</span>
-					Your solves are saved on this device and will sync later.
-				</p>
-			{/if}
-
-			{#if desktop.current}
-				<div class={['flex h-44 gap-4', ui.focus && 'invisible']}>
-					<div class="min-w-0 flex-1 rounded-box bg-base-200 p-3">
-						{#if timer.solves.length > 1}
-							<TrendChart results={timer.results} series={timer.stats.series} format={fmt}>
-								{#snippet link()}
-									<a
-										href={resolve('/stats')}
-										class="flex link items-center gap-1 text-base-content"
-									>
-										View stats<ArrowRightIcon class="size-3" aria-hidden="true" />
-									</a>
-								{/snippet}
-							</TrendChart>
-						{:else}
-							<p class="grid h-full place-items-center text-sm text-base-content/70">
-								Your trend shows up after two solves.
-							</p>
-						{/if}
-					</div>
-					{#if timer.settings.preview && !manual}
-						<div class="w-64 shrink-0 rounded-box bg-base-200 p-3">
-							{#if scramble}
-								<ScramblePreview
-									eventId={timer.eventId}
-									{scramble}
-									class="h-38"
-									onclick={() => (zoomed = true)}
-								/>
-							{/if}
-						</div>
-					{/if}
+			{#if !timer.loaded}
+				<Skeleton rows={2} label="Loading timer" />
+			{:else if manual}
+				<div class="grid flex-1 place-items-center">
+					<ManualEntry disabled={!scramble} onsubmit={onmanual} />
 				</div>
 			{:else}
-				<div class={['flex gap-2', ui.focus && 'invisible']}>
-					<div class="grid min-w-0 flex-1 grid-cols-3 gap-2" data-testid="quick-stats">
-						{@render stat(
-							'Ao5',
-							fmt(timer.stats.ao5.current),
-							timer.stats.ao5.current === undefined
-								? undefined
-								: () => (ui.average = { key: 'ao5', end: timer.solves.length - 1 })
-						)}
-						{@render stat(
-							'Ao12',
-							fmt(timer.stats.ao12.current),
-							timer.stats.ao12.current === undefined
-								? undefined
-								: () => (ui.average = { key: 'ao12', end: timer.solves.length - 1 })
-						)}
-						{@render stat(
-							'Best',
-							fmt(timer.stats.single.best),
-							timer.stats.bestAt.single === undefined
-								? undefined
-								: () => (ui.solve = timer.solves[timer.stats.bestAt.single!]?.clientId)
-						)}
+				<TimerPad
+					bind:this={pad}
+					inspection={usesInspection(timer.eventId, timer.settings.inspection)}
+					disabled={!scramble || panelOnly}
+					sound={timer.settings.sound}
+					hideTime={timer.settings.hideTime}
+					holdMs={timer.settings.holdMs}
+					size={timer.settings.timerSize}
+					{touch}
+					{stoppedText}
+					{onphase}
+					onsolve={(r) => onsolve(r)}
+				/>
+			{/if}
+		</div>
+		<div
+			class={sideways.current ? 'flex w-64 shrink-0 flex-col gap-2 overflow-y-auto' : 'contents'}
+		>
+			{#if timer.loaded}
+				<!-- The row keeps its height without a solve, so the digits stay put after the first one. -->
+				<div class={['min-h-10', ui.focus && 'invisible']}>
+					{#if timer.last}
+						<LastSolveActions
+							solve={timer.last}
+							onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
+							ondelete={() => deleteSolve(timer.last!.clientId)}
+						/>
+					{/if}
+				</div>
+
+				{#if timer.syncStatus === 'paused'}
+					<p
+						class={[
+							'flex items-center justify-center gap-2 text-xs text-base-content/70',
+							ui.focus && 'invisible'
+						]}
+						data-testid="sync-paused"
+					>
+						<span class="badge badge-sm badge-warning">Sync paused</span>
+						Your solves are saved on this device and will sync later.
+					</p>
+				{/if}
+
+				{#if desktop.current}
+					<div class={['flex h-44 gap-4', ui.focus && 'invisible']}>
+						<div class="min-w-0 flex-1 rounded-box bg-base-200 p-3">
+							{#if timer.solves.length > 1}
+								<TrendChart results={timer.results} series={timer.stats.series} format={fmt}>
+									{#snippet link()}
+										<a
+											href={resolve('/stats')}
+											class="flex link items-center gap-1 text-base-content"
+										>
+											View stats<ArrowRightIcon class="size-3" aria-hidden="true" />
+										</a>
+									{/snippet}
+								</TrendChart>
+							{:else}
+								<p class="grid h-full place-items-center text-sm text-base-content/70">
+									Your trend shows up after two solves.
+								</p>
+							{/if}
+						</div>
+						{#if timer.settings.preview && !manual}
+							<div class="w-64 shrink-0 rounded-box bg-base-200 p-3">
+								{#if scramble}
+									<ScramblePreview
+										eventId={timer.eventId}
+										{scramble}
+										class="h-38"
+										onclick={() => (zoomed = true)}
+									/>
+								{/if}
+							</div>
+						{/if}
 					</div>
-					{#if short.current && timer.settings.preview && !manual}
-						<div class="h-14 w-20 shrink-0 rounded-field bg-base-200 p-1">
+				{:else}
+					<div class={['flex gap-2', sideways.current && 'flex-col', ui.focus && 'invisible']}>
+						<div
+							class={['grid min-w-0 grid-cols-3 gap-2', !sideways.current && 'flex-1']}
+							data-testid="quick-stats"
+						>
+							{@render stat(
+								'Ao5',
+								fmt(timer.stats.ao5.current),
+								timer.stats.ao5.current === undefined
+									? undefined
+									: () => (ui.average = { key: 'ao5', end: timer.solves.length - 1 })
+							)}
+							{@render stat(
+								'Ao12',
+								fmt(timer.stats.ao12.current),
+								timer.stats.ao12.current === undefined
+									? undefined
+									: () => (ui.average = { key: 'ao12', end: timer.solves.length - 1 })
+							)}
+							{@render stat(
+								'Best',
+								fmt(timer.stats.single.best),
+								timer.stats.bestAt.single === undefined
+									? undefined
+									: () => (ui.solve = timer.solves[timer.stats.bestAt.single!]?.clientId)
+							)}
+						</div>
+						{#if short.current && timer.settings.preview && !manual}
+							<div
+								class={['h-14 shrink-0 rounded-field bg-base-200 p-1', !sideways.current && 'w-20']}
+							>
+								{#if scramble}
+									<ScramblePreview
+										eventId={timer.eventId}
+										{scramble}
+										class="h-12"
+										onclick={() => (zoomed = true)}
+									/>
+								{/if}
+							</div>
+						{/if}
+					</div>
+					{#if !short.current && timer.settings.preview && !manual}
+						<div class={['h-28', ui.focus && 'invisible']}>
 							{#if scramble}
 								<ScramblePreview
 									eventId={timer.eventId}
 									{scramble}
-									class="h-12"
+									class="h-28"
 									onclick={() => (zoomed = true)}
 								/>
 							{/if}
 						</div>
 					{/if}
-				</div>
-				{#if !short.current && timer.settings.preview && !manual}
-					<div class={['h-28', ui.focus && 'invisible']}>
-						{#if scramble}
-							<ScramblePreview
-								eventId={timer.eventId}
-								{scramble}
-								class="h-28"
-								onclick={() => (zoomed = true)}
-							/>
-						{/if}
-					</div>
 				{/if}
 			{/if}
-		{/if}
+		</div>
 	</section>
 	{#if desktop.current ? timer.settings.panel : ui.panel}
 		<aside
