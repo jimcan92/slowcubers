@@ -7,6 +7,11 @@ export { createDb, migrateDb, isPgliteUrl, type Db, type DbHandle } from './clie
 
 let current: { url: string; promise: Promise<DbHandle> } | null = null;
 
+// adapter-node emits this once the HTTP server has closed. Open connections would keep the process
+// alive until systemd kills it, 90 seconds later.
+const SHUTDOWN = 'sveltekit:shutdown';
+const onShutdown = () => void resetDb().catch(() => {});
+
 /** The app database from `DATABASE_URL`, or `null` when unset (timer-only mode). */
 export async function getDb(): Promise<Db | null> {
 	const url = env.DATABASE_URL;
@@ -17,6 +22,7 @@ export async function getDb(): Promise<Db | null> {
 			return handle;
 		});
 		current = { url, promise };
+		process.off(SHUTDOWN, onShutdown).once(SHUTDOWN, onShutdown);
 		promise.catch(() => {
 			if (current?.promise === promise) current = null;
 		});
@@ -24,7 +30,7 @@ export async function getDb(): Promise<Db | null> {
 	return (await current.promise).db;
 }
 
-/** Test helper: drop the memoized database so the next getDb() opens a fresh one. */
+/** Close the memoized database; the next getDb() opens a fresh one. */
 export async function resetDb(): Promise<void> {
 	const prev = current;
 	current = null;
