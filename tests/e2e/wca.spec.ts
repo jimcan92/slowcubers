@@ -196,7 +196,14 @@ test('records name their holders and play a video only on a click', async ({ pag
 		'href',
 		'https://www.worldcubeassociation.org/persons/2016FORE01'
 	);
-	await expect(page.getByTestId('record-222-single-world').getByRole('link')).toHaveCount(2);
+	// Only the first event starts open; the others show their singles and open on a click.
+	const card = page.getByTestId('record-222');
+	const holders = page.getByTestId('record-222-single-world').getByRole('link');
+	await expect(card.locator('summary')).toContainText('World');
+	await expect(card.locator('summary')).toContainText('Philippines');
+	await expect(holders).toHaveCount(0);
+	await card.locator('summary').click();
+	await expect(holders).toHaveCount(2);
 	await expect(page.getByTestId('record-222-single-ph')).toContainText(
 		'Name follows after the next WCA export'
 	);

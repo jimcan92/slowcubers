@@ -1,5 +1,5 @@
 /**
- * Keeps the screen awake while a solve is in progress (Screen Wake Lock API).
+ * Keeps the screen awake (Screen Wake Lock API): during a solve, or always when the user asks.
  *
  * `keepAwake(true)` asks for a screen wake lock and asks again whenever the page becomes
  * visible (the browser drops the lock when the tab is hidden). `keepAwake(false)` releases it.
@@ -11,10 +11,10 @@ let sentinel: WakeLockSentinel | null = null;
 let pending: Promise<void> | null = null;
 let listening = false;
 
-const supported = () => typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+export const canKeepAwake = () => typeof navigator !== 'undefined' && 'wakeLock' in navigator;
 
 function acquire(): Promise<void> {
-	if (!wanted || sentinel || !supported()) return Promise.resolve();
+	if (!wanted || sentinel || !canKeepAwake()) return Promise.resolve();
 	if (pending) return pending;
 	pending = (async () => {
 		try {

@@ -38,14 +38,25 @@
 		/>
 	{/if}
 
-	{#each data.events as event (event.id)}
-		<section
-			class="rounded-box border border-base-300 p-4"
-			aria-labelledby="event-{event.id}"
+	{#each data.events as event, i (event.id)}
+		<!-- The first event starts open, so the page shows what is inside. -->
+		<details
+			class="collapse-arrow collapse border border-base-300"
+			open={i === 0}
 			data-testid="record-{event.id}"
 		>
-			<h2 id="event-{event.id}" class="text-lg font-semibold">{event.name}</h2>
-			<div class="mt-2 grid gap-4 md:grid-cols-2 md:gap-8">
+			<summary class="collapse-title">
+				<h2 class="text-lg font-semibold">{event.name}</h2>
+				<p class="flex flex-wrap gap-x-4 text-sm text-base-content/70">
+					{#each event.single.filter((r) => r.scope !== 'asia') as record (record.scope)}
+						<span>
+							{SCOPES[record.scope]}
+							<span class="font-mono font-semibold text-base-content">{record.result}</span>
+						</span>
+					{/each}
+				</p>
+			</summary>
+			<div class="collapse-content grid gap-4 md:grid-cols-2 md:gap-8">
 				{#each TYPES as type (type.id)}
 					{#if event[type.id].length > 0}
 						<div>
@@ -106,7 +117,7 @@
 					{/if}
 				{/each}
 			</div>
-		</section>
+		</details>
 	{/each}
 
 	{#if data.attribution}

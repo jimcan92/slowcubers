@@ -20,7 +20,6 @@
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
-	import { keepAwake } from '#lib/utils/wake-lock.ts';
 	import { isManualEvent, usesInspection, type EventId } from '#lib/timer/events.ts';
 	import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
 	import type { Penalty, Phase, SolveResult } from '#lib/timer/machine.ts';
@@ -98,8 +97,6 @@
 			history.back();
 		}
 		ui.focus = p === 'inspecting' || p === 'holding' || p === 'ready' || p === 'running';
-		// Keep the display on during inspection and the solve.
-		void keepAwake(ui.focus);
 		// Make the next scramble while the user solves, so it shows as soon as they stop.
 		if (p === 'running') prefetchScramble(timer.eventId);
 	}
@@ -179,7 +176,6 @@
 			ui.solve = undefined;
 			ui.average = undefined;
 			ui.focus = false;
-			void keepAwake(false);
 		};
 	});
 </script>
