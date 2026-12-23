@@ -7,6 +7,7 @@
 		canLogin = false,
 		variant = 'rail',
 		panelShown = false,
+		loading = false,
 		ontoggle = () => {},
 		ontimer = () => {}
 	}: {
@@ -17,6 +18,8 @@
 		variant?: 'rail' | 'tabs';
 		/** The solves panel is shown on the timer page (on phones: in place of the timer). */
 		panelShown?: boolean;
+		/** `pathname` is still on its way: its item shows a spinner. */
+		loading?: boolean;
 		ontoggle?: () => void;
 		/** The Timer link was used, also when already on the timer page. */
 		ontimer?: () => void;
@@ -48,7 +51,11 @@
 			active && (variant === 'rail' ? 'bg-base-300' : 'text-primary')
 		]}
 		{#snippet content()}
-			<item.icon class={['size-5', active && 'text-primary']} aria-hidden="true" />
+			{#if loading && active}
+				<span class="loading loading-sm loading-spinner text-primary" aria-hidden="true"></span>
+			{:else}
+				<item.icon class={['size-5', active && 'text-primary']} aria-hidden="true" />
+			{/if}
 			{item.label}
 		{/snippet}
 		{#if item.href}

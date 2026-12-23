@@ -4,7 +4,7 @@
 	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
 	import '../app.css';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import OfflineBanner from '#lib/components/OfflineBanner.svelte';
 	import ThemePicker from '#lib/components/ThemePicker.svelte';
@@ -30,6 +30,19 @@
 	const isTimer = $derived(page.url.pathname === '/');
 	const isStats = $derived(page.url.pathname === '/stats');
 	const desktop = new MediaQuery('min-width: 1024px', false);
+
+	/** Marks the tapped item at once: a page that waits for the server would seem to ignore the tap. */
+	const navPath = $derived(navigating.to?.url.pathname ?? page.url.pathname);
+	/** Only when it takes a while, so quick pages do not flicker. */
+	let slowNav = $state(false);
+	$effect(() => {
+		if (!navigating.to) return;
+		const t = setTimeout(() => (slowNav = true), 150);
+		return () => {
+			clearTimeout(t);
+			slowNav = false;
+		};
+	});
 
 	/** "Solves" shows or hides the panel on the timer page; from other pages it opens it there. */
 	async function togglePanel() {
@@ -94,7 +107,8 @@
 					<img src="/favicon.svg" alt="" class="size-8" />
 				</a>
 				<AppNav
-					pathname={page.url.pathname}
+					pathname={navPath}
+					loading={slowNav}
 					{loggedIn}
 					{canLogin}
 					variant="rail"
@@ -147,7 +161,8 @@
 					]}
 				>
 					<AppNav
-						pathname={page.url.pathname}
+						pathname={navPath}
+						loading={slowNav}
 						{loggedIn}
 						{canLogin}
 						variant="tabs"

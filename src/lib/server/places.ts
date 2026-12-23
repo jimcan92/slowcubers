@@ -72,8 +72,10 @@ export async function pickerState(db: Db, code: string | null) {
 		province: chain.find((p) => p.level === 'province')?.code ?? null,
 		city: chain.find((p) => p.level === 'city')?.code ?? null
 	};
-	const regions = await listRegions(db);
-	const level1 = selection.region ? await listChildren(db, selection.region) : [];
-	const level2 = selection.province ? await listChildren(db, selection.province) : [];
+	const [regions, level1, level2] = await Promise.all([
+		listRegions(db),
+		selection.region ? listChildren(db, selection.region) : [],
+		selection.province ? listChildren(db, selection.province) : []
+	]);
 	return { regions, selection, level1, level2 };
 }
