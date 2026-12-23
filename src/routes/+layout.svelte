@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
 	import '../app.css';
 	import { navigating, page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
+	import { navItems, tabIndex } from '#lib/components/nav.ts';
+	import DownloadIcon from '@lucide/svelte/icons/download';
+	import InstallDialog from '#lib/components/InstallDialog.svelte';
 	import OfflineBanner from '#lib/components/OfflineBanner.svelte';
 	import ThemePicker from '#lib/components/ThemePicker.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
@@ -17,6 +21,8 @@
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
+	import { keepAwake } from '#lib/utils/wake-lock.ts';
+	import { keepsTouch, Swipe, type Step } from '#lib/utils/swipe.ts';
 
 	let { data, children } = $props();
 
@@ -30,6 +36,8 @@
 	const canLogin = $derived(data.features.providers.length > 0);
 	const isTimer = $derived(page.url.pathname === '/');
 	const isStats = $derived(page.url.pathname === '/stats');
+	/** On desktop these fill the screen exactly, and their long tables scroll inside. */
+	const fits = $derived(isStats || page.url.pathname === resolve('/leaderboards/official'));
 	const desktop = new MediaQuery('min-width: 1024px', false);
 
 	/** Marks the tapped item at once: a page that waits for the server would seem to ignore the tap. */
@@ -59,6 +67,65 @@
 		if (!isTimer) await goto(resolve('/'));
 	}
 
+	// Below lg a swipe goes to the tab beside this one, in the order of the bottom bar.
+	const items = $derived(navItems({ loggedIn, canLogin }));
+	const tab = $derived(tabIndex(items, page.url.pathname, ui.panel));
+	/** Zoomed in, one finger moves around the page. */
+	let zoomed = $state(false);
+	const swipeable = $derived(!desktop.current && tab >= 0 && !zoomed);
+	/** Where the new tab's content comes from, while it slides in. */
+	let slide = $state<Step>(0);
+	const swipe = new Swipe();
+	/** The press began on something a swipe must not take over. */
+	let blocked = false;
+
+	$effect(() => {
+		const view = window.visualViewport;
+		if (!view) return;
+		return on(view, 'resize', () => (zoomed = view.scale > 1.01));
+	});
+
+	/** Before the press starts or stops the timer or closes a menu, and before its touchstart. */
+	function onpointerdowncapture() {
+		// The timer measures itself on a press, so nothing may be moving then.
+		slide = 0;
+		blocked = ui.focus || !!document.querySelector('dialog[open], details.dropdown[open]');
+	}
+
+	function point(e: TouchEvent) {
+		const { clientX, clientY } = e.changedTouches[0];
+		return { x: clientX, y: clientY, t: e.timeStamp };
+	}
+
+	function ontouchstart(e: TouchEvent) {
+		const inMain = !!(e.target as Element).closest('#main');
+		if (e.touches.length === 1 && swipeable && !blocked && inMain) {
+			swipe.start(point(e), innerWidth);
+		} else swipe.drop();
+	}
+
+	function ontouchmove(e: TouchEvent) {
+		if (!swipe.move(point(e))) return;
+		if (keepsTouch(e.target as Element) || ui.yieldPress?.() === false) swipe.drop();
+	}
+
+	async function ontouchend(e: TouchEvent) {
+		// Where the browser scrolls it reports few moves, so the last one may still decide. Not on the
+		// timer: its press has just been handled as a tap.
+		if (!swipe.claimed && !ui.focus) ontouchmove(e);
+		if (!swipe.claimed) return;
+		// No click on whatever the swipe began on.
+		if (e.cancelable) e.preventDefault();
+		const step = swipe.end(point(e));
+		const next = items[tab + step];
+		if (!step || !next || navigating.to) return;
+		if (!next.href) await togglePanel();
+		else if (next.href === page.url.pathname) ui.panel = false;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()d in nav.ts
+		else await goto(next.href);
+		slide = step;
+	}
+
 	// Members (logged in with a finished profile) have their own solves, synced on every page.
 	// `pre`: before the page shows, so it never starts with another account's solves.
 	const member = $derived(data.user && data.profile ? data.user.id : null);
@@ -69,6 +136,10 @@
 	});
 
 	$effect(() => void friendRequests.check(member));
+
+	// During inspection and the solve, and on every page when the user turned it on.
+	const awake = $derived(ui.focus || timer.settings.keepAwake);
+	$effect(() => void keepAwake(awake));
 
 	afterNavigate(({ to }) => {
 		void friendRequests.check(member);
@@ -83,6 +154,14 @@
 	});
 </script>
 
+<svelte:window
+	{onpointerdowncapture}
+	{ontouchstart}
+	{ontouchmove}
+	{ontouchend}
+	ontouchcancel={() => swipe.drop()}
+/>
+
 {#snippet brand()}
 	<a href={resolve('/')} class="btn px-2 text-lg btn-ghost" aria-label="SlowCubers home">
 		<img src="/favicon.svg" alt="" class="size-7" />
@@ -92,8 +171,15 @@
 
 <a href="#main" class="btn absolute -top-20 left-2 z-50 btn-sm focus:top-2">Skip to content</a>
 
-<div class="min-h-dvh bg-base-100">
-	<div class={['flex min-w-0', isTimer ? 'h-dvh overflow-hidden' : 'min-h-dvh']}>
+<!-- Clipped only during the slide, which would widen the page. -->
+<div class={['min-h-dvh bg-base-100', slide && 'overflow-x-clip']}>
+	<div
+		class={[
+			'flex min-w-0',
+			isTimer ? 'h-dvh overflow-hidden' : 'min-h-dvh',
+			fits && 'lg:h-dvh lg:overflow-hidden'
+		]}
+	>
 		{#if desktop.current}
 			<!-- Hidden, not removed, while solving: nothing may move when the timer starts. -->
 			<header
@@ -121,6 +207,18 @@
 					ontoggle={togglePanel}
 				/>
 				<div class="mt-auto flex flex-col items-center gap-1">
+					{#if pwa.offered}
+						<button
+							type="button"
+							class="btn btn-square btn-ghost"
+							aria-label="Install app"
+							title="Install app"
+							aria-haspopup="dialog"
+							onclick={() => (pwa.dialog = true)}
+						>
+							<DownloadIcon class="size-5" aria-hidden="true" />
+						</button>
+					{/if}
 					<ThemePicker placement="dropdown-right dropdown-end" />
 				</div>
 			</header>
@@ -138,6 +236,16 @@
 						{@render ui.toolbar()}
 					{:else}
 						<div class="flex-1">{@render brand()}</div>
+						{#if pwa.offered}
+							<button
+								type="button"
+								class="btn btn-soft btn-sm btn-primary"
+								aria-haspopup="dialog"
+								onclick={() => (pwa.dialog = true)}
+							>
+								Install app
+							</button>
+						{/if}
 					{/if}
 					<ThemePicker />
 				</header>
@@ -145,10 +253,16 @@
 			<OfflineBanner />
 			<main
 				id="main"
+				data-swipe={swipeable ? '' : undefined}
+				style:--slide={slide || undefined}
+				onanimationend={(e) => e.target === e.currentTarget && (slide = 0)}
 				class={[
+					slide && 'slide-in',
 					'min-h-0 w-full flex-1',
 					isTimer ? 'flex flex-col' : 'mx-auto p-4',
-					!isTimer && (isStats ? 'max-w-7xl lg:py-6' : 'max-w-5xl py-6')
+					!isTimer && (isStats ? 'max-w-7xl' : 'max-w-5xl py-6'),
+					// Scrolls only on a screen too low for the smallest table.
+					fits && 'lg:flex lg:flex-col lg:overflow-y-auto lg:py-4'
 				]}
 			>
 				{@render children()}
@@ -182,4 +296,5 @@
 	</div>
 </div>
 
+<InstallDialog {loggedIn} />
 <Toaster />

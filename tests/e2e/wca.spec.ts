@@ -175,6 +175,27 @@ test('the tabs switch between the Philippines, the world and the records', async
 	await expect(page.getByRole('heading', { level: 1, name: 'WCA records' })).toBeVisible();
 });
 
+test('beside the ranking: the records of the event, and my own rank', async ({ page }) => {
+	for (const job of ['wca-import', 'wca-records']) {
+		expect((await page.request.post(`/api/test/${job}`, { data: {} })).ok()).toBe(true);
+	}
+	await page.goto('/leaderboards/official');
+	const records = page.getByTestId('event-records');
+	const mine = page.getByTestId('my-rank');
+	await expect(records.getByRole('listitem')).toHaveCount(3);
+	await expect(mine.getByRole('link', { name: 'Link my WCA ID' })).toBeVisible();
+	await page.getByRole('button', { name: 'Average' }).click();
+	await expect(records.getByRole('heading')).toHaveText(/average records$/);
+
+	await member(page, 'ranked');
+	const wcaId = randomWcaId();
+	await wcaAs(page, `wca_id=${wcaId}`);
+	await claim(page);
+	await expect(page).toHaveURL(/result=claimed/);
+	await page.goto('/leaderboards/official');
+	await expect(mine).toContainText('You have no official');
+});
+
 test('records name their holders and play a video only on a click', async ({ page }) => {
 	for (const job of ['wca-import', 'wca-records']) {
 		expect((await page.request.post(`/api/test/${job}`, { data: {} })).ok()).toBe(true);
@@ -196,7 +217,14 @@ test('records name their holders and play a video only on a click', async ({ pag
 		'href',
 		'https://www.worldcubeassociation.org/persons/2016FORE01'
 	);
-	await expect(page.getByTestId('record-222-single-world').getByRole('link')).toHaveCount(2);
+	// Only the first event starts open; the others show their singles and open on a click.
+	const card = page.getByTestId('record-222');
+	const holders = page.getByTestId('record-222-single-world').getByRole('link');
+	await expect(card.locator('summary')).toContainText('World');
+	await expect(card.locator('summary')).toContainText('Philippines');
+	await expect(holders).toHaveCount(0);
+	await card.locator('summary').click();
+	await expect(holders).toHaveCount(2);
 	await expect(page.getByTestId('record-222-single-ph')).toContainText(
 		'Name follows after the next WCA export'
 	);

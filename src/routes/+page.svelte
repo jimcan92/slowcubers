@@ -3,6 +3,7 @@
 	import { pushState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -19,12 +20,12 @@
 	import { deleteSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
+	import { pwa } from '#lib/states/pwa.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
-	import { keepAwake } from '#lib/utils/wake-lock.ts';
 	import { isManualEvent, usesInspection, type EventId } from '#lib/timer/events.ts';
 	import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
 	import type { Penalty, Phase, SolveResult } from '#lib/timer/machine.ts';
-	import { formatFor, formatSolve } from '#lib/timer/stats.ts';
+	import { formatFor, formatSolve, newestMark, type StatKey } from '#lib/timer/stats.ts';
 
 	const desktop = new MediaQuery('min-width: 1024px');
 	/** Small phones, landscape: the drawing is a thumbnail beside the stats, to leave the timer room. */
@@ -47,11 +48,17 @@
 	let pointer = false;
 
 	const manual = $derived(isManualEvent(timer.eventId));
-	const stoppedText = $derived(
-		padSolveId && timer.last?.clientId === padSolveId
-			? formatSolve(timer.eventId, timer.last)
-			: undefined
+	const padSolve = $derived(
+		padSolveId && timer.last?.clientId === padSolveId ? timer.last : undefined
 	);
+	const stoppedText = $derived(padSolve && formatSolve(timer.eventId, padSolve));
+	/** Records the solve on the pad beat; undefined until it is saved and they are known. */
+	const records = $derived.by(() => {
+		if (!padSolveId || !timer.beaten) return undefined;
+		return padSolve ? timer.beaten : { pbs: [], session: [] };
+	});
+	/** Whether the newest solve set it, for the stats. */
+	const mark = (key: StatKey) => newestMark(timer.stats, timer.pbs, key);
 	const fmt = (r: Parameters<typeof formatFor>[1]) => formatFor(timer.eventId, r);
 
 	async function nextScramble() {
@@ -98,14 +105,13 @@
 			history.back();
 		}
 		ui.focus = p === 'inspecting' || p === 'holding' || p === 'ready' || p === 'running';
-		// Keep the display on during inspection and the solve.
-		void keepAwake(ui.focus);
 		// Make the next scramble while the user solves, so it shows as soon as they stop.
 		if (p === 'running') prefetchScramble(timer.eventId);
 	}
 
 	async function onsolve(result: SolveResult, source: 'timer' | 'manual' = 'timer') {
 		const used = scramble;
+		padSolveId = undefined;
 		nextScramble();
 		try {
 			const solve = await timer.addSolve(result, used, source);
@@ -172,14 +178,15 @@
 	onMount(() => {
 		touch = matchMedia('(pointer: coarse)').matches;
 		ui.toolbar = toolbar;
+		ui.yieldPress = () => pad?.yieldPress() ?? true;
 		timer.init().catch(() => toasts.show('Could not open saved solves.', { kind: 'error' }));
 		return () => {
 			ui.toolbar = undefined;
+			ui.yieldPress = undefined;
 			ui.panel = false;
 			ui.solve = undefined;
 			ui.average = undefined;
 			ui.focus = false;
-			void keepAwake(false);
 		};
 	});
 </script>
@@ -225,7 +232,8 @@
 	{/if}
 {/snippet}
 
-{#snippet stat(label: string, value: string, onclick?: () => void)}
+{#snippet stat(label: string, value: string, key: StatKey, onclick?: () => void)}
+	{@const record = mark(key)}
 	<button
 		type="button"
 		class="flex min-h-14 flex-col items-center justify-center rounded-field bg-base-200 px-1 enabled:cursor-pointer"
@@ -236,12 +244,17 @@
 		<span
 			class={[
 				'font-mono font-semibold tabular-nums',
+				record === 'pb' && 'pb-best',
+				record === 'session' && 'session-best',
 				// Times from a minute up get smaller, so they fit beside the thumbnail.
 				!short.current || value.length < 7 ? 'text-lg' : value.length < 8 ? 'text-base' : 'text-sm'
 			]}
 		>
 			{value}
 		</span>
+		{#if record}
+			<span class="sr-only">{record === 'pb' ? 'new PB' : 'new session best'}</span>
+		{/if}
 	</button>
 {/snippet}
 
@@ -299,6 +312,7 @@
 					size={timer.settings.timerSize}
 					{touch}
 					{stoppedText}
+					{records}
 					{onphase}
 					onsolve={(r) => onsolve(r)}
 				/>
@@ -316,6 +330,18 @@
 							onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
 							ondelete={() => deleteSolve(timer.last!.clientId)}
 						/>
+					{:else if pwa.offered && !desktop.current}
+						<!-- Phones have no room for it in the header here. -->
+						<div class="flex justify-center">
+							<button
+								type="button"
+								class="btn btn-soft btn-primary"
+								aria-haspopup="dialog"
+								onclick={() => (pwa.dialog = true)}
+							>
+								<DownloadIcon class="size-4" aria-hidden="true" />Install app
+							</button>
+						</div>
 					{/if}
 				</div>
 
@@ -374,6 +400,7 @@
 							{@render stat(
 								'Ao5',
 								fmt(timer.stats.ao5.current),
+								'ao5',
 								timer.stats.ao5.current === undefined
 									? undefined
 									: () => (ui.average = { key: 'ao5', end: timer.solves.length - 1 })
@@ -381,6 +408,7 @@
 							{@render stat(
 								'Ao12',
 								fmt(timer.stats.ao12.current),
+								'ao12',
 								timer.stats.ao12.current === undefined
 									? undefined
 									: () => (ui.average = { key: 'ao12', end: timer.solves.length - 1 })
@@ -388,6 +416,7 @@
 							{@render stat(
 								'Best',
 								fmt(timer.stats.single.best),
+								'single',
 								timer.stats.bestAt.single === undefined
 									? undefined
 									: () => (ui.solve = timer.solves[timer.stats.bestAt.single!]?.clientId)

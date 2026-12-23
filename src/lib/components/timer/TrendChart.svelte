@@ -37,7 +37,7 @@
 		{ kind: 'ao12', label: 'Ao12', cls: 'avg-12', dash: '5 3', values: series.ao12.slice(from) }
 	] as const);
 	/** Records set within the window: each beat everything before it in the session. */
-	const pbs = $derived(pbHistory(results).filter((p) => p.index >= from));
+	const pbs = $derived(pbHistory(results, series).filter((p) => p.index >= from));
 	const isPb = (i: number, kind: PbKind) =>
 		pbs.some((p) => p.index === from + i && p.kind === kind);
 	const range = $derived.by(() => {

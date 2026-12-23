@@ -17,6 +17,12 @@ describe('manualInstall', () => {
 		['iPad that says it is a Mac', MAC, 5, 'ios'],
 		['Mac', MAC, 0, undefined],
 		['Android Chrome', ANDROID, 5, undefined],
+		[
+			'Android Firefox',
+			'Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
+			5,
+			'menu'
+		],
 		['Facebook on iPhone', `${IPHONE} [FBAN/FBIOS;FBAV/480.0]`, 5, 'in-app'],
 		['Messenger on Android', `${ANDROID} [FB_IAB/Orca-Android;FBAV/480.0;]`, 5, 'in-app'],
 		['Instagram on iPhone', `${IPHONE} Instagram 350.0`, 5, 'in-app']
@@ -78,6 +84,19 @@ describe('PwaState', () => {
 		expect(pwa.install).toBeUndefined();
 	});
 
+	it('hides the buttons for good when asked, but can still install', () => {
+		const pwa = started();
+		offer();
+		expect(pwa.offered).toBe(true);
+		pwa.dialog = true;
+		pwa.hide();
+		expect([pwa.offered, pwa.dialog, pwa.install]).toEqual([false, false, 'prompt']);
+		const later = started();
+		offer();
+		expect([later.offered, later.install]).toEqual([false, 'prompt']);
+		localStorage.removeItem('slowcubers:install-hidden');
+	});
+
 	it('ignores a prompt that the browser refuses', async () => {
 		const pwa = started();
 		offer(vi.fn(() => Promise.reject(new Error('no'))));
@@ -87,8 +106,10 @@ describe('PwaState', () => {
 	it('offers nothing once installed', () => {
 		const pwa = started();
 		offer();
+		pwa.dialog = true;
 		window.dispatchEvent(new Event('appinstalled'));
 		expect(pwa.install).toBeUndefined();
+		expect([pwa.offered, pwa.dialog]).toEqual([false, false]);
 	});
 
 	it('asks to keep the storage once, only as an installed app', () => {

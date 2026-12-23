@@ -133,7 +133,7 @@
 
 <svelte:head><title>Settings · SlowCubers</title></svelte:head>
 
-<section class="mx-auto flex max-w-xl flex-col gap-8 py-4">
+<section class="mx-auto flex max-w-xl flex-col gap-8 py-4 lg:max-w-none">
 	<div>
 		<h1 class="text-2xl font-bold">Settings</h1>
 		<p class="flex flex-wrap items-center gap-x-3 text-base-content/70">
@@ -157,276 +157,286 @@
 		</div>
 	{/if}
 
-	<!-- Profile -->
-	<form
-		method="POST"
-		action="?/profile"
-		class="card border border-base-300 bg-base-100"
-		use:enhance={saving.profile.submit('profile')}
-	>
-		<div class="card-body gap-3">
-			<h2 class="card-title">Profile</h2>
-			<label class="fieldset">
-				<span class="fieldset-legend">Display name</span>
-				<input
-					name="displayName"
-					class="input w-full"
-					class:input-error={errors.displayName}
-					required
-					minlength="2"
-					maxlength="40"
-					bind:value={displayName}
-				/>
-				{#if errors.displayName}<span class="label whitespace-normal text-error">
-						{errors.displayName}
-					</span>{/if}
-			</label>
-			<label class="fieldset">
-				<span class="fieldset-legend">Country</span>
-				<select name="country" class="select w-full" bind:value={country}>
-					{#each data.countries as c (c.code)}
-						<option value={c.code}>{c.name}</option>
-					{/each}
-				</select>
-			</label>
-			{#if country === 'PH'}
-				<PlacePicker
-					regions={data.place.regions}
-					selection={data.place.selection}
-					level1={data.place.level1}
-					level2={data.place.level2}
-					{errors}
-				/>
-			{/if}
-			<div class="card-actions items-center justify-end">
-				{#if savedAction === 'profile'}<span role="status" class="text-sm text-success">
-						Saved
-					</span>{/if}
-				<button class="btn btn-primary" aria-busy={!!saving.profile.current}>
-					{@render spinner(!!saving.profile.current)}Save profile
-				</button>
-			</div>
-		</div>
-	</form>
-
-	<!-- Privacy -->
-	<form
-		method="POST"
-		action="?/privacy"
-		class="card border border-base-300 bg-base-100"
-		use:enhance={saving.privacy.submit('privacy')}
-	>
-		<div class="card-body gap-3">
-			<h2 class="card-title">Privacy</h2>
-			<label class="flex cursor-pointer items-start justify-between gap-3">
-				<span>Show my school on my profile and in school ranks</span>
-				<input
-					type="checkbox"
-					name="showSchool"
-					class="toggle toggle-primary"
-					bind:checked={showSchool}
-					data-testid="show-school"
-				/>
-			</label>
-			{#if data.profile.minor && showSchool}
-				<label class="flex cursor-pointer items-start gap-3">
-					<input type="checkbox" name="guardian" class="checkbox checkbox-primary" required />
-					<span>My parent or guardian knows I am showing my school.</span>
-				</label>
-				{#if errors.guardian}<span class="text-sm text-error">{errors.guardian}</span>{/if}
-			{/if}
-			<label class="flex cursor-pointer items-start justify-between gap-3">
-				<span>Hide my WCA ID from my profile</span>
-				<input
-					type="checkbox"
-					name="hideWcaId"
-					class="toggle toggle-primary"
-					checked={data.profile.hideWcaId}
-					data-testid="hide-wca"
-				/>
-			</label>
-			<div class="card-actions items-center justify-end">
-				{#if savedAction === 'privacy'}<span role="status" class="text-sm text-success">
-						Saved
-					</span>{/if}
-				<button class="btn btn-primary" aria-busy={!!saving.privacy.current}>
-					{@render spinner(!!saving.privacy.current)}Save privacy
-				</button>
-			</div>
-		</div>
-	</form>
-
-	<div class="card border border-base-300 bg-base-100">
-		<div class="card-body gap-3">
-			<h2 class="card-title">Friends</h2>
-			<p class="text-base-content/70">
-				Add friends and choose what they can see. Nothing is shared until you choose.
-			</p>
-			<div class="card-actions justify-end">
-				<a class="btn btn-outline" href={resolve('/friends')}>Friends and sharing</a>
-			</div>
-		</div>
-	</div>
-
-	<!-- Theme -->
-	<form
-		method="POST"
-		action="?/theme"
-		class="card border border-base-300 bg-base-100"
-		use:enhance={saving.theme.submit('theme', {
-			onsuccess: (formData) => themeState.set(String(formData.get('theme') ?? SYSTEM))
-		})}
-	>
-		<div class="card-body gap-3">
-			<h2 id="theme-title" class="card-title">Theme</h2>
-			<select
-				name="theme"
-				class="select w-full"
-				aria-labelledby="theme-title"
-				bind:value={themePref}
+	<div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-2 lg:gap-6">
+		<div class="flex min-w-0 flex-col gap-8 lg:gap-6">
+			<!-- Profile -->
+			<form
+				method="POST"
+				action="?/profile"
+				class="card border border-base-300 bg-base-100"
+				use:enhance={saving.profile.submit('profile')}
 			>
-				<option value={SYSTEM}>System</option>
-				{#each THEMES as t (t.id)}
-					<option value={t.id}>{t.label}</option>
-				{/each}
-			</select>
-			<div class="card-actions items-center justify-end">
-				{#if savedAction === 'theme'}<span role="status" class="text-sm text-success">
-						Saved
-					</span>{/if}
-				<button class="btn btn-primary" aria-busy={!!saving.theme.current}>
-					{@render spinner(!!saving.theme.current)}Save theme
-				</button>
+				<div class="card-body gap-3">
+					<h2 class="card-title">Profile</h2>
+					<label class="fieldset">
+						<span class="fieldset-legend">Display name</span>
+						<input
+							name="displayName"
+							class="input w-full"
+							class:input-error={errors.displayName}
+							required
+							minlength="2"
+							maxlength="40"
+							bind:value={displayName}
+						/>
+						{#if errors.displayName}<span class="label whitespace-normal text-error">
+								{errors.displayName}
+							</span>{/if}
+					</label>
+					<label class="fieldset">
+						<span class="fieldset-legend">Country</span>
+						<select name="country" class="select w-full" bind:value={country}>
+							{#each data.countries as c (c.code)}
+								<option value={c.code}>{c.name}</option>
+							{/each}
+						</select>
+					</label>
+					{#if country === 'PH'}
+						<PlacePicker
+							regions={data.place.regions}
+							selection={data.place.selection}
+							level1={data.place.level1}
+							level2={data.place.level2}
+							{errors}
+						/>
+					{/if}
+					<div class="card-actions items-center justify-end">
+						{#if savedAction === 'profile'}<span role="status" class="text-sm text-success">
+								Saved
+							</span>{/if}
+						<button class="btn btn-primary" aria-busy={!!saving.profile.current}>
+							{@render spinner(!!saving.profile.current)}Save profile
+						</button>
+					</div>
+				</div>
+			</form>
+
+			<!-- Privacy -->
+			<form
+				method="POST"
+				action="?/privacy"
+				class="card border border-base-300 bg-base-100"
+				use:enhance={saving.privacy.submit('privacy')}
+			>
+				<div class="card-body gap-3">
+					<h2 class="card-title">Privacy</h2>
+					<label class="flex cursor-pointer items-start justify-between gap-3">
+						<span>Show my school on my profile and in school ranks</span>
+						<input
+							type="checkbox"
+							name="showSchool"
+							class="toggle toggle-primary"
+							bind:checked={showSchool}
+							data-testid="show-school"
+						/>
+					</label>
+					{#if data.profile.minor && showSchool}
+						<label class="flex cursor-pointer items-start gap-3">
+							<input type="checkbox" name="guardian" class="checkbox checkbox-primary" required />
+							<span>My parent or guardian knows I am showing my school.</span>
+						</label>
+						{#if errors.guardian}<span class="text-sm text-error">{errors.guardian}</span>{/if}
+					{/if}
+					<label class="flex cursor-pointer items-start justify-between gap-3">
+						<span>Hide my WCA ID from my profile</span>
+						<input
+							type="checkbox"
+							name="hideWcaId"
+							class="toggle toggle-primary"
+							checked={data.profile.hideWcaId}
+							data-testid="hide-wca"
+						/>
+					</label>
+					<div class="card-actions items-center justify-end">
+						{#if savedAction === 'privacy'}<span role="status" class="text-sm text-success">
+								Saved
+							</span>{/if}
+						<button class="btn btn-primary" aria-busy={!!saving.privacy.current}>
+							{@render spinner(!!saving.privacy.current)}Save privacy
+						</button>
+					</div>
+				</div>
+			</form>
+
+			<div class="card border border-base-300 bg-base-100">
+				<div class="card-body gap-3">
+					<h2 class="card-title">Friends</h2>
+					<p class="text-base-content/70">
+						Add friends and choose what they can see. Nothing is shared until you choose.
+					</p>
+					<div class="card-actions justify-end">
+						<a class="btn btn-outline" href={resolve('/friends')}>Friends and sharing</a>
+					</div>
+				</div>
 			</div>
-		</div>
-	</form>
 
-	<div class="card border border-base-300 bg-base-100" data-testid="wca-card">
-		<div class="card-body gap-3">
-			<h2 class="card-title">WCA ID</h2>
-			{#if data.wcaId}
-				<div class="flex flex-wrap items-center justify-between gap-3">
-					<span class="flex items-center gap-2">
-						<BadgeCheckIcon class="size-5 text-primary" aria-hidden="true" />
-						<span class="font-mono">{data.wcaId}</span>
-						<span class="sr-only">verified</span>
-					</span>
-					<a class="btn btn-outline" href={resolve('/me/wca')} aria-label="Manage WCA ID">Manage</a>
+			<!-- Theme -->
+			<form
+				method="POST"
+				action="?/theme"
+				class="card border border-base-300 bg-base-100"
+				use:enhance={saving.theme.submit('theme', {
+					onsuccess: (formData) => themeState.set(String(formData.get('theme') ?? SYSTEM))
+				})}
+			>
+				<div class="card-body gap-3">
+					<h2 id="theme-title" class="card-title">Theme</h2>
+					<select
+						name="theme"
+						class="select w-full"
+						aria-labelledby="theme-title"
+						bind:value={themePref}
+					>
+						<option value={SYSTEM}>System</option>
+						{#each THEMES as t (t.id)}
+							<option value={t.id}>{t.label}</option>
+						{/each}
+					</select>
+					<div class="card-actions items-center justify-end">
+						{#if savedAction === 'theme'}<span role="status" class="text-sm text-success">
+								Saved
+							</span>{/if}
+						<button class="btn btn-primary" aria-busy={!!saving.theme.current}>
+							{@render spinner(!!saving.theme.current)}Save theme
+						</button>
+					</div>
 				</div>
-			{:else if data.features.wca}
-				<p class="text-base-content/70">
-					Show your official World Cube Association results on your profile.
-				</p>
-				<div class="card-actions justify-end">
-					<a class="btn btn-primary" href={resolve('/me/wca')}>Claim my WCA ID</a>
-				</div>
-			{:else}
-				<p class="text-base-content/70">WCA claiming is not set up yet.</p>
-			{/if}
+			</form>
 		</div>
-	</div>
 
-	<!-- Linked accounts -->
-	<div class="card border border-base-300 bg-base-100">
-		<div class="card-body gap-3">
-			<h2 class="card-title">Login methods</h2>
-			{#if accountError || linkError}
-				<div role="alert" class="alert alert-error"><span>{accountError ?? linkError}</span></div>
-			{/if}
-			<ul class="flex flex-col gap-2">
-				{#each data.accounts as a (a.id)}
-					<li class="flex items-center justify-between gap-3 rounded-box bg-base-200 p-3">
-						<div>
-							<p class="font-medium">{nameOf(a.providerId)}</p>
-							<p class="text-sm text-base-content/70">
-								Linked {new Date(a.createdAt).toLocaleDateString()}
-							</p>
+		<div class="flex min-w-0 flex-col gap-8 lg:gap-6">
+			<div class="card border border-base-300 bg-base-100" data-testid="wca-card">
+				<div class="card-body gap-3">
+					<h2 class="card-title">WCA ID</h2>
+					{#if data.wcaId}
+						<div class="flex flex-wrap items-center justify-between gap-3">
+							<span class="flex items-center gap-2">
+								<BadgeCheckIcon class="size-5 text-primary" aria-hidden="true" />
+								<span class="font-mono">{data.wcaId}</span>
+								<span class="sr-only">verified</span>
+							</span>
+							<a class="btn btn-outline" href={resolve('/me/wca')} aria-label="Manage WCA ID">
+								Manage
+							</a>
 						</div>
-						{#if !unlinkable}
-							<span class="text-sm text-base-content/60">Your only login</span>
-						{:else if fresh}
-							<button
-								class="btn btn-sm btn-outline btn-error"
-								aria-busy={busy.current === `unlink:${a.id}`}
-								onclick={() => unlink(a.id, a.providerId)}
-							>
-								{@render spinner(busy.current === `unlink:${a.id}`)}Unlink
+					{:else if data.features.wca}
+						<p class="text-base-content/70">
+							Show your official World Cube Association results on your profile.
+						</p>
+						<div class="card-actions justify-end">
+							<a class="btn btn-primary" href={resolve('/me/wca')}>Claim my WCA ID</a>
+						</div>
+					{:else}
+						<p class="text-base-content/70">WCA claiming is not set up yet.</p>
+					{/if}
+				</div>
+			</div>
+
+			<!-- Linked accounts -->
+			<div class="card border border-base-300 bg-base-100">
+				<div class="card-body gap-3">
+					<h2 class="card-title">Login methods</h2>
+					{#if accountError || linkError}
+						<div role="alert" class="alert alert-error">
+							<span>{accountError ?? linkError}</span>
+						</div>
+					{/if}
+					<ul class="flex flex-col gap-2">
+						{#each data.accounts as a (a.id)}
+							<li class="flex items-center justify-between gap-3 rounded-box bg-base-200 p-3">
+								<div>
+									<p class="font-medium">{nameOf(a.providerId)}</p>
+									<p class="text-sm text-base-content/70">
+										Linked {new Date(a.createdAt).toLocaleDateString()}
+									</p>
+								</div>
+								{#if !unlinkable}
+									<span class="text-sm text-base-content/60">Your only login</span>
+								{:else if fresh}
+									<button
+										class="btn btn-sm btn-outline btn-error"
+										aria-busy={busy.current === `unlink:${a.id}`}
+										onclick={() => unlink(a.id, a.providerId)}
+									>
+										{@render spinner(busy.current === `unlink:${a.id}`)}Unlink
+									</button>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+					{#if unlinkable && !fresh}
+						<div class="flex flex-wrap items-center gap-3 text-sm">
+							<span class="text-base-content/70">Log in again to unlink an account.</span>
+							<button class="btn btn-sm" aria-busy={busy.current === 'login'} onclick={reLogin}>
+								{@render spinner(busy.current === 'login')}Log in again
 							</button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if unlinkable && !fresh}
-				<div class="flex flex-wrap items-center gap-3 text-sm">
-					<span class="text-base-content/70">Log in again to unlink an account.</span>
-					<button class="btn btn-sm" aria-busy={busy.current === 'login'} onclick={reLogin}>
-						{@render spinner(busy.current === 'login')}Log in again
-					</button>
+						</div>
+					{/if}
+					<div class="flex flex-wrap gap-2">
+						{#each data.providers.filter((p) => !linked.has(p)) as p (p)}
+							<button
+								class="btn btn-outline"
+								aria-busy={busy.current === `link:${p}`}
+								onclick={() => link(p)}
+							>
+								{@render spinner(busy.current === `link:${p}`)}Link {nameOf(p)}
+							</button>
+						{/each}
+					</div>
+				</div>
+			</div>
+
+			<div class="card border border-base-300 bg-base-100">
+				<div class="card-body gap-3">
+					<h2 class="card-title">Your data</h2>
+					<p class="text-base-content/70">
+						Download everything we keep about you, or delete your account.
+					</p>
+					<div class="card-actions justify-end">
+						<a class="btn btn-outline" href={resolve('/me/data')}>Download or delete</a>
+					</div>
+				</div>
+			</div>
+
+			{#if pwa.install}
+				<div class="card border border-base-300 bg-base-100">
+					<div class="card-body"><InstallApp /></div>
 				</div>
 			{/if}
-			<div class="flex flex-wrap gap-2">
-				{#each data.providers.filter((p) => !linked.has(p)) as p (p)}
-					<button
-						class="btn btn-outline"
-						aria-busy={busy.current === `link:${p}`}
-						onclick={() => link(p)}
-					>
-						{@render spinner(busy.current === `link:${p}`)}Link {nameOf(p)}
-					</button>
-				{/each}
-			</div>
-		</div>
-	</div>
 
-	<div class="card border border-base-300 bg-base-100">
-		<div class="card-body gap-3">
-			<h2 class="card-title">Your data</h2>
-			<p class="text-base-content/70">
-				Download everything we keep about you, or delete your account.
-			</p>
-			<div class="card-actions justify-end">
-				<a class="btn btn-outline" href={resolve('/me/data')}>Download or delete</a>
-			</div>
-		</div>
-	</div>
-
-	{#if pwa.install}
-		<div class="card border border-base-300 bg-base-100">
-			<div class="card-body"><InstallApp /></div>
-		</div>
-	{/if}
-
-	<!-- Sessions -->
-	<div class="card border border-base-300 bg-base-100">
-		<div class="card-body gap-3">
-			<h2 class="card-title">Log out</h2>
-			<p class="text-base-content/70">
-				Log out on this device, or on every phone and computer you use SlowCubers on.
-			</p>
-			{#if logOutFailed}
-				<div role="alert" class="alert alert-error">
-					<span>Couldn't log out. Check your connection and try again.</span>
+			<!-- Sessions -->
+			<div class="card border border-base-300 bg-base-100">
+				<div class="card-body gap-3">
+					<h2 class="card-title">Log out</h2>
+					<p class="text-base-content/70">
+						Log out on this device, or on every phone and computer you use SlowCubers on.
+					</p>
+					{#if logOutFailed}
+						<div role="alert" class="alert alert-error">
+							<span>Couldn't log out. Check your connection and try again.</span>
+						</div>
+					{/if}
+					<div class="flex flex-wrap gap-2">
+						<button
+							type="button"
+							class="btn btn-primary"
+							aria-busy={busy.current === 'logout'}
+							onclick={logOut}
+						>
+							{@render spinner(busy.current === 'logout')}Log out
+						</button>
+						<form method="POST" action="?/revokeAll" bind:this={revokeForm}>
+							<button
+								type="button"
+								class="btn btn-outline"
+								aria-busy={busy.current === 'revoke'}
+								onclick={() => busy.current === null && (confirmRevoke = true)}
+							>
+								{@render spinner(busy.current === 'revoke')}Log out of all devices
+							</button>
+						</form>
+					</div>
 				</div>
-			{/if}
-			<div class="flex flex-wrap gap-2">
-				<button
-					type="button"
-					class="btn btn-primary"
-					aria-busy={busy.current === 'logout'}
-					onclick={logOut}
-				>
-					{@render spinner(busy.current === 'logout')}Log out
-				</button>
-				<form method="POST" action="?/revokeAll" bind:this={revokeForm}>
-					<button
-						type="button"
-						class="btn btn-outline"
-						aria-busy={busy.current === 'revoke'}
-						onclick={() => busy.current === null && (confirmRevoke = true)}
-					>
-						{@render spinner(busy.current === 'revoke')}Log out of all devices
-					</button>
-				</form>
 			</div>
 		</div>
 	</div>
