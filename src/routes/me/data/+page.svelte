@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { startLogin, type LoginProvider } from '#lib/login.ts';
 	import { Busy } from '#lib/states/busy.svelte.ts';
 
@@ -32,15 +33,15 @@
 
 <svelte:head><title>Your data · SlowCubers</title></svelte:head>
 
-<section class="mx-auto flex max-w-xl flex-col gap-8 py-4">
+<section class="mx-auto flex max-w-xl flex-col gap-8 lg:py-4">
 	<div>
-		<nav class="breadcrumbs" aria-label="Breadcrumb">
+		<nav class="breadcrumbs max-lg:hidden" aria-label="Breadcrumb">
 			<ul>
 				<li><a href={resolve('/me/settings')}>Settings</a></li>
 				<li><span aria-current="page">Your data</span></li>
 			</ul>
 		</nav>
-		<h1 class="text-2xl font-bold">Your data</h1>
+		<PageTitle />
 		<p class="text-base-content/70">
 			Download everything we keep about you, or delete your account.
 		</p>

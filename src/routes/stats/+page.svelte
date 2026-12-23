@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import EditSolveDialog from '#lib/components/timer/EditSolveDialog.svelte';
 	import EventPicker from '#lib/components/timer/EventPicker.svelte';
@@ -106,10 +107,10 @@
 
 <div class="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:gap-3">
 	<div class="flex flex-wrap items-center gap-2">
-		<h1 class="mr-auto text-2xl font-bold">Stats</h1>
+		<PageTitle class="mr-auto" />
 		<EventPicker value={timer.eventId} onchange={changeEvent} />
 		{#if timer.loaded}
-			<div class="w-full sm:w-80">
+			<div class="min-w-55 max-sm:flex-1 sm:w-80">
 				<SessionPicker
 					sessions={timer.sessions}
 					all

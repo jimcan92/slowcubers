@@ -1,0 +1,197 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectNoSideways, isPhone, tabs } from './helpers.ts';
+
+const LINKS = ['Privacy', 'Kids privacy', 'Terms', 'Store rules', 'Source code (AGPL-3.0)'];
+
+const footer = (page: Page) => page.locator('footer');
+const legal = (page: Page) => page.getByRole('navigation', { name: 'Legal' });
+const back = (page: Page) => page.getByRole('link', { name: 'Back', exact: true });
+const brand = (page: Page) => page.getByRole('link', { name: 'SlowCubers home' });
+const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
+const header = (page: Page) => page.locator('header').first();
+
+async function login(page: Page, displayName = 'Ana Cruz') {
+	const handle = `af_${Math.random().toString(36).slice(2, 8)}`;
+	const res = await page.request.post('/api/test/login', {
+		data: { email: `${handle}@test.invalid`, name: displayName, handle }
+	});
+	expect(res.ok()).toBe(true);
+	return handle;
+}
+
+async function expectLinks(page: Page) {
+	// By role, so only what is shown and read out: one list, not the hidden footer too.
+	await expect(legal(page)).toHaveCount(1);
+	for (const name of LINKS) {
+		await expect(legal(page).getByRole('link', { name, exact: true })).toBeVisible();
+	}
+}
+
+test.describe('phones', () => {
+	test.beforeEach(({ page }) => {
+		test.skip(!isPhone(page), 'phones only');
+	});
+
+	test('no footer, but its links are in the HTML', async ({ page, request }) => {
+		for (const path of ['/stats', '/leaderboards/official', '/privacy', '/login']) {
+			await page.goto(path);
+			await expect(h1(page)).toBeVisible();
+			await expect(footer(page)).toBeHidden();
+		}
+		const html = await (await request.get('/login')).text();
+		expect(html).toMatch(/<footer[\s\S]*href="\/privacy"[\s\S]*<\/footer>/);
+	});
+
+	test('the legal links are on the login page, in Settings and in the timer settings', async ({
+		page
+	}) => {
+		await page.goto('/login');
+		await expectLinks(page);
+
+		await page.goto('/');
+		await page.getByRole('button', { name: 'Timer settings' }).click();
+		await expectLinks(page);
+
+		await login(page);
+		await page.goto('/me/settings');
+		await expect(page.getByTestId('about').getByRole('heading', { name: 'About' })).toBeVisible();
+		await expectLinks(page);
+	});
+
+	test('tab pages have their title in the header, without Back', async ({ page }) => {
+		await login(page);
+		for (const [path, title] of [
+			['/stats', 'Stats'],
+			['/leaderboards/official', 'Official WCA rankings'],
+			['/leaderboards/records', 'WCA records'],
+			['/leaderboards/friends', 'Friends ranking'],
+			['/me/settings', 'Settings']
+		]) {
+			await page.goto(path);
+			await expect(h1(page)).toHaveCount(1);
+			await expect(header(page).getByRole('heading', { level: 1 })).toHaveText(title);
+			await expect(back(page)).toHaveCount(0);
+			await expect(brand(page)).toHaveCount(0);
+		}
+	});
+
+	test('the server sends the title and Back', async ({ browser, baseURL }) => {
+		const context = await browser.newContext({
+			baseURL,
+			javaScriptEnabled: false,
+			viewport: { width: 390, height: 844 }
+		});
+		const page = await context.newPage();
+		await page.goto('/privacy');
+		await expect(h1(page)).toHaveCount(1);
+		await expect(header(page).getByRole('heading', { level: 1 })).toHaveText('Privacy notice');
+		await expect(back(page)).toHaveAttribute('href', '/');
+		await context.close();
+	});
+
+	test('Back goes to the page before', async ({ page }) => {
+		const handle = await login(page);
+		await page.goto('/leaderboards/friends');
+		await page.getByRole('link', { name: 'Add a friend' }).click();
+		await expect(h1(page)).toHaveText('Friends');
+		await back(page).click();
+		await expect(page).toHaveURL(/\/leaderboards\/friends$/);
+
+		await tabs(page).getByRole('link', { name: 'Me', exact: true }).click();
+		await page.getByRole('link', { name: 'View public profile' }).click();
+		await expect(page).toHaveURL(new RegExp(`/u/${handle}$`));
+		// The handle is in the header, the name is the heading of the page.
+		await expect(header(page).getByText(`@${handle}`)).toBeVisible();
+		await expect(page.locator('main').getByText(`@${handle}`)).toBeHidden();
+		await expect(h1(page)).toHaveCount(1);
+		await expect(h1(page)).toHaveText('Ana Cruz');
+		await back(page).click();
+		await expect(page).toHaveURL(/\/me\/settings$/);
+	});
+
+	test('Back goes to the parent when the page was opened directly', async ({ page }) => {
+		await page.goto('/privacy/kids');
+		await expect(h1(page)).toHaveText('Privacy for cubers aged 13 to 17');
+		const entries = await page.evaluate(() => history.length);
+		await back(page).click();
+		await expect(page).toHaveURL(/\/privacy$/);
+		await expect(h1(page)).toHaveText('Privacy notice');
+		// In place of the page, so Back does not return to it.
+		expect(await page.evaluate(() => history.length)).toBe(entries);
+		await back(page).click();
+		await expect(page).toHaveURL(/:\d+\/$/);
+	});
+
+	test('a notch, on both sides and at the bottom, covers nothing', async ({ page }) => {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+			insets: { top: 47, bottom: 34, left: 44, right: 44 }
+		});
+		await page.goto('/privacy');
+		const { width, height } = page.viewportSize()!;
+		const at = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
+		const arrow = await at(back(page));
+		expect(arrow.y).toBeGreaterThanOrEqual(47);
+		expect(arrow.x).toBeGreaterThanOrEqual(44);
+		const theme = await at(header(page).getByLabel('Theme'));
+		expect(theme.x + theme.width).toBeLessThanOrEqual(width - 44);
+		const last = await at(tabs(page).getByRole('link', { name: 'Ranks' }));
+		expect(last.y + last.height).toBeLessThanOrEqual(height - 34);
+		expect(last.x + last.width).toBeLessThanOrEqual(width - 44);
+		expect((await at(page.getByText('Last updated'))).x).toBeGreaterThanOrEqual(44);
+		expect((await at(page.locator('.toast'))).y).toBeLessThanOrEqual(last.y);
+	});
+
+	test('labels are not selected when held, times and texts are', async ({ page }) => {
+		await page.goto('/');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByTestId('scramble')).not.toHaveCSS('user-select', 'none');
+		await expect(tabs(page)).toHaveCSS('user-select', 'none');
+		// Pull to refresh stays in a browser tab.
+		await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'auto');
+	});
+
+	test('320px: the header fits long titles, and nothing scrolls sideways', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 568 });
+		const handle = await login(page, 'Maximiliana Concepcion dela Cruz-Santos');
+		for (const path of [
+			'/leaderboards/official',
+			'/privacy/kids',
+			'/me/settings',
+			'/me/data',
+			'/friends',
+			`/u/${handle}`
+		]) {
+			await page.goto(path);
+			await expect(h1(page)).toHaveCount(1);
+			await expect(header(page).getByRole('button', { name: 'Install app' })).toBeInViewport({
+				ratio: 1
+			});
+			await expect(header(page).getByLabel('Theme')).toBeInViewport({ ratio: 1 });
+			await expectNoSideways(page);
+		}
+	});
+});
+
+test('desktop keeps its footer, its brand and the title in the page', async ({ page }) => {
+	test.skip(isPhone(page), 'desktop only');
+	await login(page);
+	for (const [path, title] of [
+		['/stats', 'Stats'],
+		['/privacy', 'Privacy notice'],
+		['/me/settings', 'Settings'],
+		['/me/data', 'Your data']
+	]) {
+		await page.goto(path);
+		await expect(page.getByRole('navigation', { name: 'Sidebar' })).toBeVisible();
+		await expect(h1(page)).toHaveCount(1);
+		await expect(page.locator('main').getByRole('heading', { level: 1 })).toHaveText(title);
+		await expect(footer(page)).toBeVisible();
+		await expectLinks(page);
+		await expect(brand(page)).toBeVisible();
+		await expect(back(page)).toHaveCount(0);
+	}
+	await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
+	await page.goto('/me/settings');
+	await expect(page.getByTestId('about')).toBeHidden();
+});

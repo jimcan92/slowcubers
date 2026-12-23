@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSideways } from './helpers.ts';
+import { expectNoSideways, isPhone } from './helpers.ts';
 
 const rand = () => Math.random().toString(36).slice(2, 8);
 
@@ -96,7 +96,8 @@ test('a minor profile shows only name, handle, PBs and place', async ({ page }) 
 	});
 	await page.goto(`/u/${handle}`);
 	await expect(page.getByTestId('display-name')).toBeVisible();
-	await expect(page.getByText(`@${handle}`)).toBeVisible();
+	// Phones have it in the header.
+	await expect(page.getByText(`@${handle}`).filter({ visible: true })).toHaveCount(1);
 	await expect(page.getByTestId('school')).toHaveCount(0);
 	await expect(page.getByText(`${handle}@test.invalid`)).toHaveCount(0);
 });
@@ -217,9 +218,9 @@ test('settings lead to the WCA ID, the data and the public profile, and back', a
 	const handle = `nav_${rand()}`;
 	await testLogin(page, { email: `${handle}@test.invalid`, name: 'Navigator', handle });
 	await page.goto('/me/settings');
-	const back = page
-		.getByRole('navigation', { name: 'Breadcrumb' })
-		.getByRole('link', { name: 'Settings' });
+	const back = isPhone(page)
+		? page.getByRole('link', { name: 'Back', exact: true })
+		: page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Settings' });
 	for (const [link, title] of [
 		['Claim my WCA ID', 'WCA ID'],
 		['Download or delete', 'Your data']

@@ -34,7 +34,7 @@
 			</div>
 			<div class="min-w-0">
 				<h1 class="truncate text-2xl font-bold" data-testid="display-name">{p.displayName}</h1>
-				<p class="text-base-content/70">@{p.handle}</p>
+				<p class="text-base-content/70 max-lg:hidden">@{p.handle}</p>
 				<div class="mt-1 flex flex-wrap gap-2 text-sm text-base-content/70">
 					{#if p.place}
 						<span class="inline-flex items-center gap-1" data-testid="place">

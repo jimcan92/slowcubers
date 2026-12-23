@@ -49,7 +49,7 @@
 		{@const active = marked(item)}
 		{@const cls = [
 			'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-field text-xs font-medium',
-			variant === 'rail' ? 'h-15 w-15 hover:bg-base-300' : 'h-14 flex-1',
+			variant === 'rail' ? 'h-15 w-15 hover:bg-base-300' : 'h-14 flex-1 active:bg-base-300',
 			!active && 'text-base-content/70',
 			active && (variant === 'rail' ? 'bg-base-300' : 'text-primary')
 		]}

@@ -5,7 +5,11 @@ import Login from './+page.svelte';
 
 const social = vi.hoisted(() => vi.fn());
 vi.mock('#lib/auth-client.ts', () => ({ authClient: { signIn: { social } } }));
-const page = vi.hoisted(() => ({ url: new URL('https://cubers.test/login') }));
+const page = vi.hoisted(() => ({
+	url: new URL('https://cubers.test/login'),
+	route: { id: '/login' },
+	data: {}
+}));
 vi.mock('$app/state', () => ({ page }));
 
 const LEAVING = { data: { url: 'https://provider.test', redirect: true }, error: null };

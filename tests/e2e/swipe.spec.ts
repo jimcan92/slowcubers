@@ -69,9 +69,12 @@ test('swiping goes through the tabs and back', async ({ page }) => {
 	).toBe(0);
 	await swipe(page, 'left');
 	await expect(page).toHaveURL(/\/leaderboards\/official$/);
-	// From the title: the event field in the middle of a small screen keeps its touches.
-	const title = page.getByRole('heading', { level: 1, name: 'Official WCA rankings' });
-	const box = (await title.boundingBox())!;
+	// From the intro: the event field in the middle of a small screen keeps its touches.
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Official WCA rankings' })
+	).toBeVisible();
+	const intro = page.getByText('from the World Cube Association results');
+	const box = (await intro.boundingBox())!;
 
 	await swipe(page, 'right', box.y + box.height / 2);
 	await expect(page).toHaveURL(/\/stats$/);
@@ -129,14 +132,14 @@ test('a vertical drag scrolls and does not change the tab', async ({ page }) => 
 	await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
 	await page.waitForTimeout(300);
 	await expect(page).toHaveURL(/\/me\/settings$/);
-	// The same page does swipe. From the title, as fields keep their touches.
+	// The same page does swipe. From the handle at its top, as fields keep their touches.
 	await expect(async () => {
 		// The scroll may still glide on, on a busy machine: until it rests at the top.
 		await page.evaluate(() => scrollTo(0, 0));
 		await page.waitForTimeout(200);
 		expect(await page.evaluate(() => scrollY)).toBe(0);
 	}).toPass();
-	const box = (await title.boundingBox())!;
+	const box = (await page.getByText(`@${handle}`, { exact: true }).boundingBox())!;
 	await swipe(page, 'right', box.y + box.height / 2);
 	await expect(page).toHaveURL(/\/leaderboards\/official$/);
 });

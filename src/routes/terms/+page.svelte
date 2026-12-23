@@ -8,7 +8,7 @@
 <svelte:head><title>Terms of use · SlowCubers</title></svelte:head>
 
 <article class="flex max-w-prose flex-col gap-3">
-	<LegalHeader title="Terms of use" />
+	<LegalHeader />
 
 	<h2 class="mt-4 text-lg font-semibold">Who can join</h2>
 	<p>

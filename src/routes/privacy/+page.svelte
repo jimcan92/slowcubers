@@ -24,7 +24,7 @@
 <svelte:head><title>Privacy notice · SlowCubers</title></svelte:head>
 
 <article class="flex max-w-prose flex-col gap-3">
-	<LegalHeader title="Privacy notice" />
+	<LegalHeader />
 
 	<p>
 		SlowCubers is a community site for Filipino speedcubers. This notice explains what personal data

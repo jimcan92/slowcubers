@@ -8,6 +8,8 @@
 	import { navigating, page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import { navItems, tabIndex } from '#lib/components/nav.ts';
+	import { pageBar, Trail } from '#lib/components/page-bar.ts';
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import InstallDialog from '#lib/components/InstallDialog.svelte';
 	import OfflineBanner from '#lib/components/OfflineBanner.svelte';
@@ -39,6 +41,18 @@
 	/** On desktop these fill the screen exactly, and their long tables scroll inside. */
 	const fits = $derived(isStats || page.url.pathname === resolve('/leaderboards/official'));
 	const desktop = new MediaQuery('min-width: 1024px', false);
+
+	/** What the phone header shows in place of the brand. */
+	const bar = $derived(pageBar(page));
+	const trail = new Trail();
+
+	/** To the page before this one in the app. The link itself goes to the parent, in place of this page. */
+	function goBack(e: MouseEvent) {
+		if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+		if (!trail.steps) return trail.replace();
+		e.preventDefault();
+		history.go(-trail.steps);
+	}
 
 	/** Marks the tapped item at once: a page that waits for the server would seem to ignore the tap. */
 	const navPath = $derived(navigating.to?.url.pathname ?? page.url.pathname);
@@ -141,9 +155,11 @@
 	const awake = $derived(ui.focus || timer.settings.keepAwake);
 	$effect(() => void keepAwake(awake));
 
-	afterNavigate(({ to }) => {
+	afterNavigate((nav) => {
+		const { to } = nav;
 		void friendRequests.check(member);
 		if (!to?.url) return;
+		trail.visit(to.url.href, nav.type === 'popstate' ? nav.delta : 0);
 		if (to.url.pathname !== '/') ui.panel = false;
 		const notice = takeNotice(to.url);
 		if (!notice) return;
@@ -163,7 +179,11 @@
 />
 
 {#snippet brand()}
-	<a href={resolve('/')} class="btn px-2 text-lg btn-ghost" aria-label="SlowCubers home">
+	<a
+		href={resolve('/')}
+		class={['btn px-2 text-lg btn-ghost', bar && 'max-lg:hidden']}
+		aria-label="SlowCubers home"
+	>
 		<img src="/favicon.svg" alt="" class="size-7" />
 		SlowCubers
 	</a>
@@ -227,7 +247,7 @@
 			{#if !desktop.current}
 				<header
 					class={[
-						'sticky top-0 z-20 flex h-13 shrink-0 items-center gap-1 bg-base-100 px-1',
+						'phone-bar sticky top-0 z-20 box-content flex h-13 shrink-0 items-center gap-1 bg-base-100 px-safe-1 pt-[env(safe-area-inset-top)]',
 						!isTimer && 'border-b border-base-300',
 						ui.focus && 'invisible'
 					]}
@@ -235,7 +255,32 @@
 					{#if ui.toolbar}
 						{@render ui.toolbar()}
 					{:else}
-						<div class="flex-1">{@render brand()}</div>
+						<!-- Until the page runs, a desktop shows this header too: with the brand, as its page has
+						     the title. -->
+						{#if bar?.parent}
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve()d in page-bar.ts -->
+							<a
+								href={bar.parent}
+								class="btn btn-square btn-ghost lg:hidden"
+								aria-label="Back"
+								data-sveltekit-replacestate
+								onclick={goBack}
+							>
+								<ArrowLeftIcon class="size-5" aria-hidden="true" />
+							</a>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+						{/if}
+						<div class="min-w-0 flex-1">
+							{@render brand()}
+							{#if bar}
+								<svelte:element
+									this={bar.heading ? 'p' : 'h1'}
+									class={['truncate text-lg font-semibold lg:hidden', !bar.parent && 'pl-3']}
+								>
+									{bar.title}
+								</svelte:element>
+							{/if}
+						</div>
 						{#if pwa.offered}
 							<button
 								type="button"
@@ -259,8 +304,9 @@
 				class={[
 					slide && 'slide-in',
 					'min-h-0 w-full flex-1',
-					isTimer ? 'flex flex-col' : 'mx-auto p-4',
-					!isTimer && (isStats ? 'max-w-7xl' : 'max-w-5xl py-6'),
+					isTimer ? 'px-safe-0 flex flex-col' : 'px-safe-4 mx-auto py-4',
+					!isTimer && (isStats ? 'max-w-7xl' : 'max-w-5xl'),
+					!isTimer && !fits && 'lg:py-6',
 					// Scrolls only on a screen too low for the smallest table.
 					fits && 'lg:flex lg:flex-col lg:overflow-y-auto lg:py-4'
 				]}
@@ -268,14 +314,16 @@
 				{@render children()}
 			</main>
 			{#if !isTimer}
-				<footer class="border-t border-base-300 p-4 text-sm text-base-content/70">
+				<!-- Phones have these links in the settings and on /login. Here they stay for crawlers and
+				     the reviewers of the login providers. -->
+				<footer class="border-t border-base-300 p-4 text-sm text-base-content/70 max-lg:hidden">
 					<LegalLinks />
 				</footer>
 			{/if}
 			{#if !desktop.current}
 				<div
 					class={[
-						'sticky bottom-0 z-20 shrink-0 border-t border-base-300 bg-base-200 pb-[env(safe-area-inset-bottom)]',
+						'px-safe-0 sticky bottom-0 z-20 shrink-0 border-t border-base-300 bg-base-200 pb-[env(safe-area-inset-bottom)]',
 						ui.focus && 'invisible'
 					]}
 				>
