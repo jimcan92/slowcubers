@@ -11,6 +11,7 @@
 	import Toaster from '#lib/components/Toaster.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { friendRequests } from '#lib/states/friends.svelte.ts';
 	import { takeNotice } from '#lib/states/notices.ts';
 	import { pwa, registerWorker } from '#lib/states/pwa.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
@@ -67,7 +68,10 @@
 		untrack(() => timer.setAccount(id)).catch(() => {});
 	});
 
+	$effect(() => void friendRequests.check(member));
+
 	afterNavigate(({ to }) => {
+		void friendRequests.check(member);
 		if (!to?.url) return;
 		if (to.url.pathname !== '/') ui.panel = false;
 		const notice = takeNotice(to.url);
@@ -111,6 +115,7 @@
 					loading={slowNav}
 					{loggedIn}
 					{canLogin}
+					requests={friendRequests.count}
 					variant="rail"
 					panelShown={timer.settings.panel}
 					ontoggle={togglePanel}
@@ -165,6 +170,7 @@
 						loading={slowNav}
 						{loggedIn}
 						{canLogin}
+						requests={friendRequests.count}
 						variant="tabs"
 						panelShown={ui.panel}
 						ontoggle={togglePanel}

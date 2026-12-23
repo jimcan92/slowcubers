@@ -17,6 +17,11 @@ const TABLES = [
 	'solves',
 	'solve_deletions',
 	'personal_bests',
+	'member_bests',
+	'friendships',
+	'friend_requests_sent',
+	'blocks',
+	'friend_settings',
 	'proofs',
 	'wca_links',
 	'wca_persons',
@@ -112,6 +117,20 @@ describe('constraints', () => {
 		).rejects.toThrow();
 		// Unlinked history rows do not block.
 		await h.db.insert(schema.wcaLinks).values({ ...link, userId: 'u2', status: 'unlinked' });
+	});
+
+	it('keep one friendship row per pair, in the order JavaScript gives the ids', async () => {
+		// Better Auth ids mix cases, where most database collations differ from JavaScript.
+		await addUser('Zed');
+		await addUser('abe');
+		const row = { requester: 'abe' };
+		await h.db.insert(schema.friendships).values({ ...row, userA: 'Zed', userB: 'abe' });
+		await expect(
+			h.db.insert(schema.friendships).values({ ...row, userA: 'abe', userB: 'Zed' })
+		).rejects.toThrow();
+		await expect(
+			h.db.insert(schema.friendships).values({ requester: 'abe', userA: 'u1', userB: 'u2' })
+		).rejects.toThrow();
 	});
 
 	it('enforce lowercase unique handles', async () => {

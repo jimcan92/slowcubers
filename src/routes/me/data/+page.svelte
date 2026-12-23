@@ -51,7 +51,7 @@
 			<h2 class="card-title">Download my data</h2>
 			<p class="text-base-content/70">
 				Your profile, login methods (no passwords or tokens), consents, solves, personal bests, WCA
-				link, listings, reports you made and your data requests.
+				link, friends and friend settings, listings, reports you made and your data requests.
 			</p>
 			<div class="flex flex-wrap gap-2">
 				<a

@@ -1,7 +1,12 @@
 <script lang="ts">
-	import type { Component } from 'svelte';
+	import type { Component, Snippet } from 'svelte';
 
-	let { icon: Icon, title, body }: { icon: Component; title: string; body: string } = $props();
+	let {
+		icon: Icon,
+		title,
+		body,
+		action
+	}: { icon: Component; title: string; body: string; action?: Snippet } = $props();
 </script>
 
 <div
@@ -12,4 +17,5 @@
 	</div>
 	<h2 class="font-semibold">{title}</h2>
 	<p class="max-w-sm text-sm text-base-content/70">{body}</p>
+	{@render action?.()}
 </div>

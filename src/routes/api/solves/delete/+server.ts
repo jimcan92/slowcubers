@@ -11,6 +11,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!limit.ok) return tooManyRequests(limit);
 	const parsed = await parseJson(request, deleteBody);
 	if (!parsed.ok) return parsed.response;
-	const deleted = await deleteSolves(member.db, member.userId, parsed.data.clientIds);
-	return json({ deleted });
+	const result = await deleteSolves(member.db, member.userId, parsed.data.clientIds);
+	if (!result.ok) {
+		return json(
+			{ error: result.error },
+			{ status: result.status, headers: { 'retry-after': '5' } }
+		);
+	}
+	return json({ deleted: result.deleted });
 };

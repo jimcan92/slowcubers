@@ -8,9 +8,14 @@
 		['Name and email from Google or Facebook', 'Login and account recovery', 'No'],
 		['Handle and display name', 'Your profile and the rankings', 'Yes'],
 		['Age bracket (13–17 or 18+)', 'Protections for minors and the store age limit', 'No'],
-		['Place (Philippine region, province, city)', 'Regional rankings', 'City or province only'],
+		[
+			'Place (Philippine region, province, city)',
+			'Regional rankings',
+			'City or province only, or the country if abroad'
+		],
 		['School (optional)', 'School rankings', 'Only if you turn it on'],
 		['Solves and personal bests', 'Your timer history and the rankings', 'Ranked PBs only'],
+		['Friends, requests and blocks', 'To show friends what you choose to share', 'No'],
 		['WCA ID (if you claim one)', 'Verified badge and official results', 'Yes, unless you hide it'],
 		['Hashed IP address and browser type', 'Security and abuse prevention', 'No']
 	];
@@ -45,6 +50,20 @@
 		account, and solves made without an account stay on your device.
 	</p>
 
+	<h2 class="mt-4 text-lg font-semibold">Friends</h2>
+	<p>
+		Friends is optional, and it shares nothing until you turn it on. You choose if Friends shows
+		your best times, your activity (how many solves you did lately and the events with a new best)
+		or your latest 100 solves in each event with their day. Activity and solves are only shown up to
+		yesterday. Both sides must agree to be friends. You can stop sharing, unfriend or block someone
+		at any time.
+	</p>
+	<p>
+		You also choose who can send you requests: anyone who knows your handle, or only people with
+		your friend link or QR code. For members aged 13 to 17 it starts as link only. A logged-in
+		member who opens your friend link sees your display name and handle.
+	</p>
+
 	<h2 class="mt-4 text-lg font-semibold">What we do not do</h2>
 	<ul class="list-disc pl-6">
 		<li>No ads and no advertising or tracking scripts.</li>
@@ -75,6 +94,10 @@
 		<li>
 			After you delete your account: hidden right away, erased after 7 days (you can restore it
 			within those 7 days).
+		</li>
+		<li>
+			Friend requests that were not accepted: erased within 32 days after they were sent or
+			declined.
 		</li>
 		<li>Hashed IP addresses and browser type: 90 days.</li>
 		<li>Security and admin audit log: 1 year.</li>

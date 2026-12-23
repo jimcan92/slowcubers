@@ -35,6 +35,8 @@ async function main() {
 				`${result.clearedSessions} session IPs cleared, ` +
 				`${result.clearedAuditIps} audit IPs cleared, ${result.deletedAuditRows} old audit rows`
 		);
+		for (const failure of result.failures) console.error(`purge: ${failure}`);
+		if (result.failures.length) process.exitCode = 1;
 	} finally {
 		await handle.close();
 	}

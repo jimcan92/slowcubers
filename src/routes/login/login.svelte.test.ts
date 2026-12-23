@@ -5,7 +5,8 @@ import Login from './+page.svelte';
 
 const social = vi.hoisted(() => vi.fn());
 vi.mock('#lib/auth-client.ts', () => ({ authClient: { signIn: { social } } }));
-vi.mock('$app/state', () => ({ page: { url: new URL('https://cubers.test/login') } }));
+const page = vi.hoisted(() => ({ url: new URL('https://cubers.test/login') }));
+vi.mock('$app/state', () => ({ page }));
 
 const LEAVING = { data: { url: 'https://provider.test', redirect: true }, error: null };
 
@@ -38,6 +39,18 @@ describe('login page', () => {
 		// The answer is in, but the browser is still on its way out.
 		expect(loading('Google')).toBe(true);
 		expect(loading('Facebook')).toBe(false);
+	});
+
+	it.each([
+		['/friends', '/friends'],
+		['//evil.test/friends', '/'],
+		['https://evil.test', '/']
+	])('after the login, ?next=%s leads to %s', async (next, callbackURL) => {
+		page.url = new URL(`https://cubers.test/login?next=${encodeURIComponent(next)}`);
+		click('Google');
+		await settled();
+		expect(social).toHaveBeenCalledExactlyOnceWith({ provider: 'google', callbackURL });
+		page.url = new URL('https://cubers.test/login');
 	});
 
 	it('can be used again when the page comes back from the back/forward cache', async () => {

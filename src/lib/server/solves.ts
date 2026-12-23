@@ -1,7 +1,9 @@
 import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { effectiveTime, pbProgression } from '#lib/stats-core.ts';
+import { saveBests, solvesForBests } from './bests.ts';
 import { schema, type Db } from './db/index.ts';
+import { inTurn, limitWaits, lockMembers, MemberBusy } from './member-turn.ts';
 
 export const MAX_BATCH = 100;
 export const MAX_PER_HOUR = 600;
@@ -41,6 +43,8 @@ export type SyncResult =
 	| { ok: true; accepted: string[]; duplicates: string[] }
 	| { ok: false; status: 400 | 429; error: string; fields?: Record<string, string[]> };
 
+export type DeleteResult = { ok: true; deleted: string[] } | typeof BUSY;
+
 async function knownEvents(db: Db): Promise<Set<string>> {
 	const rows = await db.select({ id: schema.events.id }).from(schema.events);
 	return new Set(rows.map((r) => r.id));
@@ -53,11 +57,41 @@ export function tooDense(createdAts: number[]): boolean {
 	return span < (createdAts.length - 1) * MIN_GAP_MS;
 }
 
-export async function syncSolves(
+/** The client backs off and tries again, as for the other limits. */
+const BUSY = { ok: false, status: 429, error: 'busy' } as const;
+
+function busyOr(e: unknown): typeof BUSY {
+	if (e instanceof MemberBusy) return BUSY;
+	throw e;
+}
+
+/** Every statement runs in the transaction, so none is without a time limit. */
+function locked<T>(db: Db, userId: string, work: (tx: Db) => Promise<T>): Promise<T> {
+	return db.transaction(async (t) => {
+		const tx = t as unknown as Db;
+		await limitWaits(tx);
+		await lockMembers(tx, [userId]);
+		return work(tx);
+	});
+}
+
+/** One call per member at a time, see `inTurn`. */
+export function syncSolves(
 	db: Db,
 	userId: string,
 	input: ClientSolve[],
 	now = Date.now()
+): Promise<SyncResult> {
+	return inTurn(userId, () => locked(db, userId, (tx) => sync(tx, userId, input, now))).catch(
+		busyOr
+	);
+}
+
+async function sync(
+	db: Db,
+	userId: string,
+	input: ClientSolve[],
+	now: number
 ): Promise<SyncResult> {
 	// Same clientId twice in one batch: keep the first.
 	const seen = new Set<string>();
@@ -98,45 +132,42 @@ export async function syncSolves(
 	if (n + fresh.length > MAX_PER_HOUR) return { ok: false, status: 429, error: 'hourly_limit' };
 
 	const syncedAt = new Date(now);
-	const accepted = await db.transaction(async (tx) => {
-		const sessionIds = await mapSessions(tx as unknown as Db, userId, fresh);
-		const rows = await tx
-			.insert(schema.solves)
-			.values(
-				fresh.map((s) => ({
-					userId,
-					clientId: s.clientId,
-					eventId: s.eventId,
-					sessionId: s.sessionId ? (sessionIds.get(s.sessionId) ?? null) : null,
-					timeMs: s.timeMs,
-					penalty: s.penalty,
-					inspectionMs: s.inspectionMs ?? null,
-					scramble: s.scramble,
-					source: s.source,
-					ranked: false,
-					createdAt: new Date(s.createdAt),
-					syncedAt
-				}))
-			)
-			.onConflictDoNothing({ target: [schema.solves.userId, schema.solves.clientId] })
-			.returning({ clientId: schema.solves.clientId, eventId: schema.solves.eventId });
-		for (const eventId of new Set(rows.map((r) => r.eventId))) {
-			await recomputePbs(tx as unknown as Db, userId, eventId);
-		}
-		const inserted = rows.map((r) => r.clientId);
-		if (inserted.length) {
-			// The solve is back (an edit or an undo), so other devices must not delete it.
-			await tx
-				.delete(schema.solveDeletions)
-				.where(
-					and(
-						eq(schema.solveDeletions.userId, userId),
-						inArray(schema.solveDeletions.clientId, inserted)
-					)
-				);
-		}
-		return inserted;
-	});
+	const sessionIds = await mapSessions(db, userId, fresh);
+	const rows = await db
+		.insert(schema.solves)
+		.values(
+			fresh.map((s) => ({
+				userId,
+				clientId: s.clientId,
+				eventId: s.eventId,
+				sessionId: s.sessionId ? (sessionIds.get(s.sessionId) ?? null) : null,
+				timeMs: s.timeMs,
+				penalty: s.penalty,
+				inspectionMs: s.inspectionMs ?? null,
+				scramble: s.scramble,
+				source: s.source,
+				ranked: false,
+				createdAt: new Date(s.createdAt),
+				syncedAt
+			}))
+		)
+		.onConflictDoNothing({ target: [schema.solves.userId, schema.solves.clientId] })
+		.returning({ clientId: schema.solves.clientId, eventId: schema.solves.eventId });
+	for (const eventId of new Set(rows.map((r) => r.eventId))) {
+		await refreshEvent(db, userId, eventId);
+	}
+	const accepted = rows.map((r) => r.clientId);
+	if (accepted.length) {
+		// The solve is back (an edit or an undo), so other devices must not delete it.
+		await db
+			.delete(schema.solveDeletions)
+			.where(
+				and(
+					eq(schema.solveDeletions.userId, userId),
+					inArray(schema.solveDeletions.clientId, accepted)
+				)
+			);
+	}
 	const acceptedSet = new Set(accepted);
 	return { ok: true, accepted, duplicates: ids.filter((id) => !acceptedSet.has(id)) };
 }
@@ -173,18 +204,21 @@ const PB_WINDOWS = [
 	['ao12', 12]
 ] as const;
 
-/** Rebuilds the user's `ok` PB history for one event from the stored solves. */
-export async function recomputePbs(db: Db, userId: string, eventId: string): Promise<void> {
-	const rows = await db
-		.select({
-			id: schema.solves.id,
-			timeMs: schema.solves.timeMs,
-			penalty: schema.solves.penalty,
-			createdAt: schema.solves.createdAt
-		})
-		.from(schema.solves)
-		.where(and(eq(schema.solves.userId, userId), eq(schema.solves.eventId, eventId)))
-		.orderBy(asc(schema.solves.createdAt), asc(schema.solves.id));
+/** After solves of an event changed: rebuilds its PB history and bests from the stored solves. */
+export async function refreshEvent(db: Db, userId: string, eventId: string): Promise<void> {
+	// Read once for both: a member can have tens of thousands of solves.
+	const rows = await solvesForBests(db, userId, eventId);
+	await savePbs(db, userId, eventId, rows);
+	await saveBests(db, userId, eventId, rows);
+}
+
+/** Replaces the user's `ok` PB history for one event. */
+async function savePbs(
+	db: Db,
+	userId: string,
+	eventId: string,
+	rows: Awaited<ReturnType<typeof solvesForBests>>
+): Promise<void> {
 	const times = rows.map(effectiveTime);
 
 	await db
@@ -214,30 +248,35 @@ export async function recomputePbs(db: Db, userId: string, eventId: string): Pro
 }
 
 /** Deletes own solves and leaves a tombstone for each, so other devices drop them too. */
-export async function deleteSolves(db: Db, userId: string, clientIds: string[]): Promise<string[]> {
-	return db.transaction(async (tx) => {
-		const rows = await tx
-			.delete(schema.solves)
-			.where(and(eq(schema.solves.userId, userId), inArray(schema.solves.clientId, clientIds)))
-			.returning({ clientId: schema.solves.clientId, eventId: schema.solves.eventId });
-		for (const eventId of new Set(rows.map((r) => r.eventId))) {
-			await recomputePbs(tx as unknown as Db, userId, eventId);
-		}
-		if (rows.length) {
-			// Written last and timed here, so the timestamp is close to the commit. A JS Date keeps
-			// it at milliseconds, which is what the pull cursor compares.
-			const deletedAt = new Date();
-			const ids = rows.map((r) => r.clientId);
-			const d = schema.solveDeletions;
-			// Replace, so a cursor already past an old tombstone sees the new id and time.
-			await tx.delete(d).where(and(eq(d.userId, userId), inArray(d.clientId, ids)));
-			await tx
-				.insert(d)
-				.values(ids.map((clientId) => ({ userId, clientId, deletedAt })))
-				.onConflictDoUpdate({ target: [d.userId, d.clientId], set: { deletedAt } });
-		}
-		return rows.map((r) => r.clientId);
-	});
+export function deleteSolves(db: Db, userId: string, clientIds: string[]): Promise<DeleteResult> {
+	return inTurn(userId, () => locked(db, userId, (tx) => remove(tx, userId, clientIds))).then(
+		(deleted) => ({ ok: true, deleted }) as const,
+		busyOr
+	);
+}
+
+async function remove(db: Db, userId: string, clientIds: string[]): Promise<string[]> {
+	const rows = await db
+		.delete(schema.solves)
+		.where(and(eq(schema.solves.userId, userId), inArray(schema.solves.clientId, clientIds)))
+		.returning({ clientId: schema.solves.clientId, eventId: schema.solves.eventId });
+	for (const eventId of new Set(rows.map((r) => r.eventId))) {
+		await refreshEvent(db, userId, eventId);
+	}
+	if (rows.length) {
+		// Written last and timed here, so the timestamp is close to the commit. A JS Date keeps
+		// it at milliseconds, which is what the pull cursor compares.
+		const deletedAt = new Date();
+		const ids = rows.map((r) => r.clientId);
+		const d = schema.solveDeletions;
+		// Replace, so a cursor already past an old tombstone sees the new id and time.
+		await db.delete(d).where(and(eq(d.userId, userId), inArray(d.clientId, ids)));
+		await db
+			.insert(d)
+			.values(ids.map((clientId) => ({ userId, clientId, deletedAt })))
+			.onConflictDoUpdate({ target: [d.userId, d.clientId], set: { deletedAt } });
+	}
+	return rows.map((r) => r.clientId);
 }
 
 export interface PulledSolve extends ClientSolve {

@@ -6,8 +6,8 @@
 		event,
 		type
 	}: {
-		current: 'ph' | 'world' | 'records';
-		/** Kept when switching between the Philippines and the world. */
+		current: 'ph' | 'world' | 'records' | 'friends';
+		/** Kept when switching between the Philippines, the world and friends. */
 		event?: string;
 		type?: string;
 	} = $props();
@@ -17,7 +17,12 @@
 	const tabs = $derived([
 		{ id: 'ph', label: 'Philippines', href: official + (kept && `?${kept}`) },
 		{ id: 'world', label: 'World', href: `${official}?scope=world${kept && `&${kept}`}` },
-		{ id: 'records', label: 'Records', href: resolve('/leaderboards/records') }
+		{ id: 'records', label: 'Records', href: resolve('/leaderboards/records') },
+		{
+			id: 'friends',
+			label: 'Friends',
+			href: resolve('/leaderboards/friends') + (kept && `?${kept}`)
+		}
 	]);
 </script>
 

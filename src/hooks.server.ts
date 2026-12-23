@@ -2,11 +2,13 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { eq } from 'drizzle-orm';
 import { building } from '$app/env';
+import { withNext } from '#lib/next.ts';
 import { getAuth } from '#lib/server/auth.ts';
 import { getDb, schema } from '#lib/server/db/index.ts';
 import { isFresh } from '#lib/server/session.ts';
 import {
 	isCrossSiteForm,
+	isFriendsRoute,
 	needsOnboardingRedirect,
 	needsRestoreRedirect,
 	withHeaders
@@ -63,7 +65,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 				event.locals.profile = profile ?? null;
 			}
 			const profile = event.locals.profile;
-			if (!profile && needsOnboardingRedirect(path)) return redirectTo('/welcome');
+			if (!profile && needsOnboardingRedirect(path)) return redirectTo(withNext('/welcome', path));
 			if (profile?.status === 'deleted' && needsRestoreRedirect(path)) {
 				return redirectTo('/me/restore');
 			}
@@ -79,5 +81,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const response = auth
 		? await svelteKitHandler({ auth, event, resolve: render, building })
 		: await render(event);
-	return withHeaders(response);
+	const answer = withHeaders(response);
+	if (isFriendsRoute(event.route.id)) answer.headers.set('cache-control', 'private, no-store');
+	return answer;
 };

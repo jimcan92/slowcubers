@@ -1,5 +1,6 @@
 import { and, asc, eq, gt } from 'drizzle-orm';
 import { schema, type Db } from '../db/index.ts';
+import { exportFriends } from '../friends.ts';
 
 const PAGE = 1000;
 
@@ -81,6 +82,19 @@ export async function exportSummary(db: Db, userId: string) {
 		.from(schema.personalBests)
 		.where(eq(schema.personalBests.userId, userId))
 		.orderBy(asc(schema.personalBests.achievedAt));
+	const mb = schema.memberBests;
+	const memberBests = await db
+		.select({
+			eventId: mb.eventId,
+			singleMs: mb.singleMs,
+			singleAt: mb.singleAt,
+			ao5Ms: mb.ao5Ms,
+			ao5At: mb.ao5At,
+			ao12Ms: mb.ao12Ms,
+			ao12At: mb.ao12At
+		})
+		.from(mb)
+		.where(eq(mb.userId, userId));
 	const wcaLinks = await db
 		.select({
 			wcaId: schema.wcaLinks.wcaId,
@@ -115,6 +129,7 @@ export async function exportSummary(db: Db, userId: string) {
 		})
 		.from(schema.dataRequests)
 		.where(eq(schema.dataRequests.userId, userId));
+	const friends = await exportFriends(db, userId);
 	return {
 		user,
 		profile: profile ?? null,
@@ -122,9 +137,11 @@ export async function exportSummary(db: Db, userId: string) {
 		consents,
 		practiceSessions,
 		personalBests,
+		memberBests,
 		wcaLinks,
 		listings,
 		reports,
+		...friends,
 		dataRequests
 	};
 }

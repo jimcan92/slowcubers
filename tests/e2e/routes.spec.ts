@@ -9,6 +9,7 @@ const PUBLIC = [
 	'/leaderboards/official',
 	'/leaderboards/official?scope=world',
 	'/leaderboards/records',
+	'/leaderboards/friends',
 	'/store',
 	'/store/123',
 	'/privacy',
@@ -19,6 +20,9 @@ const PUBLIC = [
 ];
 
 const PROTECTED = [
+	'/friends',
+	'/friends/someone',
+	'/friends/add/AbCdEfGhIjKlMnOpQrStUv-_',
 	'/me/settings',
 	'/me/wca',
 	'/me/data',

@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { and, eq, inArray, isNotNull, lt, ne, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
 import { schema, type Db } from '../db/index.ts';
 import { audit } from '../audit.ts';
+import { expireRequests } from '../friend-expiry.ts';
 
 export const RESTORE_DAYS = 7;
 export const EXPIRED_LISTING_DAYS = 90;
@@ -17,7 +18,7 @@ export function confirmationCode(): string {
 type DeleteKind = 'delete' | 'fb_delete';
 
 /**
- * Soft-deletes an account: profile hidden, listings hidden, WCA unlinked, every session revoked.
+ * Soft-deletes an account: profile hidden (from friends too, by its status), listings hidden, WCA unlinked, every session revoked.
  * Everything is purged by the purge job after RESTORE_DAYS unless the member restores it.
  */
 export async function softDeleteAccount(
@@ -32,6 +33,9 @@ export async function softDeleteAccount(
 			.update(schema.profiles)
 			.set({
 				status: 'deleted',
+				// Deleting again (Facebook may ask too) must not overwrite it with 'deleted'.
+				statusBeforeDeletion: sql`case when ${schema.profiles.status} = 'deleted'
+					then ${schema.profiles.statusBeforeDeletion} else ${schema.profiles.status} end`,
 				deletedAt: now,
 				purgeAfter: new Date(now.getTime() + RESTORE_DAYS * DAY_MS)
 			})
@@ -64,7 +68,10 @@ export async function softDeleteAccount(
 
 export type RestoreResult = 'restored' | 'not_deleted' | 'expired';
 
-/** Undo a soft delete within RESTORE_DAYS. Listings stay hidden; WCA must be claimed again. */
+/**
+ * Undo a soft delete within RESTORE_DAYS. Listings stay hidden; WCA must be claimed again.
+ * A ban or a limit that has not ended comes back too.
+ */
 export async function restoreAccount(
 	db: Db,
 	userId: string,
@@ -77,10 +84,19 @@ export async function restoreAccount(
 		.where(eq(schema.profiles.userId, userId));
 	if (!profile || profile.status !== 'deleted') return 'not_deleted';
 	if (!profile.purgeAfter || profile.purgeAfter <= now) return 'expired';
+	const { statusBeforeDeletion, limitedUntil } = profile;
+	const limitOver = statusBeforeDeletion === 'limited' && !!limitedUntil && limitedUntil <= now;
 	await db.transaction(async (tx) => {
 		await tx
 			.update(schema.profiles)
-			.set({ status: 'active', deletedAt: null, purgeAfter: null })
+			.set({
+				// Null: deleted before the status was kept.
+				status: limitOver ? 'active' : (statusBeforeDeletion ?? 'active'),
+				limitedUntil: limitOver ? null : limitedUntil,
+				statusBeforeDeletion: null,
+				deletedAt: null,
+				purgeAfter: null
+			})
 			.where(eq(schema.profiles.userId, userId));
 		await tx
 			.update(schema.dataRequests)
@@ -112,6 +128,8 @@ export interface PurgeResult {
 	/** Audit rows kept without their hashed IP. */
 	clearedAuditIps: number;
 	deletedAuditRows: number;
+	/** What went wrong without stopping the rest. The next run tries it again. */
+	failures: string[];
 }
 
 type RetentionResult = Pick<
@@ -158,16 +176,28 @@ async function applyRetention(db: Db, now: Date): Promise<RetentionResult> {
 	};
 }
 
+/** drizzle wraps the error of Postgres, which says what happened. */
+function reason(e: unknown): string {
+	while (e instanceof Error && e.cause) e = e.cause;
+	return e instanceof Error ? e.message : String(e);
+}
+
 /**
  * Hard-deletes accounts past `purge_after` (every row that references the user goes with the
  * `user` row through ON DELETE CASCADE / SET NULL) and expired listings older than 90 days.
  * Appeals (no FK) are deleted too. `mod_actions`, `audit_log` and `data_requests` keep the bare user id as abuse/legal records.
+ * Friend requests nobody accepted go after REQUEST_DAYS.
  * Sessions and the audit log are trimmed to the periods promised on /privacy.
  * Returns the storage paths of deleted photos so the caller can remove the files.
  */
 export async function purge(db: Db, now = new Date()): Promise<PurgeResult> {
 	// First, so a failure here cannot lose the photo paths of accounts already deleted below.
 	const retention = await applyRetention(db, now);
+	const failures: string[] = [];
+	// Accounts must be erased whatever happens here.
+	await db
+		.transaction((tx) => expireRequests(tx as unknown as Db, now))
+		.catch((e) => failures.push(`friend requests did not expire: ${reason(e)}`));
 
 	const due = await db
 		.select({ userId: schema.profiles.userId })
@@ -224,5 +254,5 @@ export async function purge(db: Db, now = new Date()): Promise<PurgeResult> {
 		photoPaths.push(...photos.map((p) => p.path));
 		await db.delete(schema.listings).where(inArray(schema.listings.id, ids));
 	}
-	return { users, photoPaths, expiredListings: old.length, ...retention };
+	return { users, photoPaths, expiredListings: old.length, ...retention, failures };
 }
