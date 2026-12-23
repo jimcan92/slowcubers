@@ -106,6 +106,13 @@ describe('TimerState', () => {
 });
 
 describe('records over all sessions', () => {
+	// Tests are quicker than people: without this, solves share a millisecond and have no order.
+	beforeEach(() => {
+		let ms = Date.now();
+		vi.spyOn(Date, 'now').mockImplementation(() => ++ms);
+	});
+	afterEach(() => void vi.restoreAllMocks());
+
 	const add = (t: TimerState, ms: number) =>
 		t.addSolve({ timeMs: ms, penalty: 'none', inspectionMs: null }, 'R');
 	const known = (t: TimerState) => vi.waitFor(() => expect(t.others).toBeDefined());

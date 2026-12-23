@@ -104,7 +104,7 @@
 	</div>
 {/snippet}
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:gap-3">
 	<div class="flex flex-wrap items-center gap-2">
 		<h1 class="mr-auto text-2xl font-bold">Stats</h1>
 		<EventPicker value={timer.eventId} onchange={changeEvent} />
@@ -153,9 +153,11 @@
 			</div>
 		</section>
 
-		<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+		<div
+			class="grid grid-cols-1 items-start gap-4 lg:min-h-80 lg:flex-1 lg:grid-cols-2 lg:grid-rows-1"
+		>
 			<!-- Phones read the charts first; desktop has the solves at the left. -->
-			<div class="flex min-w-0 flex-col gap-4 lg:order-last">
+			<div class="flex min-w-0 flex-col gap-4 lg:order-last lg:max-h-full lg:overflow-y-auto">
 				{#if solves.length > 1}
 					<section
 						aria-labelledby="trend-title"
@@ -183,73 +185,76 @@
 
 			<section
 				aria-labelledby="solves-title"
-				class="@container flex min-w-0 flex-col gap-2 rounded-box border border-base-300 py-3"
+				class="@container flex min-w-0 flex-col gap-2 rounded-box border border-base-300 py-3 max-lg:max-h-[75dvh] lg:max-h-full"
 			>
 				<h2 id="solves-title" class="px-3 text-lg font-semibold">Solves</h2>
-				<div class="overflow-x-auto">
-					<table class="table table-sm" data-testid="solve-list">
-						<thead>
-							<tr>
-								<th scope="col">#</th>
-								<th scope="col">Result</th>
-								<th scope="col" class="hidden @lg:table-cell">Scramble</th>
-								<th scope="col" class="hidden @2xl:table-cell">When</th>
-								<th scope="col"><span class="sr-only">Actions</span></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each shown as s, i (s.clientId)}
-								{@const n = newest.length - pageNo * PAGE - i}
+				<!-- A new list starts at its top. -->
+				{#key `${timer.eventId} ${all || timer.sessionId} ${pageNo}`}
+					<div class="min-h-0 overflow-auto">
+						<table class="table table-sm table-pin-rows" data-testid="solve-list">
+							<thead>
 								<tr>
-									<td class="text-base-content/70">{n}</td>
-									<td>
-										<button
-											type="button"
-											class="-mx-2 cursor-pointer whitespace-nowrap rounded-field px-2 py-1 font-mono font-semibold tabular-nums hover:bg-base-300"
-											aria-label="Solve {n}: {formatSolve(timer.eventId, s)}"
-											aria-haspopup="dialog"
-											onclick={() => (ui.solve = s.clientId)}
-										>
-											{formatSolve(timer.eventId, s)}
-										</button>
-										{#if s.source === 'manual'}<span class="badge badge-ghost badge-sm">
-												manual
-											</span>{/if}
-									</td>
-									<!-- Takes the width that is left, and no more. -->
-									<td
-										class="hidden w-full max-w-0 truncate font-mono text-xs @lg:table-cell"
-										title={s.scramble}
-									>
-										{s.scramble}
-									</td>
-									<td class="hidden whitespace-nowrap @2xl:table-cell">{when(s.createdAt)}</td>
-									<td>
-										<div class="flex justify-end gap-1">
-											<button
-												type="button"
-												class="btn btn-ghost btn-xs"
-												onclick={() => (editing = s)}
-											>
-												Edit<span class="sr-only"> solve {n}</span>
-											</button>
-											<button
-												type="button"
-												class="btn btn-ghost btn-xs"
-												onclick={() => {
-													deleting = s;
-													confirmOpen = true;
-												}}
-											>
-												Delete<span class="sr-only"> solve {n}</span>
-											</button>
-										</div>
-									</td>
+									<th scope="col">#</th>
+									<th scope="col">Result</th>
+									<th scope="col" class="hidden @lg:table-cell">Scramble</th>
+									<th scope="col" class="hidden @2xl:table-cell">When</th>
+									<th scope="col"><span class="sr-only">Actions</span></th>
 								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+							</thead>
+							<tbody>
+								{#each shown as s, i (s.clientId)}
+									{@const n = newest.length - pageNo * PAGE - i}
+									<tr>
+										<td class="text-base-content/70">{n}</td>
+										<td>
+											<button
+												type="button"
+												class="-mx-2 cursor-pointer whitespace-nowrap rounded-field px-2 py-1 font-mono font-semibold tabular-nums hover:bg-base-300"
+												aria-label="Solve {n}: {formatSolve(timer.eventId, s)}"
+												aria-haspopup="dialog"
+												onclick={() => (ui.solve = s.clientId)}
+											>
+												{formatSolve(timer.eventId, s)}
+											</button>
+											{#if s.source === 'manual'}<span class="badge badge-ghost badge-sm">
+													manual
+												</span>{/if}
+										</td>
+										<!-- Takes the width that is left, and no more. -->
+										<td
+											class="hidden w-full max-w-0 truncate font-mono text-xs @lg:table-cell"
+											title={s.scramble}
+										>
+											{s.scramble}
+										</td>
+										<td class="hidden whitespace-nowrap @2xl:table-cell">{when(s.createdAt)}</td>
+										<td>
+											<div class="flex justify-end gap-1">
+												<button
+													type="button"
+													class="btn btn-ghost btn-xs"
+													onclick={() => (editing = s)}
+												>
+													Edit<span class="sr-only"> solve {n}</span>
+												</button>
+												<button
+													type="button"
+													class="btn btn-ghost btn-xs"
+													onclick={() => {
+														deleting = s;
+														confirmOpen = true;
+													}}
+												>
+													Delete<span class="sr-only"> solve {n}</span>
+												</button>
+											</div>
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/key}
 				{#if pages > 1}
 					<nav class="join self-center" aria-label="Solve pages">
 						<button

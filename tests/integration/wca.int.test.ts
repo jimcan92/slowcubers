@@ -12,7 +12,7 @@ import {
 	fileWcaDispute,
 	resolveWcaDispute
 } from '../../src/lib/server/wca/links.ts';
-import { officialRanking } from '../../src/lib/server/wca/official.ts';
+import { myRanking, officialRanking } from '../../src/lib/server/wca/official.ts';
 import { RECORDS_JOB, recordsPage, runWcaRecords } from '../../src/lib/server/wca/records.ts';
 import { removeRecordVideo, setRecordVideo } from '../../src/lib/server/wca/videos.ts';
 import { GET as claimGET } from '../../src/routes/me/wca/claim/+server.ts';
@@ -801,6 +801,72 @@ describe('official data on profiles and the official board', () => {
 			page: 99
 		});
 		expect(bad.query).toEqual({ scope: 'ph', event: '333', type: 'single', page: 1 });
+	});
+
+	it('a member with a WCA ID sees their own rank, others see none', async () => {
+		await importFixture();
+		await runWcaRecords({ db });
+		const load = async (locals: unknown) =>
+			(
+				(await run(
+					officialLoad,
+					ev('http://app.test/leaderboards/official', locals as never, jar())
+				)) as { data: { me: unknown; records: { scope: string }[] } }
+			).data;
+		const a = await member('ranked');
+		expect((await load(a.locals)).me).toBeNull();
+		await claim(a.locals, 'wca_id=2016SANT02');
+		const mine = await load(a.locals);
+		expect(mine.me).toMatchObject({ wcaId: '2016SANT02', result: '9.41', phRank: 2, page: 1 });
+		expect(mine.records.map((r) => r.scope)).toEqual(['world', 'asia', 'ph']);
+		expect((await load({ user: null, session: null, profile: null })).me).toBeNull();
+
+		// From another country: only a world rank.
+		const f = await member('foreign');
+		await claimWcaId(db, f.userId, { id: 8, wcaId: '2016FORE01', name: '', countryIso2: 'US' });
+		const q = { event: '333', type: 'single', page: 1 } as const;
+		expect(await myRanking(db, f.userId, { ...q, scope: 'ph' })).toMatchObject({
+			phRank: null,
+			worldRank: 1,
+			page: null
+		});
+		expect(await myRanking(db, f.userId, { ...q, scope: 'world' })).toMatchObject({ page: 1 });
+		// No results at all.
+		const n = await member('newcomer');
+		await claimWcaId(db, n.userId, { id: 7, wcaId: '2026NEWC01', name: '', countryIso2: 'PH' });
+		expect(await myRanking(db, n.userId, { ...q, scope: 'ph' })).toMatchObject({
+			result: null,
+			page: null
+		});
+	});
+
+	it('my page is the one the ranking shows me on, also among equal ranks', async () => {
+		await importFixture();
+		const people = Array.from({ length: 70 }, (_, i) => ({
+			wcaId: `2024TIED${String(i).padStart(2, '0')}`,
+			name: `Tied ${i}`,
+			countryId: 'Philippines',
+			exportDate: '2026-12-10'
+		}));
+		await db.insert(schema.wcaPersons).values(people);
+		await db.insert(schema.wcaRanks).values(
+			people.map((p) => ({
+				wcaId: p.wcaId,
+				eventId: '333',
+				bestSingle: 9999,
+				countryRankSingle: 500,
+				worldRankSingle: 90_000,
+				exportDate: p.exportDate
+			}))
+		);
+		for (const [i, wcaId] of ['2024TIED29', '2024TIED30', '2024TIED69'].entries()) {
+			const m = await member(`tied_${i}`);
+			await claimWcaId(db, m.userId, { id: 20 + i, wcaId, name: '', countryIso2: 'PH' });
+			const q = { scope: 'ph', event: '333', type: 'single', page: 1 } as const;
+			const { page } = (await myRanking(db, m.userId, q))!;
+			const shown = await officialRanking(db, { ...q, page: page! });
+			expect(shown.rows.map((r) => r.wcaId)).toContain(wcaId);
+		}
 	});
 
 	it('the world board shows ranks 1 to 1,000 with countries', async () => {
