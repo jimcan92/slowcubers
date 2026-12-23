@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { schema, type Db } from '../../src/lib/server/db/index.ts';
 import { actions as dataActions } from '../../src/routes/me/data/+page.server.ts';
 import { GET as exportGET } from '../../src/routes/me/data/export.json/+server.ts';
@@ -10,6 +10,8 @@ import { load as statusLoad } from '../../src/routes/data-deletion/+page.server.
 import { load as profileLoad } from '../../src/routes/u/[handle]/+page.server.ts';
 import { POST as syncPOST } from '../../src/routes/api/solves/sync/+server.ts';
 import {
+	AUDIT_RETENTION_DAYS,
+	IP_RETENTION_DAYS,
 	purge,
 	restoreAccount,
 	softDeleteAccount
@@ -374,6 +376,91 @@ describe('purge job', () => {
 		expect(result.expiredListings).toBe(1);
 		expect(await countWhere(db, 'user', 'id', me.userId)).toBe(1);
 		expect(await countWhere(db, 'listings', 'seller_id', seller.userId)).toBe(1);
+	});
+});
+
+describe('purge job: retention', () => {
+	const now = new Date('2026-06-01T00:00:00Z');
+	const at = (days: number, ms = 0) => new Date(now.getTime() - days * DAY + ms);
+
+	it('deletes only sessions that have expired', async () => {
+		const { userId } = await login({ email: 'se@test.invalid' });
+		await db.delete(schema.session);
+		const row = (id: string, expiresAt: Date) => ({
+			id,
+			token: id,
+			userId,
+			expiresAt,
+			createdAt: at(1),
+			ipAddress: 'hash',
+			userAgent: 'UA'
+		});
+		await db
+			.insert(schema.session)
+			.values([row('past', at(0, -1)), row('edge', now), row('live', at(0, 1))]);
+
+		const result = await purge(db, now);
+		expect(result).toMatchObject({ expiredSessions: 1, clearedSessions: 0 });
+		const left = await db.select().from(schema.session).orderBy(asc(schema.session.id));
+		expect(left.map((s) => [s.id, s.ipAddress, s.userAgent])).toEqual([
+			['edge', 'hash', 'UA'],
+			['live', 'hash', 'UA']
+		]);
+	});
+
+	it('clears IP and browser type on live sessions older than 90 days', async () => {
+		const { userId } = await login({ email: 'si@test.invalid' });
+		await db.delete(schema.session);
+		const row = (id: string, createdAt: Date, ipAddress: string | null = 'hash') => ({
+			id,
+			token: id,
+			userId,
+			expiresAt: at(-5),
+			createdAt,
+			ipAddress,
+			userAgent: 'UA'
+		});
+		await db
+			.insert(schema.session)
+			.values([
+				row('a-old', at(IP_RETENTION_DAYS, -1)),
+				row('b-old-no-ip', at(IP_RETENTION_DAYS, -1), null),
+				row('c-edge', at(IP_RETENTION_DAYS)),
+				row('d-new', at(IP_RETENTION_DAYS, 1))
+			]);
+
+		expect(await purge(db, now)).toMatchObject({ expiredSessions: 0, clearedSessions: 2 });
+		const left = await db.select().from(schema.session).orderBy(asc(schema.session.id));
+		expect(left.map((s) => [s.id, s.ipAddress, s.userAgent])).toEqual([
+			['a-old', null, null],
+			['b-old-no-ip', null, null],
+			['c-edge', 'hash', 'UA'],
+			['d-new', 'hash', 'UA']
+		]);
+		expect(await purge(db, now)).toMatchObject({ clearedSessions: 0 });
+	});
+
+	it('clears audit IP hashes after 90 days and deletes audit rows after a year', async () => {
+		await db.delete(schema.auditLog);
+		const row = (action: string, createdAt: Date) => ({ action, createdAt, ipHash: 'hash' });
+		await db
+			.insert(schema.auditLog)
+			.values([
+				row('year-old', at(AUDIT_RETENTION_DAYS, -1)),
+				row('year-edge', at(AUDIT_RETENTION_DAYS)),
+				row('ip-old', at(IP_RETENTION_DAYS, -1)),
+				row('ip-edge', at(IP_RETENTION_DAYS)),
+				row('ip-new', at(IP_RETENTION_DAYS, 1))
+			]);
+
+		expect(await purge(db, now)).toMatchObject({ clearedAuditIps: 2, deletedAuditRows: 1 });
+		const left = await db.select().from(schema.auditLog).orderBy(asc(schema.auditLog.id));
+		expect(left.map((r) => [r.action, r.ipHash])).toEqual([
+			['year-edge', null],
+			['ip-old', null],
+			['ip-edge', 'hash'],
+			['ip-new', 'hash']
+		]);
 	});
 });
 

@@ -1,10 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { and, eq, inArray, isNotNull, lt, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, ne, or } from 'drizzle-orm';
 import { schema, type Db } from '../db/index.ts';
 import { audit } from '../audit.ts';
 
 export const RESTORE_DAYS = 7;
 export const EXPIRED_LISTING_DAYS = 90;
+/** Promised on /privacy: hashed IP and browser type 90 days, audit log 1 year. */
+export const IP_RETENTION_DAYS = 90;
+export const AUDIT_RETENTION_DAYS = 365;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function confirmationCode(): string {
@@ -103,15 +106,69 @@ export interface PurgeResult {
 	users: string[];
 	photoPaths: string[];
 	expiredListings: number;
+	expiredSessions: number;
+	/** Live sessions whose hashed IP and browser type were cleared. */
+	clearedSessions: number;
+	/** Audit rows kept without their hashed IP. */
+	clearedAuditIps: number;
+	deletedAuditRows: number;
+}
+
+type RetentionResult = Pick<
+	PurgeResult,
+	'expiredSessions' | 'clearedSessions' | 'clearedAuditIps' | 'deletedAuditRows'
+>;
+
+/** Applies the retention periods for sessions and the audit log. */
+async function applyRetention(db: Db, now: Date): Promise<RetentionResult> {
+	const ipCutoff = new Date(now.getTime() - IP_RETENTION_DAYS * DAY_MS);
+	const auditCutoff = new Date(now.getTime() - AUDIT_RETENTION_DAYS * DAY_MS);
+	const { session, auditLog } = schema;
+
+	const expired = await db
+		.delete(session)
+		.where(lt(session.expiresAt, now))
+		.returning({ id: session.id });
+	// A session in regular use keeps being extended, so it can outlive the IP retention.
+	const cleared = await db
+		.update(session)
+		.set({ ipAddress: null, userAgent: null })
+		.where(
+			and(
+				lt(session.createdAt, ipCutoff),
+				or(isNotNull(session.ipAddress), isNotNull(session.userAgent))
+			)
+		)
+		.returning({ id: session.id });
+	const deletedAudit = await db
+		.delete(auditLog)
+		.where(lt(auditLog.createdAt, auditCutoff))
+		.returning({ id: auditLog.id });
+	const clearedAudit = await db
+		.update(auditLog)
+		.set({ ipHash: null })
+		.where(and(lt(auditLog.createdAt, ipCutoff), isNotNull(auditLog.ipHash)))
+		.returning({ id: auditLog.id });
+
+	return {
+		expiredSessions: expired.length,
+		clearedSessions: cleared.length,
+		clearedAuditIps: clearedAudit.length,
+		deletedAuditRows: deletedAudit.length
+	};
 }
 
 /**
  * Hard-deletes accounts past `purge_after` (every row that references the user goes with the
  * `user` row through ON DELETE CASCADE / SET NULL) and expired listings older than 90 days.
  * Appeals (no FK) are deleted too. `mod_actions`, `audit_log` and `data_requests` keep the bare user id as abuse/legal records.
+ * Sessions and the audit log are trimmed to the periods promised on /privacy.
  * Returns the storage paths of deleted photos so the caller can remove the files.
  */
 export async function purge(db: Db, now = new Date()): Promise<PurgeResult> {
+	// First, so a failure here cannot lose the photo paths of accounts already deleted below.
+	const retention = await applyRetention(db, now);
+
 	const due = await db
 		.select({ userId: schema.profiles.userId })
 		.from(schema.profiles)
@@ -167,5 +224,5 @@ export async function purge(db: Db, now = new Date()): Promise<PurgeResult> {
 		photoPaths.push(...photos.map((p) => p.path));
 		await db.delete(schema.listings).where(inArray(schema.listings.id, ids));
 	}
-	return { users, photoPaths, expiredListings: old.length };
+	return { users, photoPaths, expiredListings: old.length, ...retention };
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily: SlowCubers database backup (before the 03:30 purge)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Manila
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

@@ -1,4 +1,5 @@
-// Hard-delete accounts past their 7-day restore window and expired listings older than 90 days.
+// Hard-delete accounts past their 7-day restore window and expired listings older than 90 days;
+// trim sessions, hashed IPs and the audit log to the retention periods on /privacy.
 // Usage: DATABASE_URL=... tsx scripts/jobs/purge.ts
 import { unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -30,7 +31,9 @@ async function main() {
 			await removeLocalPhotos(result.photoPaths);
 		console.log(
 			`purge: ${result.users.length} accounts, ${result.expiredListings} expired listings, ` +
-				`${result.photoPaths.length} photos`
+				`${result.photoPaths.length} photos, ${result.expiredSessions} expired sessions, ` +
+				`${result.clearedSessions} session IPs cleared, ` +
+				`${result.clearedAuditIps} audit IPs cleared, ${result.deletedAuditRows} old audit rows`
 		);
 	} finally {
 		await handle.close();

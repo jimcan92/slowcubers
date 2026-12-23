@@ -6,7 +6,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { getRequestEvent } from '$app/server';
 import { env } from './env.ts';
 import { getDb, schema, type Db } from './db/index.ts';
-import { audit, clientIp } from './audit.ts';
+import { audit, clientIp, hashIp } from './audit.ts';
 
 const DEV_SECRET = 'slowcubers-dev-secret-not-for-production-0123456789';
 
@@ -108,6 +108,13 @@ function createAuth(db: Db) {
 			ipAddress: { ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'] }
 		},
 		databaseHooks: {
+			session: {
+				create: {
+					// Only the hash is kept. Better Auth sets ipAddress here and nowhere else (a refresh
+					// writes expiresAt/updatedAt only); rate limiting reads the request, not this column.
+					before: async (session) => ({ data: { ipAddress: hashIp(session.ipAddress) } })
+				}
+			},
 			account: {
 				create: {
 					after: async (account, ctx) => {
