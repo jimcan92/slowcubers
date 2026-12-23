@@ -39,6 +39,13 @@ describe('AppNav', () => {
 		expect(active[0].textContent?.trim()).toBe(label);
 	});
 
+	it('shows a spinner on the marked item while its page loads', () => {
+		render(AppNav, { pathname: '/me/settings', loggedIn: true, loading: true });
+		const spinners = document.querySelectorAll('.loading');
+		expect(spinners).toHaveLength(1);
+		expect(spinners[0].closest('a')).toBe(screen.getByRole('link', { name: 'Me' }));
+	});
+
 	it('does not mark Timer for other pages', () => {
 		render(AppNav, { pathname: '/privacy' });
 		expect(current()).toHaveLength(0);

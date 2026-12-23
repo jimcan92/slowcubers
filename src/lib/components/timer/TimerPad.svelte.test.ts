@@ -145,6 +145,34 @@ describe('TimerPad', () => {
 		fireEvent.pointerUp(document.body, { pointerType: 'touch', pointerId: 2 });
 	});
 
+	it('the tap that stops the timer does not click what is under it', () => {
+		const { solves, button } = setup({ inspection: false, touch: true });
+		const best = document.createElement('button');
+		const clicked = vi.fn();
+		best.addEventListener('click', clicked);
+		document.body.append(best);
+		const finger = { pointerType: 'touch', pointerId: 1, isPrimary: true };
+
+		fireEvent.pointerDown(button, finger);
+		advance(300);
+		fireEvent.pointerUp(button, finger);
+		advance(1000);
+		fireEvent.pointerDown(button, finger);
+		// The other hand lands a moment later.
+		fireEvent.pointerDown(document.body, { ...finger, pointerId: 2, isPrimary: false });
+		fireEvent.pointerUp(button, finger);
+		fireEvent.click(best, { detail: 1 });
+		expect(solves).toHaveLength(1);
+		expect(clicked).not.toHaveBeenCalled();
+
+		// The next tap works as usual.
+		fireEvent.pointerDown(best, finger);
+		fireEvent.pointerUp(best, finger);
+		fireEvent.click(best, { detail: 1 });
+		expect(clicked).toHaveBeenCalledOnce();
+		best.remove();
+	});
+
 	it('ignores right clicks', () => {
 		const { button } = setup({ inspection: false });
 		fireEvent.pointerDown(button, { pointerType: 'mouse', button: 2 });

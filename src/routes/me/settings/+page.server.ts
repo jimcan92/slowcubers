@@ -28,6 +28,12 @@ async function member(locals: App.Locals) {
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const { db, user, session, profile } = await member(locals);
+	// Together: the database is remote, so each wait in a row delays the page.
+	const [place, wcaLink, accounts] = await Promise.all([
+		pickerState(db, profile.psgcCode),
+		activeLinkFor(db, user.id),
+		linkedAccounts(db, user.id)
+	]);
 	return {
 		profile: {
 			handle: profile.handle,
@@ -39,10 +45,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 			minor: profile.ageBracket === '13_17',
 			notice: profile.notice
 		},
-		place: await pickerState(db, profile.psgcCode),
+		place,
 		countries: countryOptions(),
-		wcaId: (await activeLinkFor(db, user.id))?.wcaId ?? null,
-		accounts: await linkedAccounts(db, user.id),
+		wcaId: wcaLink?.wcaId ?? null,
+		accounts,
 		providers: getFeatures().providers,
 		fresh: isFresh(session),
 		freshUntil: freshUntil(session)

@@ -90,6 +90,31 @@ async function keyboardSolve(page: Page, ms: number) {
 	await expect(label(page)).toHaveText(/^Done/);
 }
 
+test('the tap that stops the timer does not open the stat under it', async ({ page }) => {
+	test.skip(!isPhone(page), 'touch screens only');
+	await open(page, { inspection: false });
+	await keyboardSolve(page, 2000);
+	const best = page.getByTestId('quick-stats').getByRole('button', { name: /^Best/ });
+	await expect(best).toBeEnabled();
+	const box = (await best.boundingBox())!;
+	const tapBest = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+
+	// The timer waits for the next scramble.
+	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+	await page.keyboard.down('Space');
+	await page.clock.runFor(300);
+	await page.keyboard.up('Space');
+	await expect(label(page)).toHaveText('Solving');
+	await page.clock.runFor(3000);
+	await tapBest();
+	await expect(label(page)).toHaveText(/^Done/);
+	await page.clock.runFor(500);
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+	await tapBest();
+	await expect(page.locator('dialog[open]')).toHaveCount(1);
+});
+
 test('hold, solve 2 s, stop: shows 2.00, saves and survives a reload', async ({ page }) => {
 	await open(page, { inspection: false });
 	await showSolves(page);
