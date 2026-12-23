@@ -113,6 +113,28 @@ button:not(:disabled),
 	}
 }
 
+/* At least this many spacing steps from the sides, and clear of a notch when the phone is on its side. */
+@utility px-safe-* {
+	padding-left: max(--spacing(--value(integer)), env(safe-area-inset-left));
+	padding-right: max(--spacing(--value(integer)), env(safe-area-inset-right));
+}
+
+/* Phones: controls react like those of an app, without selecting their label or opening a menu when
+   held. Not for all buttons, as some hold a scramble or a time to copy. */
+@media (width < 64rem) {
+	:is(.phone-bar, nav, .btn, .tab, .menu) {
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+	}
+}
+/* A browser tab keeps pull to refresh. */
+@media (width < 64rem) and (display-mode: standalone) {
+	html {
+		overscroll-behavior-y: none;
+	}
+}
+
 /* The best of a session: a PB of the event, or only a session best. The lines differ too, so it does
    not depend on colour. */
 @utility pb-best {
@@ -148,8 +170,13 @@ button:not(:disabled),
 	}
 }
 
-/* Keep focused or scrolled-to elements clear of the navbar (WCAG 2.4.11). */
+/* Keep focused or scrolled-to elements clear of the navbar and the tabs (WCAG 2.4.11). */
 html {
-	scroll-padding-top: 4.5rem;
+	scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
 	scroll-padding-bottom: 1rem;
+}
+@media (width < 64rem) {
+	html {
+		scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+	}
 }

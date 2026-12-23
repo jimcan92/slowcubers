@@ -8,7 +8,7 @@
 <svelte:head><title>Privacy for young cubers · SlowCubers</title></svelte:head>
 
 <article class="flex max-w-prose flex-col gap-3 text-lg">
-	<LegalHeader title="Privacy for cubers aged 13 to 17" />
+	<LegalHeader />
 
 	<p>Hi! Here is what happens to your information on SlowCubers, in plain words.</p>
 

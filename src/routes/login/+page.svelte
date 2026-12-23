@@ -2,6 +2,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import AccountsSoon from '#lib/components/AccountsSoon.svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { safeNext } from '#lib/next.ts';
 	import { PROVIDER_NAMES, startLogin, type LoginProvider } from '#lib/login.ts';
 	import { Busy } from '#lib/states/busy.svelte.ts';
@@ -34,9 +36,9 @@
 
 <svelte:head><title>Log in · SlowCubers</title></svelte:head>
 
-<section class="mx-auto flex max-w-sm flex-col gap-5 py-4">
+<section class="mx-auto flex max-w-sm flex-col gap-5 lg:py-4">
 	<div>
-		<h1 class="text-2xl font-bold">Log in</h1>
+		<PageTitle />
 		<p class="mt-1 text-base-content/70">
 			Sync your solves, join the rankings and list cubes for sale.
 		</p>
@@ -83,4 +85,5 @@
 		By continuing you agree to the <a class="link" href={resolve('/terms')}>Terms</a> and the
 		<a class="link" href={resolve('/privacy')}>Privacy notice</a>.
 	</p>
+	<div class="border-t border-base-300 pt-4 lg:hidden"><LegalLinks /></div>
 </section>

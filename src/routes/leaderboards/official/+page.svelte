@@ -3,6 +3,7 @@
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import RankTabs from '#lib/components/RankTabs.svelte';
 	import RecordList from '#lib/components/RecordList.svelte';
 	import RecordVideo from '#lib/components/RecordVideo.svelte';
@@ -31,7 +32,7 @@
 
 <section class="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:gap-3">
 	<div>
-		<h1 class="text-2xl font-bold">Official WCA rankings</h1>
+		<PageTitle />
 		<p class="text-base-content/70">
 			{world ? 'The world top 1,000' : 'Philippine rankings'} from the World Cube Association results
 			export. Practice leaderboards are coming later.

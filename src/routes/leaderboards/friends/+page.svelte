@@ -2,6 +2,7 @@
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import RankTabs from '#lib/components/RankTabs.svelte';
 	import { formatFor } from '#lib/timer/stats.ts';
 
@@ -19,7 +20,7 @@
 
 <section class="flex flex-col gap-4">
 	<div>
-		<h1 class="text-2xl font-bold">Friends ranking</h1>
+		<PageTitle />
 		<p class="max-w-prose text-base-content/70">
 			You and the friends who share their best times. Practice times, not verified.
 			{#if b}<a class="link" href={resolve('/friends')}>Manage friends</a>{/if}

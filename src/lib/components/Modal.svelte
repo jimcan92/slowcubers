@@ -32,7 +32,12 @@
 	onclose={() => (open = false)}
 >
 	{#if open}
-		<div class={['modal-box flex max-h-[88dvh] flex-col gap-4 p-0', wide && 'sm:max-w-2xl']}>
+		<div
+			class={[
+				'modal-box flex max-h-[88dvh] flex-col gap-4 p-0 max-sm:pb-[env(safe-area-inset-bottom)]',
+				wide && 'sm:max-w-2xl'
+			]}
+		>
 			<div class="flex items-center justify-between gap-2 px-5 pt-4">
 				<h2 id="{id}-title" class="text-lg font-bold">{title}</h2>
 				<button

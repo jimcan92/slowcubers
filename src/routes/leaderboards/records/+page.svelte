@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '@lucide/svelte/icons/award';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import RankTabs from '#lib/components/RankTabs.svelte';
 	import RecordList, {
 		RECORD_SCOPE as SCOPES,
@@ -27,7 +28,7 @@
 
 <section class="flex flex-col gap-4">
 	<div>
-		<h1 class="text-2xl font-bold">WCA records</h1>
+		<PageTitle />
 		<p class="max-w-prose text-base-content/70">
 			Current world, Asian and Philippine records in official World Cube Association competitions.
 		</p>

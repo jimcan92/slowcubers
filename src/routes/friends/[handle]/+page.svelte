@@ -13,7 +13,7 @@
 <svelte:head><title>{friend.displayName} · Friends · SlowCubers</title></svelte:head>
 
 <section class="flex flex-col gap-6">
-	<nav class="breadcrumbs" aria-label="Breadcrumb">
+	<nav class="breadcrumbs max-lg:hidden" aria-label="Breadcrumb">
 		<ul>
 			<li><a href={resolve('/friends')}>Friends</a></li>
 			<li><span aria-current="page">@{friend.handle}</span></li>
@@ -27,7 +27,7 @@
 		</div>
 		<div class="min-w-0">
 			<h1 class="text-2xl font-bold break-words">{friend.displayName}</h1>
-			<p class="text-base-content/70">@{friend.handle}</p>
+			<p class="text-base-content/70 max-lg:hidden">@{friend.handle}</p>
 		</div>
 	</header>
 

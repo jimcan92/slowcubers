@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { startLogin, type LoginProvider } from '#lib/login.ts';
@@ -73,15 +74,15 @@
 
 <svelte:head><title>WCA ID · SlowCubers</title></svelte:head>
 
-<section class="mx-auto flex max-w-2xl flex-col gap-6 py-4">
+<section class="mx-auto flex max-w-2xl flex-col gap-6 lg:py-4">
 	<div>
-		<nav class="breadcrumbs" aria-label="Breadcrumb">
+		<nav class="breadcrumbs max-lg:hidden" aria-label="Breadcrumb">
 			<ul>
 				<li><a href={resolve('/me/settings')}>Settings</a></li>
 				<li><span aria-current="page">WCA ID</span></li>
 			</ul>
 		</nav>
-		<h1 class="text-2xl font-bold">WCA ID</h1>
+		<PageTitle />
 		<p class="text-base-content/70">
 			Link your official World Cube Association results to your SlowCubers profile.
 		</p>

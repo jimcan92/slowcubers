@@ -6,6 +6,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { Busy } from '#lib/states/busy.svelte.ts';
 	import { friendRequests } from '#lib/states/friends.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
@@ -228,15 +229,15 @@
 	{/if}
 {/snippet}
 
-<section class="mx-auto flex max-w-xl flex-col gap-8 py-4">
+<section class="mx-auto flex max-w-xl flex-col gap-8 lg:py-4">
 	<div>
-		<nav class="breadcrumbs" aria-label="Breadcrumb">
+		<nav class="breadcrumbs max-lg:hidden" aria-label="Breadcrumb">
 			<ul>
 				<li><a href={resolve('/me/settings')}>Settings</a></li>
 				<li><span aria-current="page">Friends</span></li>
 			</ul>
 		</nav>
-		<h1 class="text-2xl font-bold">Friends</h1>
+		<PageTitle />
 		<p class="text-base-content/70">
 			You are @{data.handle}. Only add people you know. You can compare times on the
 			<a class="link" href={resolve('/leaderboards/friends')}>Friends ranking</a>.

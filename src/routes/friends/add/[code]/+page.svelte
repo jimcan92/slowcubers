@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { Busy } from '#lib/states/busy.svelte.ts';
 
 	let { data, form } = $props();
@@ -9,8 +10,8 @@
 
 <svelte:head><title>Add a friend · SlowCubers</title></svelte:head>
 
-<section class="mx-auto flex max-w-md flex-col gap-5 py-4">
-	<h1 class="text-2xl font-bold">Add a friend</h1>
+<section class="mx-auto flex max-w-md flex-col gap-5 lg:py-4">
+	<PageTitle />
 	<div class="card border border-base-300 bg-base-100">
 		<div class="card-body gap-3">
 			<div>

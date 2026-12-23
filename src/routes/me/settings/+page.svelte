@@ -7,6 +7,8 @@
 	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import InstallApp from '#lib/components/InstallApp.svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import PlacePicker from '#lib/geo/PlacePicker.svelte';
 	import { PROVIDER_NAMES, startLogin, type LoginProvider } from '#lib/login.ts';
 	import { Busy } from '#lib/states/busy.svelte.ts';
@@ -133,9 +135,9 @@
 
 <svelte:head><title>Settings · SlowCubers</title></svelte:head>
 
-<section class="mx-auto flex max-w-xl flex-col gap-8 py-4 lg:max-w-none">
+<section class="mx-auto flex max-w-xl flex-col gap-8 lg:py-4 lg:max-w-none">
 	<div>
-		<h1 class="text-2xl font-bold">Settings</h1>
+		<PageTitle />
 		<p class="flex flex-wrap items-center gap-x-3 text-base-content/70">
 			<span>@{data.profile.handle}</span>
 			<a class="link" href={resolve('/u/[handle]', { handle: data.profile.handle })}>
@@ -436,6 +438,13 @@
 							</button>
 						</form>
 					</div>
+				</div>
+			</div>
+
+			<div class="card border border-base-300 bg-base-100 lg:hidden" data-testid="about">
+				<div class="card-body gap-3">
+					<h2 class="card-title">About</h2>
+					<LegalLinks />
 				</div>
 			</div>
 		</div>

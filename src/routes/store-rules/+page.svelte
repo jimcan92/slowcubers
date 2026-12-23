@@ -7,7 +7,7 @@
 <svelte:head><title>Store rules · SlowCubers</title></svelte:head>
 
 <article class="flex max-w-prose flex-col gap-3">
-	<LegalHeader title="Store rules" />
+	<LegalHeader />
 
 	<h2 class="mt-4 text-lg font-semibold">How the store works</h2>
 	<p>

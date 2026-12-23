@@ -29,7 +29,7 @@
 <svelte:head><title>Data deletion · SlowCubers</title></svelte:head>
 
 <article class="flex max-w-prose flex-col gap-3">
-	<LegalHeader title="Data deletion" />
+	<LegalHeader />
 
 	{#if data.code && info}
 		<div role="status" class="alert {info.cls}" data-testid="deletion-status">
