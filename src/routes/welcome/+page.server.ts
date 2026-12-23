@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { safeNext } from '#lib/next.ts';
 import { countryOptions, DEFAULT_COUNTRY } from '#lib/geo/countries.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { listChildren, listRegions } from '#lib/server/places.ts';
@@ -12,8 +13,11 @@ import {
 import { clearAuthCookies } from '#lib/server/session.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	if (locals.profile) redirect(303, '/');
+/** Where the visitor was going when the onboarding came first. */
+const nextFrom = (url: URL) => safeNext(url.searchParams.get('next')) ?? '/';
+
+export const load: PageServerLoad = async ({ locals, url }) => {
+	if (locals.profile) redirect(303, nextFrom(url));
 	const db = await getDb();
 	return {
 		loggedIn: !!locals.user,
@@ -25,10 +29,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies }) => {
+	default: async ({ request, locals, cookies, url }) => {
 		const db = await getDb();
 		if (!db || !locals.user) redirect(303, '/login');
-		if (locals.profile) redirect(303, '/');
+		if (locals.profile) redirect(303, nextFrom(url));
 		const values = formToObject(await request.formData());
 
 		if (values.ageBracket === 'under_13') {
@@ -60,6 +64,6 @@ export const actions: Actions = {
 
 		const result = await completeOnboarding(db, locals.user.id, parsed.data);
 		if (!result.ok) return failWith(result.status, result.errors);
-		redirect(303, '/');
+		redirect(303, nextFrom(url));
 	}
 };

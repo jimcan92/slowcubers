@@ -37,6 +37,14 @@ export function needsRestoreRedirect(pathname: string): boolean {
 	return true;
 }
 
+/**
+ * Friends pages hold what other members share with this one only: no cache may keep them. By
+ * route, as the path can be written in other ways (`/%66riends`).
+ */
+export function isFriendsRoute(routeId: string | null): boolean {
+	return !!routeId && /^\/(friends|leaderboards\/friends|api\/friends)(\/|$)/.test(routeId);
+}
+
 /** Endpoints called server-to-server by third parties (no Origin header). */
 const CSRF_EXEMPT = new Set(['/api/facebook/data-deletion']);
 

@@ -146,6 +146,8 @@ export const consentKind = pgEnum('consent_kind', [
 	'store_rules'
 ]);
 export const dataRequestKind = pgEnum('data_request_kind', ['export', 'delete', 'fb_delete']);
+export const friendshipStatus = pgEnum('friendship_status', ['pending', 'accepted', 'declined']);
+export const friendRequestsFrom = pgEnum('friend_requests_from', ['handle', 'link']);
 export const wcaRecordScope = pgEnum('wca_record_scope', ['world', 'asia', 'ph']);
 export const wcaResultType = pgEnum('wca_result_type', ['single', 'average']);
 export const jobStatus = pgEnum('job_status', ['ok', 'failed', 'skipped']);
@@ -209,6 +211,8 @@ export const profiles = pgTable(
 		status: profileStatus('status').notNull().default('active'),
 		limitedUntil: ts('limited_until'),
 		deletedAt: ts('deleted_at'),
+		/** What a restore puts back, so deleting does not end a ban. */
+		statusBeforeDeletion: profileStatus('status_before_deletion'),
 		purgeAfter: ts('purge_after'),
 		/** One-off message shown on the next visit, e.g. `fb_removed`. */
 		notice: text('notice'),
@@ -333,6 +337,30 @@ export const personalBests = pgTable(
 	]
 );
 
+/**
+ * Best results per event as the member's own timer shows them (averages never cross sessions), so
+ * Friends does not go through all solves. Rebuilt with the PBs in solves.ts.
+ */
+export const memberBests = pgTable(
+	'member_bests',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		eventId: text('event_id')
+			.notNull()
+			.references(() => events.id),
+		singleMs: integer('single_ms'),
+		singleAt: ts('single_at'),
+		ao5Ms: integer('ao5_ms'),
+		ao5At: ts('ao5_at'),
+		ao12Ms: integer('ao12_ms'),
+		ao12At: ts('ao12_at'),
+		updatedAt: updatedAt()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.eventId] })]
+).enableRLS();
+
 export const proofs = pgTable(
 	'proofs',
 	{
@@ -349,6 +377,98 @@ export const proofs = pgTable(
 	},
 	(t) => [index('proofs_pb_idx').on(t.pbId), index('proofs_pending_idx').on(t.verdict)]
 );
+
+// ---------------------------------------------------------------- friends
+
+/**
+ * One row per pair, the smaller id first. "C" collation: the order JavaScript uses, whatever the
+ * database's own is. A declined row stays for a while, so the same sender cannot ask again
+ * before.
+ */
+export const friendships = pgTable(
+	'friendships',
+	{
+		userA: text('user_a')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		userB: text('user_b')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		requester: text('requester')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		status: friendshipStatus('status').notNull().default('pending'),
+		requestedAt: ts('requested_at').notNull().defaultNow(),
+		respondedAt: ts('responded_at')
+	},
+	(t) => [
+		primaryKey({ columns: [t.userA, t.userB] }),
+		index('friendships_user_b_idx').on(t.userB),
+		index('friendships_requester_idx').on(t.requester),
+		check('friendships_ordered', sql`${t.userA} collate "C" < ${t.userB} collate "C"`),
+		check('friendships_requester_in_pair', sql`${t.requester} in (${t.userA}, ${t.userB})`)
+	]
+).enableRLS();
+
+/**
+ * What the sender sees under "Requests sent". Kept apart from `friendships` so a request that was
+ * declined or never delivered (blocked, link only) looks the same as one still waiting.
+ */
+export const friendRequestsSent = pgTable(
+	'friend_requests_sent',
+	{
+		senderId: text('sender_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		targetId: text('target_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		createdAt: createdAt()
+	},
+	(t) => [
+		primaryKey({ columns: [t.senderId, t.targetId] }),
+		index('friend_requests_sent_target_idx').on(t.targetId)
+	]
+).enableRLS();
+
+export const blocks = pgTable(
+	'blocks',
+	{
+		blockerId: text('blocker_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		blockedId: text('blocked_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		createdAt: createdAt()
+	},
+	(t) => [
+		primaryKey({ columns: [t.blockerId, t.blockedId] }),
+		index('blocks_blocked_idx').on(t.blockedId),
+		check('blocks_not_self', sql`${t.blockerId} <> ${t.blockedId}`)
+	]
+).enableRLS();
+
+/** Made on the first visit to /friends; without a row the defaults of friends.ts apply. */
+export const friendSettings = pgTable(
+	'friend_settings',
+	{
+		userId: text('user_id')
+			.primaryKey()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		shareBests: boolean('share_bests').notNull().default(false),
+		shareActivity: boolean('share_activity').notNull().default(false),
+		shareSolves: boolean('share_solves').notNull().default(false),
+		/** 'handle': anyone who knows the handle; 'link': only with the friend link. */
+		acceptRequests: friendRequestsFrom('accept_requests').notNull(),
+		friendCode: text('friend_code').notNull(),
+		/** When the member chose what to share; until then /friends asks after the first friend. */
+		sharingChosenAt: ts('sharing_chosen_at'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt()
+	},
+	(t) => [uniqueIndex('friend_settings_code_uq').on(t.friendCode)]
+).enableRLS();
 
 // ---------------------------------------------------------------- WCA
 

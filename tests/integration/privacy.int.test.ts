@@ -212,6 +212,38 @@ describe('restore', () => {
 		expect(await restoreAccount(db, me.userId)).toBe('expired');
 	});
 
+	it.each([
+		['active', null, 'active'],
+		['banned', null, 'banned'],
+		['limited', null, 'limited'],
+		['limited', 5, 'limited'],
+		['limited', 1, 'active'],
+		// Deleted before the status was kept.
+		[null, null, 'active']
+	] as const)('puts %s (until day %s) back as %s', async (status, days, after) => {
+		const me = await login({ email: 'st@test.invalid', handle: 'status_quo' });
+		const t0 = Date.now() - 2 * DAY;
+		const limitedUntil = days === null ? null : new Date(t0 + days * DAY);
+		const mine = eq(schema.profiles.userId, me.userId);
+		await db
+			.update(schema.profiles)
+			.set({ status: status ?? 'active', limitedUntil })
+			.where(mine);
+		await softDeleteAccount(db, me.userId, { now: new Date(t0) });
+		// Facebook can ask for the same again.
+		await softDeleteAccount(db, me.userId, { now: new Date(t0), kind: 'fb_delete' });
+		if (!status) await db.update(schema.profiles).set({ statusBeforeDeletion: null }).where(mine);
+		expect(await restoreAccount(db, me.userId)).toBe('restored');
+		const [p] = await db.select().from(schema.profiles).where(mine);
+		expect(p).toMatchObject({
+			status: after,
+			limitedUntil: after === 'limited' ? limitedUntil : null,
+			statusBeforeDeletion: null,
+			deletedAt: null,
+			purgeAfter: null
+		});
+	});
+
 	it('"keep it deleted" logs out', async () => {
 		const me = await login({ email: 'kd@test.invalid', handle: 'keeper' });
 		await softDeleteAccount(db, me.userId);

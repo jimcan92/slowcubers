@@ -258,6 +258,18 @@
 				</div>
 			</form>
 
+			<div class="card border border-base-300 bg-base-100">
+				<div class="card-body gap-3">
+					<h2 class="card-title">Friends</h2>
+					<p class="text-base-content/70">
+						Add friends and choose what they can see. Nothing is shared until you choose.
+					</p>
+					<div class="card-actions justify-end">
+						<a class="btn btn-outline" href={resolve('/friends')}>Friends and sharing</a>
+					</div>
+				</div>
+			</div>
+
 			<!-- Theme -->
 			<form
 				method="POST"

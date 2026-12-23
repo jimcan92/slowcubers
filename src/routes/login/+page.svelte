@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import AccountsSoon from '#lib/components/AccountsSoon.svelte';
+	import { safeNext } from '#lib/next.ts';
 	import { PROVIDER_NAMES, startLogin, type LoginProvider } from '#lib/login.ts';
 	import { Busy } from '#lib/states/busy.svelte.ts';
 
@@ -22,7 +23,10 @@
 	const signIn = (provider: LoginProvider) =>
 		busy.run(provider, async () => {
 			failed = null;
-			const leaving = await startLogin(provider, '/');
+			const leaving = await startLogin(
+				provider,
+				safeNext(page.url.searchParams.get('next')) ?? '/'
+			);
 			if (!leaving) failed = provider;
 			return leaving;
 		});

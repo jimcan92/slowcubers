@@ -8,6 +8,7 @@
 		variant = 'rail',
 		panelShown = false,
 		loading = false,
+		requests = 0,
 		ontoggle = () => {},
 		ontimer = () => {}
 	}: {
@@ -20,6 +21,8 @@
 		panelShown?: boolean;
 		/** `pathname` is still on its way: its item shows a spinner. */
 		loading?: boolean;
+		/** Friend requests waiting for an answer: a badge on Me. */
+		requests?: number;
 		ontoggle?: () => void;
 		/** The Timer link was used, also when already on the timer page. */
 		ontimer?: () => void;
@@ -50,13 +53,24 @@
 			!active && 'text-base-content/70',
 			active && (variant === 'rail' ? 'bg-base-300' : 'text-primary')
 		]}
+		{@const badge = item.label === 'Me' ? requests : 0}
 		{#snippet content()}
 			{#if loading && active}
 				<span class="loading loading-sm loading-spinner text-primary" aria-hidden="true"></span>
 			{:else}
-				<item.icon class={['size-5', active && 'text-primary']} aria-hidden="true" />
+				<span class="indicator">
+					<item.icon class={['size-5', active && 'text-primary']} aria-hidden="true" />
+					{#if badge}
+						<span class="indicator-item badge badge-xs badge-primary" aria-hidden="true">
+							{badge > 9 ? '9+' : badge}
+						</span>
+					{/if}
+				</span>
 			{/if}
 			{item.label}
+			{#if badge}
+				<span class="sr-only">, {badge} friend {badge === 1 ? 'request' : 'requests'}</span>
+			{/if}
 		{/snippet}
 		{#if item.href}
 			<a

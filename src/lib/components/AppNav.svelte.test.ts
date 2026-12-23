@@ -33,6 +33,7 @@ describe('AppNav', () => {
 		['/leaderboards/official', 'Ranks'],
 		['/leaderboards/records', 'Ranks'],
 		['/me/settings', 'Me'],
+		['/friends/ana', 'Me'],
 		['/login', 'Me']
 	])('marks %s as %s', (pathname, label) => {
 		render(AppNav, { pathname, canLogin: true });
@@ -46,6 +47,16 @@ describe('AppNav', () => {
 		const spinners = document.querySelectorAll('.loading');
 		expect(spinners).toHaveLength(1);
 		expect(spinners[0].closest('a')).toBe(screen.getByRole('link', { name: 'Me' }));
+	});
+
+	it('counts friend requests on Me, and says what the number is', () => {
+		const { unmount } = render(AppNav, { pathname: '/', loggedIn: true, requests: 1 });
+		const me = screen.getByRole('link', { name: 'Me , 1 friend request' });
+		expect(me.querySelector('.badge')?.textContent?.trim()).toBe('1');
+		expect(document.querySelectorAll('.badge')).toHaveLength(1);
+		unmount();
+		render(AppNav, { pathname: '/', loggedIn: true, requests: 12 });
+		expect(screen.getByRole('link', { name: /12 friend requests$/ }).textContent).toContain('9+');
 	});
 
 	it('does not mark Timer for other pages', () => {
