@@ -26,7 +26,7 @@
 		oncreate={(name) => timer.newSession(name)}
 		onrename={(id, name) => timer.renameSession(id, name)}
 	/>
-	<StatTable stats={timer.stats} eventId={timer.eventId} onpick={pickStat} />
+	<StatTable stats={timer.stats} pbs={timer.pbs} eventId={timer.eventId} onpick={pickStat} />
 	<div class={['flex flex-col border-t border-base-300 pt-3', scroll && 'min-h-40 flex-1']}>
 		{#if timer.solves.length}
 			<p class="px-2 pb-2 text-sm text-base-content/70">
@@ -38,6 +38,7 @@
 					<SolveList
 						solves={timer.solves}
 						stats={timer.stats}
+						pbs={timer.pbs}
 						eventId={timer.eventId}
 						onpick={(s) => (ui.solve = s.clientId)}
 					/>

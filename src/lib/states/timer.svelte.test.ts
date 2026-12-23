@@ -105,6 +105,101 @@ describe('TimerState', () => {
 	});
 });
 
+describe('records over all sessions', () => {
+	const add = (t: TimerState, ms: number) =>
+		t.addSolve({ timeMs: ms, penalty: 'none', inspectionMs: null }, 'R');
+	const known = (t: TimerState) => vi.waitFor(() => expect(t.others).toBeDefined());
+
+	/** 10.00 and 11.00 in Session 1, then an open session "Two" without solves. */
+	async function two() {
+		const t = await started();
+		const first = await add(t, 10_000);
+		const second = await add(t, 11_000);
+		await t.newSession('Two');
+		await known(t);
+		return { t, first, second };
+	}
+
+	it('slower than an old record is a session best only, faster is a PB', async () => {
+		const { t } = await two();
+		await add(t, 13_000);
+		expect(t.beaten).toEqual({ pbs: [], session: [] });
+		await add(t, 12_000);
+		expect(t.beaten).toEqual({ pbs: [], session: ['single'] });
+		const s = await add(t, 9000);
+		expect(t.beaten).toEqual({ pbs: ['single'], session: [] });
+		expect(t.pbs?.map((p) => p.index)).toEqual([2]);
+
+		// An edit counts at once.
+		await t.setPenalty(s.clientId, 'plus2');
+		expect(t.beaten).toEqual({ pbs: [], session: ['single'] });
+		await t.setPenalty(s.clientId, 'dnf');
+		expect(t.beaten).toEqual({ pbs: [], session: [] });
+		await t.editTime(s.clientId, 8000);
+		await t.setPenalty(s.clientId, 'none');
+		expect(t.beaten).toEqual({ pbs: ['single'], session: [] });
+		await t.remove(s.clientId);
+		expect(t.pbs).toEqual([]);
+	});
+
+	it('averages do not cross sessions, and all solves are in the order made', async () => {
+		const { t, first } = await two();
+		for (const ms of [12_000, 13_000, 14_000]) await add(t, ms);
+		expect(t.allSolves.map((s) => s.timeMs)).toEqual([10_000, 11_000, 12_000, 13_000, 14_000]);
+		expect(t.allSolves[0].clientId).toBe(first.clientId);
+		expect(t.allStats.count).toBe(5);
+		expect(t.allStats.ao5.current).toBeUndefined();
+		expect(t.allStats.mo3.current).toBe(13_000);
+	});
+
+	it('edits, deletes and restores a solve of another session', async () => {
+		const { t, first } = await two();
+		const session = t.sessionId;
+		await add(t, 12_000);
+		await t.setPenalty(first.clientId, 'dnf');
+		expect(t.allStats.single.best).toBe(11_000);
+		await t.editTime(first.clientId, 20_000);
+		await t.setPenalty(first.clientId, 'none');
+		expect(t.allSolves[0]).toMatchObject({ timeMs: 20_000, source: 'manual' });
+		await t.remove(first.clientId);
+		expect(t.allSolves).toHaveLength(2);
+		expect(t.solves).toHaveLength(1);
+		await t.restore(first.clientId);
+		await vi.waitFor(() => expect(t.allSolves).toHaveLength(3));
+		expect(t.sessionId).toBe(session);
+		expect(t.solves).toHaveLength(1);
+	});
+
+	it('claims nothing until the other sessions are loaded', async () => {
+		const { t } = await two();
+		const back = t.selectSession(t.sessions[0].id);
+		expect(t.others).toBeUndefined();
+		expect(t.pbs).toBeUndefined();
+		expect(t.beaten).toBeUndefined();
+		await back;
+		await known(t);
+		expect(t.pbs?.map((p) => p.index)).toEqual([0]);
+	});
+
+	it('when they cannot be read, solves are still saved and only session bests shown', async () => {
+		const db = new SlowCubersDb(`state-${++n}`);
+		const t = new TimerState(() => db);
+		await t.setAccount(null);
+		await known(t);
+		const table = vi.spyOn(db.solves, 'where').mockImplementation(() => {
+			throw new Error('broken');
+		});
+		await t['loadOthers']();
+		table.mockRestore();
+		expect(t.others).toBeNull();
+		await add(t, 10_000);
+		await add(t, 9000);
+		expect(t.solves).toHaveLength(2);
+		expect(t.pbs).toEqual([]);
+		expect(t.beaten).toEqual({ pbs: [], session: ['single'] });
+	});
+});
+
 describe('accounts', () => {
 	const result = (timeMs: number) => ({ timeMs, penalty: 'none' as const, inspectionMs: null });
 	const times = (t: TimerState) => t.solves.map((s) => s.timeMs);

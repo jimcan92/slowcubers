@@ -8,6 +8,11 @@ class UiState {
 	focus = $state(false);
 	/** Controls a page puts in the phone header, in place of the brand. */
 	toolbar = $state.raw<Snippet>();
+	/**
+	 * Set by the timer page: a touch turned out to be a swipe, so undo what its press started.
+	 * False when the timer keeps the touch.
+	 */
+	yieldPress?: () => boolean;
 	dialog = $state<'settings' | 'import' | null>(null);
 	/** Client id of the solve whose details are open. */
 	solve = $state<string>();

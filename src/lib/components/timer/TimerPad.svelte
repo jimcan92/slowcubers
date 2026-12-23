@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { on } from 'svelte/events';
 	import type { Size } from '#lib/states/timer.svelte.ts';
 	import {
 		HOLD_MS,
@@ -9,7 +10,8 @@
 		type SolveResult,
 		type Warning
 	} from '#lib/timer/machine.ts';
-	import { formatResult } from '#lib/timer/stats.ts';
+	import { formatResult, PB_LABEL, type Beaten, type PbKind } from '#lib/timer/stats.ts';
+	import PbBurst from './PbBurst.svelte';
 
 	let {
 		inspection = true,
@@ -18,6 +20,7 @@
 		touch = false,
 		now,
 		stoppedText,
+		records,
 		hideTime = false,
 		holdMs = HOLD_MS,
 		size = 'm',
@@ -34,6 +37,8 @@
 		now?: () => number;
 		/** Shown in place of the result after a stop, e.g. once a penalty is edited. */
 		stoppedText?: string;
+		/** Records the solve on display beat, none once it is edited; undefined until that is known. */
+		records?: Beaten;
 		/** Show "Solving" instead of the running time. Inspection and the final time still show. */
 		hideTime?: boolean;
 		/** How long to hold before the timer is ready. */
@@ -55,6 +60,13 @@
 
 	/** The press that stopped the solve still has a click coming; see onclickcapture. */
 	let swallowClick = false;
+	/** A result was on display when the current press began. */
+	let hadResult = false;
+
+	/** The solve just made has not been checked for records yet: it can celebrate, once. */
+	let fresh = false;
+	let celebrating = $state(false);
+	let announceRecords = $state('');
 
 	let raf = 0;
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -98,6 +110,7 @@
 
 	function solved(r: SolveResult) {
 		result = r;
+		fresh = true;
 		const text =
 			r.penalty === 'dnf' ? 'DNF' : formatResult(r.timeMs + (r.penalty === 'plus2' ? 2000 : 0));
 		announce =
@@ -128,9 +141,13 @@
 	function press(t: number) {
 		if (disabled && !machine.active) return;
 		if (!machine.active) {
+			hadResult = machine.phase === 'stopped';
 			machine.inspection = inspection;
 			machine.holdMs = holdMs;
 			announce = '';
+			announceRecords = '';
+			fresh = false;
+			celebrating = false;
 			if (sound && !audio) {
 				try {
 					audio = new AudioContext();
@@ -163,6 +180,27 @@
 		clearTimeout(holdTimer);
 		machine.cancel();
 		sync();
+	}
+
+	/**
+	 * The press that began while the timer was at rest became a swipe: undo it, and show the result
+	 * it replaced again. False once the hold is ready, or if the timer runs: the touch stays ours.
+	 */
+	export function yieldPress(): boolean {
+		// The hold may be long enough already, with its timeout still on the way.
+		machine.tick(clock());
+		if (machine.phase === 'ready' || machine.phase === 'running') {
+			sync();
+			return false;
+		}
+		if (!machine.active) return true;
+		cancel();
+		if (hadResult) {
+			machine.phase = 'stopped';
+			sync();
+			onphase?.('stopped');
+		}
+		return true;
 	}
 
 	function isField(target: EventTarget | null): boolean {
@@ -255,6 +293,35 @@
 
 	const active = $derived(phase !== 'idle' && phase !== 'stopped');
 
+	const names = (kinds: PbKind[], sep: string) => kinds.map((k) => PB_LABEL[k]).join(sep);
+	const shown = $derived(phase === 'stopped' ? records : undefined);
+	const pbText = $derived(names(shown?.pbs ?? [], ' · '));
+	const sessionText = $derived(names(shown?.session ?? [], ' · '));
+
+	$effect(() => {
+		if (!records || !fresh) return;
+		fresh = false;
+		const { pbs, session } = records;
+		if (pbs.length) celebrating = true;
+		announceRecords = [
+			pbs.length && `New PB: ${names(pbs, ', ')}`,
+			session.length && `Session best: ${names(session, ', ')}`
+		]
+			.filter(Boolean)
+			.join('. ');
+	});
+
+	// Over after a second, or at once when it is no PB any more, so it never plays twice.
+	$effect(() => {
+		if (!celebrating) return;
+		if (!pbText) {
+			celebrating = false;
+			return;
+		}
+		const t = setTimeout(() => (celebrating = false), 1000);
+		return () => clearTimeout(t);
+	});
+
 	let shift = $state('none');
 	function place() {
 		if (!active || !btn) {
@@ -341,14 +408,21 @@
 >
 	<!-- Everything around the pad hides while active, so the pad's middle is no longer the screen's:
 	     glide there, and back after the solve. -->
-	<span class="glide relative flex w-full flex-col items-center gap-3" style:transform={shift}>
-		<span class="digits block w-full text-center">
+	<!-- Hiding the pad (the Solves tab) cancels the animations; they must not start over after it. -->
+	<span
+		class="glide relative flex w-full flex-col items-center gap-3"
+		style:transform={shift}
+		{@attach (el) => on(el, 'animationcancel', () => (celebrating = false))}
+	>
+		<span class={['digits relative block w-full text-center', celebrating && 'pop']}>
 			<span
 				class={[
 					'time font-mono leading-none font-bold tabular-nums',
 					phase === 'holding' && 'text-error',
 					phase === 'ready' && 'text-success',
-					phase === 'inspecting' && 'text-warning'
+					phase === 'inspecting' && 'text-warning',
+					pbText && 'text-success',
+					!pbText && sessionText && 'text-info'
 				]}
 				style:--factor={FACTOR[size]}
 				style:--chars={Math.max(4, display.length)}
@@ -356,23 +430,43 @@
 			>
 				{display}
 			</span>
+			{#if celebrating}<PbBurst />{/if}
 		</span>
 		<!-- With the time hidden the big text already says "Solving". -->
-		<span
-			class={[
-				'px-4 text-center text-sm text-base-content/70',
-				phase === 'running' && hideTime && 'invisible'
-			]}
-			data-testid="phase-label"
-		>
-			{label}
+		<span class="relative flex justify-center">
+			<span
+				class={[
+					'px-4 text-center text-sm text-base-content/70',
+					phase === 'running' && hideTime && 'invisible',
+					(pbText || sessionText) && 'opacity-0'
+				]}
+				data-testid="phase-label"
+			>
+				{label}
+			</span>
+			<!-- In the label's place: there is room in every layout, and nothing moves. -->
+			{#if pbText || sessionText}
+				<span
+					class="pointer-events-none absolute top-1/2 flex -translate-y-1/2 gap-1 whitespace-nowrap"
+					data-testid="records"
+				>
+					{#if pbText}<span class="badge badge-success">PB {pbText}</span>{/if}
+					{#if sessionText}
+						<span class="badge badge-soft badge-info">Session best {sessionText}</span>
+					{/if}
+				</span>
+			{/if}
 		</span>
 		{#if warning}
 			<span class="warning badge badge-lg badge-warning" data-testid="warning">{warning}</span>
 		{/if}
 	</span>
 </button>
-<p class="sr-only" aria-live="polite" data-testid="announce">{announce}</p>
+<p class="sr-only" aria-live="polite" data-testid="announce">
+	{announce}
+	<!-- Its own element, so that only this is read when it follows the time. -->
+	{#if announceRecords}<span>{announceRecords}</span>{/if}
+</p>
 
 <style>
 	/* Reduced motion turns this into a jump (see app.css). */
@@ -381,6 +475,14 @@
 	}
 	.digits {
 		container-type: inline-size;
+	}
+	.pop {
+		animation: pop 350ms ease-out;
+	}
+	@keyframes pop {
+		40% {
+			transform: scale(1.08);
+		}
 	}
 	.time {
 		--base: 4.5rem;

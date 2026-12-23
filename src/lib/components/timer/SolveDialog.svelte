@@ -3,6 +3,7 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import { copyText, deleteSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
+	import type { StoredSolve } from '#lib/timer/db.ts';
 	import { solveText } from '#lib/timer/share.ts';
 	import { formatSolve } from '#lib/timer/stats.ts';
 	import LastSolveActions from './LastSolveActions.svelte';
@@ -10,13 +11,20 @@
 	import ScrambleModal from './ScrambleModal.svelte';
 	import ScramblePreview from './ScramblePreview.svelte';
 
-	let { id = $bindable() }: { id?: string } = $props();
+	let {
+		id = $bindable(),
+		solves = timer.solves
+	}: {
+		id?: string;
+		/** The list on screen, which gives the solve its number. */
+		solves?: StoredSolve[];
+	} = $props();
 
 	let zoomed = $state(false);
 
 	// Read live, so a penalty change shows at once.
-	const index = $derived(id ? timer.solves.findIndex((s) => s.clientId === id) : -1);
-	const solve = $derived(timer.solves[index]);
+	const index = $derived(id ? solves.findIndex((s) => s.clientId === id) : -1);
+	const solve = $derived(solves[index]);
 	const SOURCE = { manual: 'Typed in', import: 'Imported', offline: 'Offline', timer: '' };
 
 	const when = (t: number) =>

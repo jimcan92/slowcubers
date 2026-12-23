@@ -144,10 +144,14 @@ export interface SessionStats extends Record<StatKey, Stat> {
 	bestAt: Record<StatKey, number | undefined>;
 	/** Ao5 and Ao12 after every solve. */
 	series: { ao5: (Result | undefined)[]; ao12: (Result | undefined)[] };
+	/** See pbHistory. */
+	pbs: PbPoint[];
 }
 
-export function sessionStats(results: Result[]): SessionStats {
-	const rolling: Record<StatKey, (Result | undefined)[]> = {
+type Rolling = Record<StatKey, (Result | undefined)[]>;
+
+function rollingStats(results: Result[]): Rolling {
+	return {
 		single: results,
 		mo3: rollingMean(results, 3),
 		ao5: rollingAverage(results, 5),
@@ -155,6 +159,41 @@ export function sessionStats(results: Result[]): SessionStats {
 		ao50: rollingAverage(results, 50),
 		ao100: rollingAverage(results, 100)
 	};
+}
+
+export function sessionStats(results: Result[]): SessionStats {
+	return summarize(results, rollingStats(results));
+}
+
+type SessionSolve = Timed & { sessionId: string; createdAt: number };
+
+/** Where the solves of each session are in the list. */
+function bySession(solves: SessionSolve[]): number[][] {
+	const sessions = new Map<string, number[]>();
+	solves.forEach((s, i) => {
+		const at = sessions.get(s.sessionId);
+		if (at) at.push(i);
+		else sessions.set(s.sessionId, [i]);
+	});
+	return [...sessions.values()];
+}
+
+/**
+ * The same for the solves of several sessions, oldest first. Every average is of one session:
+ * it is the value of that session at that solve.
+ */
+export function eventStats(solves: SessionSolve[]): SessionStats {
+	const results = solves.map(resultOf);
+	const all = {} as Rolling;
+	for (const key of STAT_KEYS) all[key] = Array(results.length).fill(undefined);
+	for (const at of bySession(solves)) {
+		const one = rollingStats(at.map((i) => results[i]));
+		for (const key of STAT_KEYS) at.forEach((i, n) => (all[key][i] = one[key][n]));
+	}
+	return summarize(results, all);
+}
+
+function summarize(results: Result[], rolling: Rolling): SessionStats {
 	const stat = {} as Record<StatKey, Stat>;
 	const bestAt = {} as SessionStats['bestAt'];
 	for (const key of STAT_KEYS) {
@@ -170,11 +209,13 @@ export function sessionStats(results: Result[]): SessionStats {
 		dnfs: results.filter((r) => r === null).length,
 		mean: mean(results),
 		bestAt,
-		series: { ao5: rolling.ao5, ao12: rolling.ao12 }
+		series: { ao5: rolling.ao5, ao12: rolling.ao12 },
+		pbs: pbHistory(results, rolling)
 	};
 }
 
 export type PbKind = 'single' | 'ao5' | 'ao12';
+export const PB_LABEL: Record<PbKind, string> = { single: 'single', ao5: 'Ao5', ao12: 'Ao12' };
 
 export interface PbPoint {
 	/** Index of the solve (0-based, oldest first) that set the record. */
@@ -183,8 +224,17 @@ export interface PbPoint {
 	value: number;
 }
 
-/** Every point where the single, Ao5 or Ao12 record improved. DNFs never set a record. */
-export function pbHistory(results: Result[]): PbPoint[] {
+/**
+ * Every point where the single, Ao5 or Ao12 record improved. DNFs never set a record.
+ * `series`: the averages after every solve, when already known.
+ */
+export function pbHistory(
+	results: Result[],
+	{ ao5, ao12 }: SessionStats['series'] = {
+		ao5: rollingAverage(results, 5),
+		ao12: rollingAverage(results, 12)
+	}
+): PbPoint[] {
 	const points: PbPoint[] = [];
 	const top: Record<PbKind, number | undefined> = {
 		single: undefined,
@@ -199,14 +249,77 @@ export function pbHistory(results: Result[]): PbPoint[] {
 			points.push({ index, kind, value });
 		}
 	};
-	const ao5 = rollingAverage(results, 5);
-	const ao12 = rollingAverage(results, 12);
 	for (let i = 0; i < results.length; i++) {
 		consider(i, 'single', results[i]);
 		consider(i, 'ao5', ao5[i]);
 		consider(i, 'ao12', ao12[i]);
 	}
 	return points;
+}
+
+/** A record of a session with the time it was made, to compare sessions. */
+export type DatedPb = Pick<PbPoint, 'kind' | 'value'> & { at: number };
+
+/** The records of each session by itself. The solves of a session are oldest first. */
+export function recordsBySession(solves: SessionSolve[]): DatedPb[] {
+	return bySession(solves).flatMap((at) =>
+		pbHistory(at.map((i) => resultOf(solves[i]))).map(({ kind, value, index }) => ({
+			kind,
+			value,
+			at: solves[at[index]].createdAt
+		}))
+	);
+}
+
+/**
+ * Which records of a session were PBs of the whole event: no other session had one as good by then.
+ * The same as `eventStats().pbs`, without going through all solves again after each new one.
+ * `at`: when the solve at an index was made.
+ */
+export function eventPbs(
+	session: PbPoint[],
+	others: DatedPb[],
+	at: (index: number) => number
+): PbPoint[] {
+	return session.filter(
+		(p) => !others.some((o) => o.kind === p.kind && o.value <= p.value && o.at <= at(p.index))
+	);
+}
+
+export interface Beaten {
+	/** Records of the event, over all its sessions. */
+	pbs: PbKind[];
+	/** Records of the session only. */
+	session: PbKind[];
+}
+
+/** The records that the solve at `index` took from an earlier one. The first value beats none. */
+export function recordsBeaten(
+	session: PbPoint[],
+	others: DatedPb[],
+	at: (index: number) => number,
+	index: number
+): Beaten {
+	const setBy = (points: PbPoint[]) => points.filter((p) => p.index === index).map((p) => p.kind);
+	const pbs = setBy(eventPbs(session, others, at));
+	const here = (kind: PbKind) => session.some((p) => p.kind === kind && p.index < index);
+	const elsewhere = (kind: PbKind) => others.some((o) => o.kind === kind && o.at <= at(index));
+	return {
+		pbs: pbs.filter((k) => here(k) || elsewhere(k)),
+		session: setBy(session).filter((k) => !pbs.includes(k) && here(k))
+	};
+}
+
+/** Whether the newest solve set this record. `pbs`: the PBs of the event, undefined until known. */
+export function newestMark(
+	stats: SessionStats,
+	pbs: PbPoint[] | undefined,
+	key: StatKey
+): 'pb' | 'session' | undefined {
+	const set = (points: PbPoint[]) =>
+		points.some((p) => p.kind === key && p.index === stats.count - 1);
+	if (!pbs || !set(stats.pbs)) return undefined;
+	return set(pbs) ? 'pb' : 'session';
 }
 
 export function formatResult(r: Result | undefined): string {

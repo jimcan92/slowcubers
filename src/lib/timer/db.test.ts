@@ -7,6 +7,7 @@ import {
 	defaultSessionId,
 	deleteSolve,
 	ensureDefaultSession,
+	listOtherSolves,
 	listSessions,
 	listSolves,
 	migrateLegacy,
@@ -73,6 +74,17 @@ describe('solves', () => {
 
 		await restoreSolve(db, b.clientId);
 		expect(await listSolves(db, '333', base.sessionId)).toHaveLength(2);
+	});
+
+	it('lists the solves of the other sessions of an event only', async () => {
+		await saveSolve(db, { ...base, timeMs: 1000 });
+		await saveSolve(db, { ...base, eventId: '222', sessionId: 'x', timeMs: 2000 });
+		await saveSolve(db, { ...base, sessionId: 'b', timeMs: 4000, createdAt: 2 });
+		await saveSolve(db, { ...base, sessionId: 'b', timeMs: 3000, createdAt: 1 });
+		const gone = await saveSolve(db, { ...base, sessionId: 'b', timeMs: 5000 });
+		await deleteSolve(db, gone.clientId);
+		const others = await listOtherSolves(db, '333', base.sessionId);
+		expect(others.map((s) => s.timeMs)).toEqual([3000, 4000]);
 	});
 
 	it('saving a solve takes well under 50 ms (median)', async () => {

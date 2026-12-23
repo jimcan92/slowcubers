@@ -1,12 +1,22 @@
 <script lang="ts">
-	import { formatFor, STAT_KEYS, type SessionStats, type StatKey } from '#lib/timer/stats.ts';
+	import {
+		formatFor,
+		newestMark,
+		type PbPoint,
+		STAT_KEYS,
+		type SessionStats,
+		type StatKey
+	} from '#lib/timer/stats.ts';
 
 	let {
 		stats,
+		pbs,
 		eventId,
 		onpick
 	}: {
 		stats: SessionStats;
+		/** PBs of the event that were set here; undefined until known. */
+		pbs?: PbPoint[];
 		eventId: string;
 		/** Open the solves behind a number; `end` is the index of the last one. */
 		onpick: (key: StatKey, end: number) => void;
@@ -27,6 +37,7 @@
 </script>
 
 {#snippet cell(key: StatKey, which: 'current' | 'best', end: number | undefined)}
+	{@const mark = newestMark(stats, pbs, key)}
 	{#if end === undefined || stats[key][which] === undefined}
 		<span class="px-2 text-base-content/70">–</span>
 	{:else}
@@ -36,7 +47,10 @@
 			onclick={() => onpick(key, end)}
 		>
 			<span class="sr-only">{which} {LABEL[key]}</span>
-			{formatFor(eventId, stats[key][which])}
+			<span class={[mark === 'pb' && 'pb-best', mark === 'session' && 'session-best']}>
+				{formatFor(eventId, stats[key][which])}
+			</span>
+			{#if mark}<span class="sr-only">{mark === 'pb' ? 'new PB' : 'new session best'}</span>{/if}
 		</button>
 	{/if}
 {/snippet}
