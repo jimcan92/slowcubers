@@ -47,6 +47,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		},
 		place,
 		countries: countryOptions(),
+		admin: profile.role === 'admin',
 		wcaId: wcaLink?.wcaId ?? null,
 		accounts,
 		providers: getFeatures().providers,

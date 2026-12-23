@@ -106,6 +106,8 @@ export class TimerState {
 	solves = $state.raw<StoredSolve[]>([]);
 	settings = $state<TimerSettings>({ ...DEFAULT_SETTINGS });
 	loaded = $state(false);
+	/** Solves finished since the page was opened, in any session. Not those imported or synced. */
+	finished = $state(0);
 	/** Server sync state; `off` when logged out. */
 	syncStatus = $state<SyncStatus | 'off'>('off');
 
@@ -179,6 +181,13 @@ export class TimerState {
 	/** Resolves when the solves of the current account are loaded. */
 	async init(): Promise<void> {
 		await this.current.loading;
+	}
+
+	/** Whether the current account has a solve in this browser from before `time`. */
+	async hasSolvesBefore(time: number): Promise<boolean> {
+		const { db, loading } = this.current;
+		await loading;
+		return !!(await db.solves.where('createdAt').below(time).first());
 	}
 
 	private async load(account: Account) {
@@ -344,6 +353,7 @@ export class TimerState {
 			scramble,
 			source
 		});
+		this.finished++;
 		if (!loaded) {
 			// The list being loaded may have been read just before this solve.
 			await account.loading.catch(() => {});

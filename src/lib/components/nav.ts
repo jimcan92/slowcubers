@@ -35,7 +35,7 @@ export function navItems({ loggedIn = false, canLogin = false } = {}): NavItem[]
 			href: loggedIn ? resolve('/me/settings') : resolve('/login'),
 			label: 'Me',
 			icon: UserIcon,
-			match: ['/me', '/friends', '/login', '/welcome']
+			match: ['/me', '/friends', '/admin', '/login', '/welcome']
 		});
 	}
 	return items;

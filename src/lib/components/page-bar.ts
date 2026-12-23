@@ -25,6 +25,7 @@ const PAGES: Record<string, PageBar> = {
 	'/me/wca': { title: 'WCA ID', parent: SETTINGS },
 	'/me/data': { title: 'Your data', parent: SETTINGS },
 	'/friends': { title: 'Friends', parent: SETTINGS },
+	'/admin': { title: 'App usage', parent: SETTINGS },
 	'/friends/add/[code]': { title: 'Add a friend', parent: resolve('/friends') },
 	'/privacy': { title: 'Privacy notice', parent: TIMER },
 	'/privacy/kids': {

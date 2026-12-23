@@ -8,7 +8,7 @@ import { getDb, schema } from '#lib/server/db/index.ts';
 import { isFresh } from '#lib/server/session.ts';
 import {
 	isCrossSiteForm,
-	isFriendsRoute,
+	isPrivateRoute,
 	needsOnboardingRedirect,
 	needsRestoreRedirect,
 	withHeaders
@@ -82,6 +82,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		? await svelteKitHandler({ auth, event, resolve: render, building })
 		: await render(event);
 	const answer = withHeaders(response);
-	if (isFriendsRoute(event.route.id)) answer.headers.set('cache-control', 'private, no-store');
+	if (isPrivateRoute(event.route.id)) answer.headers.set('cache-control', 'private, no-store');
 	return answer;
 };

@@ -400,6 +400,18 @@
 				</div>
 			</div>
 
+			{#if data.admin}
+				<div class="card border border-base-300 bg-base-100">
+					<div class="card-body gap-3">
+						<h2 class="card-title">Admin</h2>
+						<p class="text-base-content/70">See how many people use SlowCubers.</p>
+						<div class="card-actions justify-end">
+							<a class="btn btn-outline" href={resolve('/admin')}>App usage</a>
+						</div>
+					</div>
+				</div>
+			{/if}
+
 			{#if pwa.install}
 				<div class="card border border-base-300 bg-base-100">
 					<div class="card-body"><InstallApp /></div>

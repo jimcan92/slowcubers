@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { on } from 'svelte/events';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { browser } from '$app/env';
@@ -17,6 +17,7 @@
 	import Toaster from '#lib/components/Toaster.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { deviceCounts, takeSource } from '#lib/states/counts.ts';
 	import { friendRequests } from '#lib/states/friends.svelte.ts';
 	import { takeNotice } from '#lib/states/notices.ts';
 	import { pwa, registerWorker } from '#lib/states/pwa.svelte.ts';
@@ -32,6 +33,7 @@
 	if (browser) {
 		pwa.start();
 		registerWorker();
+		if (untrack(() => data.features.db)) deviceCounts.start();
 	}
 
 	const loggedIn = $derived(!!data.user);
@@ -155,18 +157,29 @@
 	const awake = $derived(ui.focus || timer.settings.keepAwake);
 	$effect(() => void keepAwake(awake));
 
+	// The daily totals of /admin. Never during a solve: what waits is sent after it.
+	onMount(() => void deviceCounts.whenReady((time) => timer.hasSolvesBefore(time)));
+	$effect(() => {
+		if (timer.finished) untrack(() => deviceCounts.add('solve'));
+	});
+	$effect(() => {
+		if (!ui.focus) untrack(() => void deviceCounts.send());
+	});
+
 	afterNavigate((nav) => {
 		const { to } = nav;
 		void friendRequests.check(member);
 		if (!to?.url) return;
 		trail.visit(to.url.href, nav.type === 'popstate' ? nav.delta : 0);
 		if (to.url.pathname !== '/') ui.panel = false;
-		const notice = takeNotice(to.url);
-		if (!notice) return;
-		toasts.show(notice.message, { kind: notice.kind, ms: 10_000 });
-		// Same page minus `?notice`: not a navigation to resolve.
+		const source = takeSource(to.url);
+		if (source) deviceCounts.add(source.metric);
+		const notice = takeNotice(source?.clean ?? to.url);
+		if (notice) toasts.show(notice.message, { kind: notice.kind, ms: 10_000 });
+		const clean = notice?.clean ?? source?.clean;
+		// Same page minus `?from` and `?notice`: not a navigation to resolve.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		replaceState(notice.clean, page.state);
+		if (clean) replaceState(clean, page.state);
 	});
 </script>
 

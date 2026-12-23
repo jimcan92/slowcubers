@@ -18,6 +18,7 @@ describe('pageBar', () => {
 		['/me/wca', 'WCA ID', '/me/settings'],
 		['/me/data', 'Your data', '/me/settings'],
 		['/friends', 'Friends', '/me/settings'],
+		['/admin', 'App usage', '/me/settings'],
 		['/friends/add/[code]', 'Add a friend', '/friends'],
 		['/privacy', 'Privacy notice', '/'],
 		['/privacy/kids', 'Kids privacy', '/privacy']
