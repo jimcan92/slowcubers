@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UpdateNotice from '#lib/components/UpdateNotice.svelte';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
 
@@ -12,6 +13,7 @@
 		ui.focus && 'invisible'
 	]}
 >
+	<UpdateNotice />
 	{#each toasts.items as t (t.id)}
 		<div role="status" class={['alert shadow-lg', kindClass[t.kind]]}>
 			<span>{t.message}</span>
