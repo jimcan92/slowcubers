@@ -17,8 +17,9 @@ export function manualInstall(ua: string, touchPoints: number): InstallWay | und
 	if (/FBAN|FBAV|Instagram/.test(ua)) return 'in-app';
 	// iPads say they are Macs; Macs have no touch screen.
 	if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'ios';
-	// Installs, but never tells the page.
-	if (/Android.*Firefox/.test(ua)) return 'menu';
+	// Firefox never tells the page, and Chrome is silent while it takes the app for installed, which
+	// it still is when only its icon was removed. The menu of the browser works in both.
+	if (/Android/.test(ua)) return 'menu';
 }
 
 /**
@@ -51,10 +52,11 @@ export class PwaState {
 	private manual = $state<InstallWay>();
 	private started = false;
 	private persisted = false;
+	private installed = $state(false);
 
 	/** Undefined when already installed or when this browser cannot install. */
 	readonly install = $derived<InstallWay | undefined>(
-		this.standalone ? undefined : this.event ? 'prompt' : this.manual
+		this.standalone || this.installed ? undefined : this.event ? 'prompt' : this.manual
 	);
 
 	/** Show the buttons that everyone sees. The settings always have theirs. */
@@ -73,9 +75,11 @@ export class PwaState {
 		window.addEventListener('beforeinstallprompt', (e) => {
 			e.preventDefault();
 			this.event = e as InstallPromptEvent;
+			this.installed = false;
 		});
 		window.addEventListener('appinstalled', () => {
 			this.event = undefined;
+			this.installed = true;
 			this.dialog = false;
 		});
 
