@@ -53,6 +53,9 @@
 	let result = $state<SolveResult | null>(null);
 	let btn = $state<HTMLButtonElement>();
 
+	/** The press that stopped the solve still has a click coming; see onclickcapture. */
+	let swallowClick = false;
+
 	let raf = 0;
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
 	let audio: AudioContext | undefined;
@@ -210,6 +213,7 @@
 		} catch {
 			// Capture is optional.
 		}
+		if (machine.phase === 'running') swallowClick = true;
 		press(stamp(e));
 	}
 
@@ -221,8 +225,26 @@
 	function onwindowpointerdown(e: PointerEvent) {
 		if (machine.phase === 'running' && !btn?.contains(e.target as Node)) {
 			e.preventDefault();
+			swallowClick = true;
 			press(stamp(e));
 		}
+	}
+
+	/** A new press, but not a second finger of the stopping one, may click again. */
+	function onpointerdowncapture(e: PointerEvent) {
+		if (e.isPrimary) swallowClick = false;
+	}
+
+	/**
+	 * Stopping brings the page's buttons back under the finger, and the browser sends the tap's click
+	 * to whatever is there on release. That tap only stops the timer.
+	 */
+	function onclickcapture(e: MouseEvent) {
+		// Clicks from the keyboard or a screen reader have no detail.
+		if (!swallowClick || e.detail === 0) return;
+		swallowClick = false;
+		e.preventDefault();
+		e.stopPropagation();
 	}
 
 	onMount(() => () => {
@@ -292,7 +314,14 @@
 	});
 </script>
 
-<svelte:window onresize={place} {onkeydown} {onkeyup} onpointerdown={onwindowpointerdown} />
+<svelte:window
+	onresize={place}
+	{onkeydown}
+	{onkeyup}
+	{onpointerdowncapture}
+	onpointerdown={onwindowpointerdown}
+	{onclickcapture}
+/>
 
 <button
 	bind:this={btn}
