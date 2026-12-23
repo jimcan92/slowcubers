@@ -131,6 +131,20 @@ export async function listSolves(
 		.toArray();
 }
 
+/** Solves of the event's other sessions, each session oldest first, without deleted ones. */
+export async function listOtherSolves(
+	db: SlowCubersDb,
+	eventId: string,
+	sessionId: string
+): Promise<StoredSolve[]> {
+	// Filtered after the read: Dexie's filter() goes row by row, slow with thousands of solves.
+	const rows = await db.solves
+		.where('[eventId+sessionId+createdAt]')
+		.between([eventId, Dexie.minKey], [eventId, Dexie.maxKey])
+		.toArray();
+	return rows.filter((s) => s.sessionId !== sessionId && !s.deleted && db.shows(s));
+}
+
 export async function updateSolve(
 	db: SlowCubersDb,
 	clientId: string,

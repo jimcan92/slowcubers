@@ -104,6 +104,39 @@ button:not(:disabled),
 	cursor: pointer;
 }
 
+/* Pages with swipeable tabs (see +layout.svelte): the browser scrolls up and down and zooms, sideways
+   is ours. Scrollers inside need it again, as each decides for itself. */
+@layer base {
+	[data-swipe],
+	[data-swipe] .overflow-y-auto {
+		touch-action: pan-y pinch-zoom;
+	}
+}
+
+/* The best of a session: a PB of the event, or only a session best. The lines differ too, so it does
+   not depend on colour. */
+@utility pb-best {
+	color: var(--color-success);
+	text-decoration: underline 2px;
+	text-underline-offset: 4px;
+}
+@utility session-best {
+	color: var(--color-info);
+	text-decoration: underline dotted 2px;
+	text-underline-offset: 4px;
+}
+
+/* The content of a tab reached by a swipe; --slide is 1 from the right, -1 from the left. */
+.slide-in {
+	animation: slide-in 180ms ease-out;
+}
+@keyframes slide-in {
+	from {
+		opacity: 0;
+		transform: translateX(calc(var(--slide) * 3rem));
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

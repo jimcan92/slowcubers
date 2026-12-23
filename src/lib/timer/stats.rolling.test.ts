@@ -3,7 +3,13 @@ import {
 	averageOf,
 	meanOf,
 	pbHistory,
+	eventPbs,
+	eventStats,
+	newestMark,
+	recordsBeaten,
+	recordsBySession,
 	rollingAverage,
+	resultOf,
 	rollingMean,
 	sessionStats,
 	type Result
@@ -45,5 +51,132 @@ describe('rolling statistics', () => {
 		sessionStats(r);
 		pbHistory(r);
 		expect(performance.now() - start).toBeLessThan(250);
+	});
+});
+
+/** A solve of `session` for each time in seconds (null: DNF), made one after another. */
+function made(list: [session: string, seconds: number | null][]) {
+	return list.map(([sessionId, t], i) => ({
+		sessionId,
+		createdAt: 1000 + i,
+		timeMs: (t ?? 0) * 1000,
+		penalty: t === null ? ('dnf' as const) : ('none' as const)
+	}));
+}
+
+/** What the last solve beat, seen from its own session. */
+function last(list: [session: string, seconds: number | null][]) {
+	const solves = made(list);
+	const own = solves.filter((s) => s.sessionId === list.at(-1)![0]);
+	const { pbs } = sessionStats(own.map(resultOf));
+	const others = recordsBySession(solves.filter((s) => !own.includes(s)));
+	return recordsBeaten(pbs, others, (i) => own[i].createdAt, own.length - 1);
+}
+const one = (...times: (number | null)[]) =>
+	last(times.map((t) => ['a', t] as [string, number | null]));
+const none = { pbs: [], session: [] };
+
+describe('what a solve beats', () => {
+	it('the first single or average beats nothing', () => {
+		expect(one(10)).toEqual(none);
+		expect(one(null, 10)).toEqual(none);
+		expect(one(10, 10, 10, 10, 9)).toEqual({ pbs: ['single'], session: [] });
+	});
+
+	it('in the only session, a record is a PB and not also a session best', () => {
+		expect(one(10, 9)).toEqual({ pbs: ['single'], session: [] });
+		expect(one(12, 12, 12, 12, 12, 11, 10)).toEqual({ pbs: ['single', 'ao5'], session: [] });
+	});
+
+	it('ties and DNFs beat nothing', () => {
+		expect(one(10, 10)).toEqual(none);
+		expect(one(10, null)).toEqual(none);
+	});
+
+	it('a new session: nothing for its first slower solve, then session bests, then a PB', () => {
+		const old: [string, number][] = [['a', 10]];
+		expect(last([...old, ['b', 13]])).toEqual(none);
+		expect(last([...old, ['b', 13], ['b', 12]])).toEqual({ pbs: [], session: ['single'] });
+		expect(last([...old, ['b', 13], ['b', 10]])).toEqual({ pbs: [], session: ['single'] });
+		expect(last([...old, ['b', 13], ['b', 9]])).toEqual({ pbs: ['single'], session: [] });
+		// Also as the first solve of the session.
+		expect(last([...old, ['b', 9]])).toEqual({ pbs: ['single'], session: [] });
+	});
+
+	it('a solve can set a PB and a session best of different kinds', () => {
+		const a = [10, 10, 10, 10, 10].map((t) => ['a', t] as [string, number]);
+		const b = [20, 20, 20, 20, 20, 19, 9].map((t) => ['b', t] as [string, number]);
+		expect(last([...a, ...b])).toEqual({ pbs: ['single'], session: ['ao5'] });
+	});
+});
+
+describe('eventStats', () => {
+	it('keeps averages inside their session', () => {
+		const st = eventStats(
+			made([
+				['a', 10],
+				['a', 10],
+				['a', 10],
+				['a', 10],
+				['b', 5],
+				['b', 5],
+				['a', 10],
+				['b', 5]
+			])
+		);
+		expect(st.count).toBe(8);
+		expect(st.single).toEqual({ current: 5000, best: 5000 });
+		expect(st.series.ao5.map((v) => v ?? 0)).toEqual([0, 0, 0, 0, 0, 0, 10_000, 0]);
+		expect(st.ao5).toEqual({ current: undefined, best: 10_000 });
+		expect(st.mo3).toEqual({ current: 5000, best: 5000 });
+		expect(st.mean).toBe(8125);
+	});
+
+	it('is the same as sessionStats for one session', () => {
+		const r = random(150);
+		const solves = r.map((ms, i) => ({
+			sessionId: 'a',
+			createdAt: i,
+			timeMs: ms ?? 0,
+			penalty: ms === null ? ('dnf' as const) : ('none' as const)
+		}));
+		expect(eventStats(solves)).toEqual(sessionStats(r));
+	});
+
+	it('has the PBs that eventPbs finds from each session', () => {
+		const names = ['a', 'b', 'c'];
+		const solves = made(
+			random(300).map((ms, i) => [names[(i * 7) % 3], ms === null ? null : ms / 1000])
+		);
+		const found = names.flatMap((name) => {
+			const own = solves.filter((s) => s.sessionId === name);
+			const others = recordsBySession(solves.filter((s) => s.sessionId !== name));
+			const at = (i: number) => own[i].createdAt;
+			return eventPbs(sessionStats(own.map(resultOf)).pbs, others, at).map(
+				({ index, kind, value }) => `${solves.indexOf(own[index])} ${kind} ${value}`
+			);
+		});
+		const all = eventStats(solves).pbs.map((p) => `${p.index} ${p.kind} ${p.value}`);
+		expect(found.sort()).toEqual(all.sort());
+	});
+
+	it('handles 10,000 solves in 20 sessions quickly', () => {
+		const solves = made(random(10_000).map((ms, i) => [`s${i % 20}`, ms && ms / 1000]));
+		const start = performance.now();
+		eventStats(solves);
+		expect(performance.now() - start).toBeLessThan(250);
+	});
+});
+
+describe('newestMark', () => {
+	const st = sessionStats([10_000, 9000]);
+
+	it('tells a PB, a session best and neither apart', () => {
+		expect(newestMark(st, st.pbs, 'single')).toBe('pb');
+		expect(newestMark(st, [], 'single')).toBe('session');
+		expect(newestMark(st, undefined, 'single')).toBeUndefined();
+		expect(newestMark(st, st.pbs, 'ao5')).toBeUndefined();
+		const slower = sessionStats([9000, 10_000]);
+		expect(newestMark(slower, slower.pbs, 'single')).toBeUndefined();
 	});
 });

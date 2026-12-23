@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import TimerPad from './TimerPad.svelte';
 import type { SolveResult } from '#lib/timer/machine.ts';
+import type { PbKind } from '#lib/timer/stats.ts';
 
 let t = 0;
 const now = () => t;
@@ -27,7 +28,7 @@ function space(type: 'down' | 'up') {
 function setup(props: Record<string, unknown> = {}) {
 	const solves: SolveResult[] = [];
 	const phases: string[] = [];
-	render(TimerPad, {
+	const { component, rerender } = render(TimerPad, {
 		props: {
 			now,
 			onsolve: (r: SolveResult) => solves.push(r),
@@ -35,7 +36,7 @@ function setup(props: Record<string, unknown> = {}) {
 			...props
 		}
 	});
-	return { solves, phases, button: screen.getByRole('button') };
+	return { component, rerender, solves, phases, button: screen.getByRole('button') };
 }
 
 beforeEach(() => {
@@ -265,5 +266,204 @@ describe('TimerPad', () => {
 		flushSync();
 		expect(time()).toBe('1.23');
 		expect(announce()).toBe('Time 1.23');
+	});
+
+	describe('yieldPress: a press that becomes a swipe', () => {
+		const finger = { pointerType: 'touch', pointerId: 1, isPrimary: true };
+
+		function touchSetup(props: Record<string, unknown> = {}) {
+			const { component, ...rest } = setup({ touch: true, ...props });
+			const down = () => {
+				fireEvent.pointerDown(rest.button, finger);
+				flushSync();
+			};
+			const up = () => {
+				fireEvent.pointerUp(rest.button, finger);
+				flushSync();
+			};
+			const yieldPress = () => {
+				const done = component.yieldPress();
+				flushSync();
+				return done;
+			};
+			return { ...rest, down, up, yieldPress };
+		}
+
+		it('ends the inspection it started, for good', () => {
+			const { solves, phases, down, up, yieldPress } = touchSetup();
+			down();
+			expect(label()).toBe('Inspecting 15');
+			advance(50);
+			expect(yieldPress()).toBe(true);
+			up();
+			advance(20_000);
+			expect(phases).toEqual(['inspecting', 'idle']);
+			expect(time()).toBe('0.00');
+			expect(solves).toEqual([]);
+			// The next tap works as usual.
+			down();
+			up();
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it.each([true, false])('keeps the result on display (inspection %s)', (inspection) => {
+			const { solves, phases, down, up, yieldPress } = touchSetup({ inspection });
+			if (inspection) {
+				down();
+				up();
+			}
+			down();
+			advance(300);
+			up();
+			advance(1500);
+			down();
+			up();
+			expect(time()).toBe('1.50');
+
+			down();
+			advance(50);
+			expect(time()).not.toBe('1.50');
+			expect(yieldPress()).toBe(true);
+			up();
+			advance(20_000);
+			expect(time()).toBe('1.50');
+			expect(label()).toBe('Done. Tap and hold for the next solve');
+			expect(phases.at(-1)).toBe('stopped');
+			expect(solves).toHaveLength(1);
+		});
+
+		it('refuses once the hold is ready, and the release starts the solve', () => {
+			const { down, up, yieldPress } = touchSetup({ inspection: false });
+			down();
+			// The clock is there, the timeout is late.
+			t += 300;
+			expect(yieldPress()).toBe(false);
+			expect(label()).toBe('Release to start');
+			up();
+			expect(label()).toBe('Solving');
+			expect(yieldPress()).toBe(false);
+			expect(label()).toBe('Solving');
+		});
+
+		it('jitter during a hold does not cancel it', () => {
+			const { button, down, up } = touchSetup({ inspection: false });
+			down();
+			for (const clientX of [210, 190, 205]) {
+				fireEvent.pointerMove(button, { ...finger, clientX, clientY: 300 });
+				advance(100);
+			}
+			expect(label()).toBe('Release to start');
+			up();
+			expect(label()).toBe('Solving');
+		});
+
+		it('has nothing to undo at rest', () => {
+			const { phases, yieldPress } = touchSetup({ disabled: true });
+			expect(yieldPress()).toBe(true);
+			expect(phases).toEqual([]);
+		});
+	});
+
+	describe('PBs', () => {
+		const badge = () => screen.queryByTestId('records')?.textContent?.replace(/\s+/g, ' ').trim();
+		const burst = () => screen.queryByTestId('pb-burst');
+		const green = () => screen.getByTestId('time').classList.contains('text-success');
+
+		/** A solve just stopped, not saved yet. */
+		function stopped() {
+			const pad = setup({ inspection: false, touch: true });
+			space('down');
+			advance(300);
+			space('up');
+			advance(1000);
+			space('down');
+			space('up');
+			expect(burst()).toBeNull();
+			const pbs = async (kinds: PbKind[], session: PbKind[] = []) => {
+				await pad.rerender({ records: { pbs: kinds, session } });
+				flushSync();
+			};
+			return { ...pad, pbs };
+		}
+
+		it('celebrates once, and keeps the colour and badge', async () => {
+			const { pbs } = stopped();
+			await pbs(['single', 'ao5']);
+			expect(badge()).toBe('PB single · Ao5');
+			expect(green()).toBe(true);
+			expect(burst()?.getAttribute('aria-hidden')).toBe('true');
+			expect(announce()?.replace(/\s+/g, ' ')).toBe('Time 1.00 New PB: single, Ao5');
+			advance(1000);
+			expect(burst()).toBeNull();
+			expect(badge()).toBe('PB single · Ao5');
+		});
+
+		it('a penalty takes it away; taking the penalty back does not play it again', async () => {
+			const { pbs } = stopped();
+			await pbs(['single']);
+			await pbs([]);
+			expect(badge()).toBeUndefined();
+			expect(green()).toBe(false);
+			expect(burst()).toBeNull();
+			await pbs(['single']);
+			expect(badge()).toBe('PB single');
+			expect(burst()).toBeNull();
+		});
+
+		it('a solve that was no PB when saved never celebrates later', async () => {
+			const { pbs } = stopped();
+			await pbs([]);
+			await pbs(['single']);
+			expect(badge()).toBe('PB single');
+			expect(burst()).toBeNull();
+		});
+
+		it('the next press ends it, and a swipe back does not play it again', async () => {
+			const { pbs, button, component } = stopped();
+			await pbs(['single']);
+			expect(burst()).not.toBeNull();
+			fireEvent.pointerDown(button, { pointerType: 'touch', pointerId: 1 });
+			flushSync();
+			expect(label()).toBe('Hold…');
+			expect(burst()).toBeNull();
+			expect(badge()).toBeUndefined();
+			component.yieldPress();
+			flushSync();
+			expect(badge()).toBe('PB single');
+			expect(burst()).toBeNull();
+		});
+
+		it('hiding the pad ends it', async () => {
+			const { pbs } = stopped();
+			await pbs(['single']);
+			fireEvent(burst()!, new Event('animationcancel', { bubbles: true }));
+			flushSync();
+			expect(burst()).toBeNull();
+			expect(badge()).toBe('PB single');
+		});
+
+		it('a session best gets a badge in another colour, and no burst', async () => {
+			const { pbs } = stopped();
+			await pbs([], ['single']);
+			expect(badge()).toBe('Session best single');
+			expect(burst()).toBeNull();
+			expect(green()).toBe(false);
+			expect(screen.getByTestId('time').classList.contains('text-info')).toBe(true);
+			expect(announce()?.replace(/\s+/g, ' ')).toBe('Time 1.00 Session best: single');
+		});
+
+		it('names the PB first when a solve sets both', async () => {
+			const { pbs } = stopped();
+			await pbs(['single'], ['ao5', 'ao12']);
+			expect(badge()).toBe('PB single Session best Ao5 · Ao12');
+			expect(green()).toBe(true);
+			expect(burst()).not.toBeNull();
+		});
+
+		it('shows nothing before a solve', () => {
+			setup({ records: { pbs: ['single'], session: [] } });
+			expect(badge()).toBeUndefined();
+			expect(green()).toBe(false);
+		});
 	});
 });

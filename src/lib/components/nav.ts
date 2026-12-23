@@ -47,6 +47,12 @@ export function isActive(item: NavItem, pathname: string): boolean {
 	);
 }
 
+/** The tab whose own page is open, or -1 on any other page (subpages too). `panel`: Solves is open. */
+export function tabIndex(items: NavItem[], pathname: string, panel: boolean): number {
+	if (pathname === '/' && panel) return items.findIndex((i) => !i.href);
+	return items.findIndex((i) => i.href === pathname);
+}
+
 export const LEGAL_LINKS = [
 	{ href: resolve('/privacy'), label: 'Privacy' },
 	{ href: resolve('/privacy/kids'), label: 'Kids privacy' },

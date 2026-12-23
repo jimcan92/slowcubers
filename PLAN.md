@@ -69,3 +69,12 @@ This file records the manager's decisions on top of it. Progress lives in `PROGR
 | P5 Store | listings CRUD, 18+, photos (EXIF strip, WebP), Turnstile, first-3 moderation, transactions + ratings, reports | store e2e; reports reach queue |
 | P6 Community | weekly post job (image + caption draft), share cards, launch checklist | weekly draft generated |
 | Gate 2 | public launch — user action; remove noindex only then | |
+
+## Feature ideas (owner requests, not started)
+
+- **World records with video** (2026-12-23): live (PR 12). Next: videos for more events (`scripts/record-video.ts`),
+  and refreshing linked members' own results through the WCA API.
+- **Weekly challenge** (2026-12-23, postponed by the owner): same 5 scrambles for everyone, one attempt, Ao5 ranking.
+- **Friends** (2026-12-23): add by handle, QR or link; both sides must accept. Each member picks what friends may see
+  (PBs and averages, recent activity, solves); nothing is shared until they choose. No chat. Needs unfriend and block,
+  request limits, stricter defaults for ages 13 to 17, and privacy page updates.

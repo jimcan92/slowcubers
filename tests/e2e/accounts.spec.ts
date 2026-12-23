@@ -183,6 +183,36 @@ test('360px: the toggles in settings stay inside their card', async ({ page }) =
 	}
 });
 
+test('settings use two columns on a desktop and one on a phone', async ({ page }) => {
+	const handle = `col_${rand()}`;
+	await testLogin(page, { email: `${handle}@test.invalid`, name: 'Columns', handle });
+	const profile = page.locator('form[action="?/profile"]');
+	const theme = page.locator('form[action="?/theme"]');
+	const wca = page.getByTestId('wca-card');
+
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/me/settings');
+	// Retried, because the menu moves the page a moment after the screen size changes.
+	await expect(async () => {
+		const left = (await profile.boundingBox())!;
+		const right = (await wca.boundingBox())!;
+		expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+		expect(Math.abs(right.y - left.y)).toBeLessThanOrEqual(2);
+	}).toPass({ timeout: 10_000 });
+	await expectNoSideways(page);
+
+	await page.setViewportSize({ width: 1024, height: 768 });
+	await expectNoSideways(page);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(async () => {
+		const above = (await theme.boundingBox())!;
+		const below = (await wca.boundingBox())!;
+		expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+		expect(Math.abs(below.x - above.x)).toBeLessThanOrEqual(1);
+	}).toPass({ timeout: 10_000 });
+});
+
 test('settings lead to the WCA ID, the data and the public profile, and back', async ({ page }) => {
 	const handle = `nav_${rand()}`;
 	await testLogin(page, { email: `${handle}@test.invalid`, name: 'Navigator', handle });

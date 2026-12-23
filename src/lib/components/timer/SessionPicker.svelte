@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** The value of "All sessions". */
+	export const ALL = 'all';
+</script>
+
 <script lang="ts">
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -7,6 +12,7 @@
 		sessions,
 		value,
 		compact = false,
+		all = false,
 		onselect,
 		oncreate = () => {},
 		onrename = () => {}
@@ -15,6 +21,8 @@
 		value: string;
 		/** Only the select, for the phone header. */
 		compact?: boolean;
+		/** Offer all sessions together: `value` and `onselect` may be ALL. */
+		all?: boolean;
 		onselect: (id: string) => void;
 		oncreate?: (name: string) => void;
 		onrename?: (id: string, name: string) => void;
@@ -49,6 +57,7 @@
 		{value}
 		onchange={(e) => onselect(e.currentTarget.value)}
 	>
+		{#if all}<option value={ALL}>All sessions</option>{/if}
 		{#each sessions as s (s.id)}
 			<option value={s.id}>{s.name}</option>
 		{/each}

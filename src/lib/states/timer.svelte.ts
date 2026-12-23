@@ -3,6 +3,7 @@ import {
 	defaultSessionId,
 	deleteSolve,
 	ensureDefaultSession,
+	listOtherSolves,
 	listSessions,
 	listSolves,
 	migrateLegacy,
@@ -19,7 +20,14 @@ import { claimSolves, openMemberDb, openSharedDb } from '#lib/timer/accounts.ts'
 import { importSolves, type ParsedImport } from '#lib/timer/import.ts';
 import { isEventId, type EventId } from '#lib/timer/events.ts';
 import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
-import { resultOf, sessionStats } from '#lib/timer/stats.ts';
+import {
+	eventPbs,
+	eventStats,
+	recordsBeaten,
+	recordsBySession,
+	resultOf,
+	sessionStats
+} from '#lib/timer/stats.ts';
 
 export interface TimerSettings {
 	/** Show the solves panel beside the timer (desktop only; phones never keep it open). */
@@ -105,6 +113,36 @@ export class TimerState {
 	readonly stats = $derived(sessionStats(this.results));
 	readonly last = $derived(this.solves.at(-1));
 
+	/** Solves of the event's other sessions; undefined while loading, null when that failed. */
+	others = $state.raw<StoredSolve[] | null>();
+	/** Each load of `others` has a number, so only the latest one counts. */
+	private othersRun = 0;
+	private othersSettled = 0;
+	private readonly otherRecords = $derived(this.others && recordsBySession(this.others));
+	private readonly madeAt = (index: number) => this.solves[index].createdAt;
+	/** Solves here that set a PB: a record over all sessions of the event. Undefined until known. */
+	readonly pbs = $derived.by(() => {
+		if (this.others === undefined) return undefined;
+		return this.otherRecords ? eventPbs(this.stats.pbs, this.otherRecords, this.madeAt) : [];
+	});
+	/** Records that the last solve beat; undefined until known. */
+	readonly beaten = $derived.by(() => {
+		if (this.others === undefined || !this.last) return undefined;
+		const beaten = recordsBeaten(
+			this.stats.pbs,
+			this.otherRecords ?? [],
+			this.madeAt,
+			this.solves.length - 1
+		);
+		// Without the other sessions, nobody can say that it is more than a session best.
+		return this.others ? beaten : { pbs: [], session: [...beaten.pbs, ...beaten.session] };
+	});
+	/** Every session of the event together, in the order made. Only worked out where it is shown. */
+	readonly allSolves = $derived(
+		[...(this.others ?? []), ...this.solves].sort((a, b) => a.createdAt - b.createdAt)
+	);
+	readonly allStats = $derived(eventStats(this.allSolves));
+
 	private account: Account | undefined;
 	private sync: SyncScheduler | undefined;
 	/** Where each solve was deleted: Undo may come after a switch to another account. */
@@ -128,6 +166,7 @@ export class TimerState {
 		this.sync = undefined;
 		this.syncStatus = 'off';
 		this.loaded = false;
+		this.forgetOthers();
 		this.solves = [];
 		this.sessions = [];
 		this.sessionId = defaultSessionId(this.eventId);
@@ -197,6 +236,37 @@ export class TimerState {
 			return;
 		this.sessions = sessions;
 		this.solves = solves;
+		void this.loadOthers();
+	}
+
+	private forgetOthers() {
+		this.othersRun++;
+		this.others = undefined;
+	}
+
+	/** Not awaited by callers: the session is shown and solves are saved without it. */
+	private async loadOthers() {
+		const run = ++this.othersRun;
+		let solves: StoredSolve[] | null = null;
+		try {
+			solves = await listOtherSolves(this.current.db, this.eventId, this.sessionId);
+		} catch {
+			// Then no PBs, only session bests, until the next switch or sync.
+		}
+		if (run !== this.othersRun) return;
+		this.others = solves;
+		this.othersSettled = run;
+	}
+
+	/** Show a saved change of one solve, whichever session it is in. */
+	private patch(clientId: string, change: (list: StoredSolve[]) => StoredSolve[]) {
+		if (this.solves.some((s) => s.clientId === clientId)) {
+			this.solves = change(this.solves);
+			return;
+		}
+		if (this.others) this.others = change(this.others);
+		// A load on its way may have been read just before the change.
+		if (this.othersSettled !== this.othersRun) void this.loadOthers();
 	}
 
 	private changed() {
@@ -239,9 +309,11 @@ export class TimerState {
 	async selectSession(sessionId: string) {
 		const account = this.current;
 		this.sessionId = sessionId;
+		this.forgetOthers();
 		const solves = await listSolves(account.db, this.eventId, sessionId);
 		if (account !== this.account) return;
 		this.solves = solves;
+		void this.loadOthers();
 		this.remember();
 	}
 
@@ -278,6 +350,9 @@ export class TimerState {
 			if (account === this.account) await this.reload();
 		} else if (account === this.account && sessionId === this.sessionId) {
 			this.solves = [...this.solves, solve];
+		} else if (account === this.account && eventId === this.eventId) {
+			// Another session was opened while this was saving.
+			void this.loadOthers();
 		}
 		this.changed();
 		return solve;
@@ -287,7 +362,7 @@ export class TimerState {
 		const account = this.current;
 		const solve = await updateSolve(account.db, clientId, changes);
 		if (account !== this.account || !solve) return;
-		this.solves = this.solves.map((s) => (s.clientId === clientId ? solve : s));
+		this.patch(clientId, (list) => list.map((s) => (s.clientId === clientId ? solve : s)));
 		this.changed();
 	}
 
@@ -321,7 +396,7 @@ export class TimerState {
 		this.deletedIn.set(clientId, account);
 		await deleteSolve(account.db, clientId);
 		if (account !== this.account) return;
-		this.solves = this.solves.filter((s) => s.clientId !== clientId);
+		this.patch(clientId, (list) => list.filter((s) => s.clientId !== clientId));
 		this.changed();
 	}
 
