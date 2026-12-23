@@ -11,7 +11,7 @@
 <!-- Kit looks for a new version when the user comes back to the app, and every hour. -->
 <div role="status">
 	{#if updated.current && !later}
-		<div class="alert shadow-lg alert-info" data-testid="update-notice">
+		<div class="alert shadow-lg" data-testid="update-notice">
 			<span>A new version is ready.</span>
 			<div class="flex gap-2">
 				<button type="button" class="btn btn-ghost btn-sm" onclick={() => (later = true)}>
@@ -19,7 +19,7 @@
 				</button>
 				<button
 					type="button"
-					class="btn btn-sm"
+					class="btn btn-sm btn-primary"
 					aria-busy={reloading}
 					onclick={() => {
 						reloading = true;
