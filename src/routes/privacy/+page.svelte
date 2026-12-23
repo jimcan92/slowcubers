@@ -50,6 +50,14 @@
 		account, and solves made without an account stay on your device.
 	</p>
 
+	<h2 class="mt-4 text-lg font-semibold">How we count visits</h2>
+	<p>
+		We count how many devices open the app each day, are new, finish a solve or use the installed
+		app, and which of our own links they came from. We keep only daily totals, without your name,
+		account, IP address or an id. Your device remembers in its own storage that it was already
+		counted. Browsers that ask not to be tracked are not counted.
+	</p>
+
 	<h2 class="mt-4 text-lg font-semibold">Friends</h2>
 	<p>
 		Friends is optional, and it shares nothing until you turn it on. You choose if Friends shows

@@ -292,6 +292,8 @@ export const solves = pgTable(
 		uniqueIndex('solves_user_client_uq').on(t.userId, t.clientId),
 		index('solves_user_event_created_idx').on(t.userId, t.eventId, t.createdAt),
 		index('solves_event_ranked_time_idx').on(t.eventId, t.ranked, t.timeMs),
+		// For /admin. Tiny, as solves are added in the order of this time and never change it.
+		index('solves_synced_brin').using('brin', t.syncedAt),
 		check('solves_time_nonneg', sql`${t.timeMs} >= 0`),
 		check('solves_inspection_nonneg', sql`${t.inspectionMs} is null or ${t.inspectionMs} >= 0`)
 	]
@@ -564,6 +566,19 @@ export const wcaRecordVideos = pgTable(
 		primaryKey({ columns: [t.eventId, t.type, t.best] }),
 		check('wca_record_videos_youtube_id_format', sql`${t.youtubeId} ~ '^[A-Za-z0-9_-]{11}$'`)
 	]
+).enableRLS();
+
+// ---------------------------------------------------------------- usage counts
+
+/** How many devices did something on a day in Manila (`metric`: see counts.ts). Nothing about who. */
+export const dailyCounts = pgTable(
+	'daily_counts',
+	{
+		day: date('day').notNull(),
+		metric: text('metric').notNull(),
+		count: integer('count').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.day, t.metric] })]
 ).enableRLS();
 
 // ---------------------------------------------------------------- store

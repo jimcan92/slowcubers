@@ -20,6 +20,10 @@
 		<li>Your city or province, or your country if you live abroad, for local rankings.</li>
 		<li>Your solves and best times.</li>
 		<li>Your friends, friend requests and who you blocked.</li>
+		<li>
+			How many devices use the app each day and which of our links they came from. These are only
+			totals, so they never say who you are.
+		</li>
 	</ul>
 
 	<h2 class="mt-4 text-xl font-semibold">What other people can see</h2>

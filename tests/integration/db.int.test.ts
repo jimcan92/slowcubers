@@ -28,6 +28,7 @@ const TABLES = [
 	'wca_ranks',
 	'wca_records',
 	'wca_record_videos',
+	'daily_counts',
 	'listings',
 	'listing_photos',
 	'transactions',

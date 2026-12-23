@@ -71,6 +71,18 @@ describe('TimerState', () => {
 		expect(again.settings.keepAwake).toBe(true);
 	});
 
+	it('knows solves from before this visit, and counts those finished in it', async () => {
+		const start = Date.now();
+		const t = await started();
+		expect(t.finished).toBe(0);
+		await t.addSolve({ timeMs: 3000, penalty: 'none', inspectionMs: null }, 'R');
+		expect(t.finished).toBe(1);
+		expect(await t.hasSolvesBefore(start)).toBe(false);
+		const again = await started(`state-${n}`);
+		expect(again.finished).toBe(0);
+		expect(await again.hasSolvesBefore(Date.now() + 1)).toBe(true);
+	});
+
 	it('throws when used before the account is known', async () => {
 		await expect(make().selectSession('x')).rejects.toThrow(/setAccount/);
 		await expect(make().init()).rejects.toThrow(/setAccount/);
