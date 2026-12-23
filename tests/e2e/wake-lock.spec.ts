@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { tabs } from './helpers.ts';
 
 /** Replaces the browser's wake lock, which headless browsers may refuse, and counts held locks. */
 async function open(page: Page) {
@@ -26,6 +25,9 @@ async function open(page: Page) {
 	await page.goto('/');
 	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
 }
+
+/** The bottom bar on phones, the sidebar on desktop. */
+const nav = (page: Page) => page.getByRole('navigation', { name: /^(Tabs|Sidebar)$/ });
 
 const held = (page: Page) =>
 	expect.poll(() => page.evaluate(() => (window as unknown as { held: number }).held));
@@ -60,14 +62,14 @@ test('"Keep screen on" works on every page, after a solve and after a reload', a
 	await held(page).toBe(1);
 
 	for (const name of ['Stats', 'Ranks']) {
-		await tabs(page).getByRole('link', { name }).click();
+		await nav(page).getByRole('link', { name }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await held(page).toBe(1);
 	}
 	await page.reload();
 	await held(page).toBe(1);
 
-	await tabs(page).getByRole('link', { name: 'Timer' }).click();
+	await nav(page).getByRole('link', { name: 'Timer' }).click();
 	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
 	await setKeepOn(page, false);
 	await held(page).toBe(0);
