@@ -22,14 +22,29 @@ async function offer(page: Page) {
 test('Install app explains, then asks the browser', async ({ page }) => {
 	test.skip(test.info().project.name === 'iphone14', 'iPhones have no prompt');
 	await open(page);
-	await expect(button(page)).toHaveCount(0);
+	// Android offers the steps before Chrome says anything; a desktop has none.
+	await expect(button(page)).toHaveCount(isPhone(page) ? 1 : 0);
 	await offer(page);
 	await button(page).click();
 	await expect(dialog(page)).toBeVisible();
 	await dialog(page).getByRole('button', { name: 'Install', exact: true }).click();
 	await expect(dialog(page)).toBeHidden();
 	expect(await page.evaluate(() => (window as unknown as { prompted: number }).prompted)).toBe(1);
+	await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
 	await expect(button(page)).toHaveCount(0);
+});
+
+test('Android gets the steps while Chrome does not offer to install', async ({ page }) => {
+	test.skip(test.info().project.name !== 'pixel7', 'Android only');
+	await open(page);
+	await button(page).click();
+	await expect(dialog(page).getByRole('listitem')).toHaveCount(3);
+	await expect(dialog(page)).toContainText('Open SlowCubers');
+	await expect(dialog(page).getByRole('button', { name: 'Install', exact: true })).toHaveCount(0);
+	await expectNoSideways(page);
+	await dialog(page).getByRole('button', { name: 'Done' }).click();
+	await tabs(page).getByRole('link', { name: 'Stats' }).click();
+	await expect(button(page)).toBeVisible();
 });
 
 test('an iPhone gets the steps on the timer and other pages, until hidden', async ({ page }) => {

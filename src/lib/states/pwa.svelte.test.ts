@@ -16,7 +16,7 @@ describe('manualInstall', () => {
 		['iPhone Safari', IPHONE, 5, 'ios'],
 		['iPad that says it is a Mac', MAC, 5, 'ios'],
 		['Mac', MAC, 0, undefined],
-		['Android Chrome', ANDROID, 5, undefined],
+		['Android Chrome', ANDROID, 5, 'menu'],
 		[
 			'Android Firefox',
 			'Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
@@ -72,7 +72,8 @@ describe('PwaState', () => {
 
 	it('keeps the prompt for later, and uses it once', async () => {
 		const pwa = started();
-		expect(pwa.install).toBeUndefined();
+		// Chrome is silent: the steps.
+		expect(pwa.install).toBe('menu');
 		const { event, prompt } = offer();
 		expect(event.defaultPrevented).toBe(true);
 		expect(prompt).not.toHaveBeenCalled();
@@ -81,7 +82,7 @@ describe('PwaState', () => {
 		await pwa.prompt();
 		await pwa.prompt();
 		expect(prompt).toHaveBeenCalledOnce();
-		expect(pwa.install).toBeUndefined();
+		expect(pwa.install).toBe('menu');
 	});
 
 	it('hides the buttons for good when asked, but can still install', () => {
@@ -110,6 +111,9 @@ describe('PwaState', () => {
 		window.dispatchEvent(new Event('appinstalled'));
 		expect(pwa.install).toBeUndefined();
 		expect([pwa.offered, pwa.dialog]).toEqual([false, false]);
+		// Uninstalled again: Chrome tells.
+		offer();
+		expect(pwa.install).toBe('prompt');
 	});
 
 	it('asks to keep the storage once, only as an installed app', () => {
