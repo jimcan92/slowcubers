@@ -1,0 +1,16 @@
+# systemd USER unit; install steps in deploy/jobs/README.md. Started by slowcubers-backup.timer.
+[Unit]
+Description=SlowCubers database backup (pg_dump, 14 days kept)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/slowcubers/env
+Environment=PATH=%h/.nvm/versions/node/v24.4.1/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/slowcubers-backup
+MemoryMax=300M
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1500
+UMask=0077

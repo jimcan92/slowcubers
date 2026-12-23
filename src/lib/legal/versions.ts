@@ -7,5 +7,5 @@ export const STORE_RULES_VERSION = '2026-12-17';
 /** Shown as "Last updated" on the legal pages. */
 export const LEGAL_LAST_UPDATED = '17 December 2026';
 
-/** Shows the "DRAFT — pending review" badge until the public launch gate. */
-export const LEGAL_DRAFT = true;
+/** Shows the "DRAFT — pending review" badge. Off since the owner approved the pages on 2026-12-23. */
+export const LEGAL_DRAFT = false;
