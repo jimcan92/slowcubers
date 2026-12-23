@@ -15,7 +15,7 @@
 		],
 		menu: [
 			'Tap the ⋮ button of the browser.',
-			'Tap Install, or Add to Home screen.',
+			'Tap Add to Home screen, or Install app.',
 			'Confirm. SlowCubers is now with your other apps.'
 		],
 		'in-app': [
@@ -45,6 +45,12 @@
 				>
 					<CopyIcon class="size-4" aria-hidden="true" />Copy link
 				</button>
+			{/if}
+			{#if pwa.install === 'menu'}
+				<p class="text-sm text-base-content/70">
+					Does the menu say Open SlowCubers? Then the app is still on your phone: removing the icon
+					does not uninstall it. Find it in your list of apps, or uninstall it there first.
+				</p>
 			{/if}
 			{#if !loggedIn && pwa.install !== 'menu'}
 				<p class="text-sm text-base-content/70">
