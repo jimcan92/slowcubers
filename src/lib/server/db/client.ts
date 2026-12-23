@@ -36,7 +36,10 @@ export async function createDb(url: string): Promise<DbHandle> {
 	if (/^postgres(ql)?:\/\//.test(url)) {
 		const { default: postgres } = await import('postgres');
 		const { drizzle } = await import('drizzle-orm/postgres-js');
-		const client = postgres(url, { prepare: false, max: 5 });
+		// One query at a time per connection. The transaction pooler (port 6543) never answers a second
+		// one sent before the first is done, and that connection then hangs for good: every page that
+		// needs the database kept loading once more than `max` queries ran at the same time.
+		const client = postgres(url, { prepare: false, max: 5, max_pipeline: 1 });
 		const db = drizzle(client, { schema }) as unknown as Db;
 		return { db, kind: 'postgres', close: () => client.end({ timeout: 5 }) };
 	}
