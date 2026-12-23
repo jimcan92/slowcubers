@@ -12,15 +12,19 @@
 		type TimerSettings
 	} from '#lib/states/timer.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
+	import { canKeepAwake } from '#lib/utils/wake-lock.ts';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 
-	type Flag = 'inspection' | 'sound' | 'hideTime' | 'preview';
+	type Flag = 'inspection' | 'sound' | 'hideTime' | 'preview' | 'keepAwake';
 	const FLAGS: { key: Flag; label: string }[] = [
 		{ key: 'inspection', label: 'WCA inspection (15 s)' },
 		{ key: 'sound', label: 'Sound cues' },
 		{ key: 'hideTime', label: 'Hide time while solving' },
-		{ key: 'preview', label: 'Show scramble drawing' }
+		{ key: 'preview', label: 'Show scramble drawing' },
+		...(canKeepAwake()
+			? [{ key: 'keepAwake' as const, label: 'Keep screen on (uses more battery)' }]
+			: [])
 	];
 	const SIZE_LABEL: Record<Size, string> = { s: 'S', m: 'M', l: 'L', xl: 'XL' };
 	const SIZE_NAME: Record<Size, string> = {

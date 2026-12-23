@@ -39,3 +39,20 @@ describe('SettingsDialog: install app', () => {
 		expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
 	});
 });
+
+describe('SettingsDialog: keep screen on', () => {
+	afterEach(() => {
+		cleanup();
+		vi.restoreAllMocks();
+		Reflect.deleteProperty(navigator, 'wakeLock');
+	});
+
+	it('is offered only where the browser can do it', () => {
+		open(undefined);
+		expect(screen.queryByLabelText(/Keep screen on/)).toBeNull();
+		cleanup();
+		Object.defineProperty(navigator, 'wakeLock', { value: {}, configurable: true });
+		open(undefined);
+		expect(screen.getByLabelText<HTMLInputElement>(/Keep screen on/).checked).toBe(false);
+	});
+});

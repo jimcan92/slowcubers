@@ -16,6 +16,7 @@
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
+	import { keepAwake } from '#lib/utils/wake-lock.ts';
 
 	let { data, children } = $props();
 
@@ -66,6 +67,10 @@
 		// The pages report a database that cannot be opened.
 		untrack(() => timer.setAccount(id)).catch(() => {});
 	});
+
+	// During inspection and the solve, and on every page when the user turned it on.
+	const awake = $derived(ui.focus || timer.settings.keepAwake);
+	$effect(() => void keepAwake(awake));
 
 	afterNavigate(({ to }) => {
 		if (!to?.url) return;

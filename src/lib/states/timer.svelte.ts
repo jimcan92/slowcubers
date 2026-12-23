@@ -29,6 +29,8 @@ export interface TimerSettings {
 	preview: boolean;
 	/** Show a placeholder instead of the running time. */
 	hideTime: boolean;
+	/** Keep the screen on in the whole app, not only during a solve. */
+	keepAwake: boolean;
 	timerSize: Size;
 	scrambleSize: Size;
 	/** How long to hold before the timer is ready, in ms. */
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: TimerSettings = {
 	sound: true,
 	preview: true,
 	hideTime: false,
+	keepAwake: false,
 	timerSize: 'm',
 	scrambleSize: 'm',
 	holdMs: 300
@@ -61,6 +64,7 @@ export function readSettings(saved: Partial<TimerSettings>): TimerSettings {
 		sound: flag(saved.sound, d.sound),
 		preview: flag(saved.preview, d.preview),
 		hideTime: flag(saved.hideTime, d.hideTime),
+		keepAwake: flag(saved.keepAwake, d.keepAwake),
 		timerSize: size(saved.timerSize, d.timerSize),
 		scrambleSize: size(saved.scrambleSize, d.scrambleSize),
 		holdMs: HOLD_CHOICES.find((h) => h === saved.holdMs) ?? d.holdMs
