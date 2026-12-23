@@ -1,13 +1,18 @@
-import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { schema, type Db } from '../db/index.ts';
 import { formatWcaResult, wcaPersonUrl } from './format.ts';
 import { latestExportDate } from './links.ts';
 
 export const WCA_PH_COUNTRY = 'Philippines';
+/** Continent id in the WCA export and the records API. */
+export const WCA_ASIA = '_Asia';
+/** How far down the world ranking is imported and shown. */
+export const WORLD_TOP = 1000;
 export const PAGE_SIZE = 50;
 
 export const officialQuerySchema = z.object({
+	scope: z.enum(['ph', 'world']).catch('ph'),
 	event: z
 		.string()
 		.regex(/^[a-z0-9]{3,8}$/)
@@ -19,6 +24,7 @@ export type OfficialQuery = z.infer<typeof officialQuerySchema>;
 
 export function parseOfficialQuery(params: URLSearchParams): OfficialQuery {
 	return officialQuerySchema.parse({
+		scope: params.get('scope') ?? undefined,
 		event: params.get('event') ?? undefined,
 		type: params.get('type') ?? undefined,
 		page: params.get('page') ?? undefined
@@ -29,6 +35,7 @@ export interface OfficialRow {
 	rank: number;
 	wcaId: string;
 	name: string;
+	country: string;
 	result: string;
 	personUrl: string;
 	handle: string | null;
@@ -43,7 +50,7 @@ export interface OfficialPage {
 	exportDate: string | null;
 }
 
-/** One page of the official Philippine ranking for an event (from the WCA export). */
+/** One page of the Philippine ranking or the world top 1,000 for an event (from the WCA export). */
 export async function officialRanking(db: Db, query: OfficialQuery): Promise<OfficialPage> {
 	const events = await db
 		.select({ id: schema.events.id, name: schema.events.name })
@@ -52,13 +59,21 @@ export async function officialRanking(db: Db, query: OfficialQuery): Promise<Off
 	const q = events.some((e) => e.id === query.event) ? query : { ...query, event: '333' };
 
 	const r = schema.wcaRanks;
-	const rankCol = q.type === 'single' ? r.countryRankSingle : r.countryRankAverage;
+	const world = q.scope === 'world';
+	const rankCol =
+		q.type === 'single'
+			? world
+				? r.worldRankSingle
+				: r.countryRankSingle
+			: world
+				? r.worldRankAverage
+				: r.countryRankAverage;
 	const bestCol = q.type === 'single' ? r.bestSingle : r.bestAverage;
 	const where = and(
 		eq(r.eventId, q.event),
 		isNotNull(rankCol),
 		isNotNull(bestCol),
-		eq(schema.wcaPersons.countryId, WCA_PH_COUNTRY)
+		world ? lte(rankCol, WORLD_TOP) : eq(schema.wcaPersons.countryId, WCA_PH_COUNTRY)
 	);
 
 	const total = await db
@@ -76,6 +91,7 @@ export async function officialRanking(db: Db, query: OfficialQuery): Promise<Off
 			best: bestCol,
 			wcaId: r.wcaId,
 			name: schema.wcaPersons.name,
+			country: schema.wcaPersons.countryId,
 			handle: schema.profiles.handle
 		})
 		.from(r)
@@ -104,6 +120,7 @@ export async function officialRanking(db: Db, query: OfficialQuery): Promise<Off
 			rank: row.rank!,
 			wcaId: row.wcaId,
 			name: row.name,
+			country: row.country,
 			result: formatWcaResult(q.event, row.best, q.type) ?? '',
 			personUrl: wcaPersonUrl(row.wcaId),
 			handle: row.handle ?? null

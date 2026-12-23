@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily: SlowCubers WCA results import (PH persons + ranks)
+Description=Daily: SlowCubers WCA results import (PH, world top 1,000)
 
 [Timer]
-OnCalendar=*-*-* 04:00:00 Asia/Manila
+OnCalendar=*-*-* 01:00:00 Asia/Manila
 Persistent=true
 RandomizedDelaySec=5min
 

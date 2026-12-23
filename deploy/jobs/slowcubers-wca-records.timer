@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly: SlowCubers WCA records update (world, Asia, Philippines)
+
+[Timer]
+OnCalendar=*-*-* *:50:00 Asia/Manila
+Persistent=true
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target

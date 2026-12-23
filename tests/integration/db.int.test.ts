@@ -21,6 +21,8 @@ const TABLES = [
 	'wca_links',
 	'wca_persons',
 	'wca_ranks',
+	'wca_records',
+	'wca_record_videos',
 	'listings',
 	'listing_photos',
 	'transactions',

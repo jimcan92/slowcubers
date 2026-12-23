@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import TimerIcon from '@lucide/svelte/icons/timer';
 import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 import ListIcon from '@lucide/svelte/icons/list';
+import TrophyIcon from '@lucide/svelte/icons/trophy';
 import UserIcon from '@lucide/svelte/icons/user';
 
 export type NavItem = {
@@ -14,14 +15,20 @@ export type NavItem = {
 };
 
 /**
- * Ranks and Store are left out until they have something to show; their pages still answer.
+ * Store is left out until it has something to show; its pages still answer.
  * "Me" needs an account, so it shows once logging in is possible.
  */
 export function navItems({ loggedIn = false, canLogin = false } = {}): NavItem[] {
 	const items: NavItem[] = [
 		{ href: resolve('/'), label: 'Timer', icon: TimerIcon, match: ['/'] },
 		{ label: 'Solves', icon: ListIcon, match: [] },
-		{ href: resolve('/stats'), label: 'Stats', icon: ChartLineIcon, match: ['/stats'] }
+		{ href: resolve('/stats'), label: 'Stats', icon: ChartLineIcon, match: ['/stats'] },
+		{
+			href: resolve('/leaderboards/official'),
+			label: 'Ranks',
+			icon: TrophyIcon,
+			match: ['/leaderboards']
+		}
 	];
 	if (loggedIn || canLogin) {
 		items.push({

@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily: SlowCubers database backup (before the 03:30 purge)
+Description=Daily: SlowCubers database backup (before the 00:45 purge)
 
 [Timer]
-OnCalendar=*-*-* 03:00:00 Asia/Manila
+OnCalendar=*-*-* 00:30:00 Asia/Manila
 Persistent=true
 RandomizedDelaySec=5min
 

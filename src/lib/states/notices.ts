@@ -14,6 +14,12 @@ export const NOTICES: Record<
 		message: 'Your account is scheduled for deletion. Log in within 7 days to restore it.',
 		kind: 'info'
 	},
+	/** From the service worker, when a page that needs the server is opened offline. */
+	offline: {
+		path: '/',
+		message: 'That page needs an internet connection. The timer and your stats work offline.',
+		kind: 'info'
+	},
 	signed_out_everywhere: {
 		path: '/login',
 		message: "You've been logged out on all devices.",

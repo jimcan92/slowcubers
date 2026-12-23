@@ -64,6 +64,10 @@
 		In our database and file storage (Supabase) and on our own server. Data is encrypted in transit
 		(HTTPS). Only the site's server reads the database; browsers cannot query it directly.
 	</p>
+	<p>
+		Record videos are hosted by YouTube, which receives data such as your IP address only if you
+		play one.
+	</p>
 
 	<h2 class="mt-4 text-lg font-semibold">How long we keep it</h2>
 	<ul class="list-disc pl-6">

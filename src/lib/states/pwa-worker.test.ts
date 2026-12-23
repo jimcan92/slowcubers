@@ -162,7 +162,7 @@ describe('service worker', () => {
 			online = false;
 			const res = await open(page);
 			expect(res!.status).toBe(302);
-			expect(res!.headers.get('location')).toBe(`${ORIGIN}/`);
+			expect(res!.headers.get('location')).toBe(`${ORIGIN}/?notice=offline`);
 		}
 	);
 

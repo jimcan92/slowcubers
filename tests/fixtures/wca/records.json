@@ -1,0 +1,173 @@
+{
+	"world_records": {
+		"333": {
+			"single": 720,
+			"average": 792
+		},
+		"222": {
+			"single": 240,
+			"average": 264
+		},
+		"444": {
+			"single": 1518,
+			"average": 1856
+		},
+		"555": {
+			"single": 2949,
+			"average": 3319
+		},
+		"666": {
+			"single": 5661,
+			"average": 6176
+		},
+		"777": {
+			"single": 8747,
+			"average": 9593
+		},
+		"333bf": {
+			"single": 1156,
+			"average": 1395
+		},
+		"333fm": {
+			"single": 16,
+			"average": 1900
+		},
+		"333oh": {
+			"single": 1200,
+			"average": 1320
+		},
+		"clock": {
+			"single": 153,
+			"average": 214
+		},
+		"minx": {
+			"single": 2104,
+			"average": 2340
+		},
+		"pyram": {
+			"single": 70,
+			"average": 114
+		},
+		"skewb": {
+			"single": 73,
+			"average": 137
+		},
+		"sq1": {
+			"single": 285,
+			"average": 463
+		},
+		"444bf": {
+			"single": 5196,
+			"average": 5939
+		},
+		"555bf": {
+			"single": 11859,
+			"average": 14763
+		},
+		"333mbf": {
+			"single": 380350302
+		},
+		"magic": {
+			"single": 69,
+			"average": 76
+		},
+		"mmagic": {
+			"single": 166,
+			"average": 175
+		},
+		"333ft": {
+			"single": 1556,
+			"average": 1990
+		},
+		"333mbo": {
+			"single": 750815700
+		}
+	},
+	"continental_records": {
+		"_Asia": {
+			"333": {
+				"single": 721,
+				"average": 793
+			},
+			"222": {
+				"single": 241,
+				"average": 265
+			},
+			"777": {
+				"single": 13000
+			},
+			"333fm": {
+				"single": 17,
+				"average": 1933
+			},
+			"333mbf": {
+				"single": 500344605
+			},
+			"333oh": {
+				"single": 1201,
+				"average": 1321
+			},
+			"333ft": {
+				"single": 1556,
+				"average": 1990
+			}
+		},
+		"_Europe": {
+			"333": {
+				"single": 900,
+				"average": 1000
+			}
+		}
+	},
+	"national_records": {
+		"Japan": {
+			"333": {
+				"single": 721,
+				"average": 793
+			},
+			"222": {
+				"single": 241,
+				"average": 265
+			},
+			"777": {
+				"single": 13000
+			},
+			"333fm": {
+				"single": 17,
+				"average": 1933
+			},
+			"333mbf": {
+				"single": 500344605
+			},
+			"333oh": {
+				"single": 1201,
+				"average": 1321
+			},
+			"333ft": {
+				"single": 1556,
+				"average": 1990
+			}
+		},
+		"Philippines": {
+			"333": {
+				"single": 910,
+				"average": 1008
+			},
+			"222": {
+				"single": 300,
+				"average": 339
+			},
+			"333oh": {
+				"single": 1517,
+				"average": 1663
+			},
+			"333mbf": {
+				"single": 580346205
+			},
+			"magic": {
+				"single": 90,
+				"average": 106
+			}
+		}
+	}
+}

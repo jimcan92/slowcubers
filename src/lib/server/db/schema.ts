@@ -146,6 +146,8 @@ export const consentKind = pgEnum('consent_kind', [
 	'store_rules'
 ]);
 export const dataRequestKind = pgEnum('data_request_kind', ['export', 'delete', 'fb_delete']);
+export const wcaRecordScope = pgEnum('wca_record_scope', ['world', 'asia', 'ph']);
+export const wcaResultType = pgEnum('wca_result_type', ['single', 'average']);
 export const jobStatus = pgEnum('job_status', ['ok', 'failed', 'skipped']);
 export const dataRequestStatus = pgEnum('data_request_status', ['received', 'in_progress', 'done']);
 
@@ -380,6 +382,8 @@ export const wcaPersons = pgTable('wca_persons', {
 	wcaId: text('wca_id').primaryKey(),
 	name: text('name').notNull(),
 	countryId: text('country_id').notNull(),
+	/** From the export's countries file, e.g. `_Asia`. */
+	continentId: text('continent_id'),
 	exportDate: date('export_date').notNull(),
 	missingSince: date('missing_since')
 });
@@ -397,13 +401,50 @@ export const wcaRanks = pgTable(
 		bestAverage: integer('best_average'),
 		countryRankSingle: integer('country_rank_single'),
 		countryRankAverage: integer('country_rank_average'),
+		worldRankSingle: integer('world_rank_single'),
+		worldRankAverage: integer('world_rank_average'),
 		exportDate: date('export_date').notNull()
 	},
 	(t) => [
 		primaryKey({ columns: [t.wcaId, t.eventId] }),
-		index('wca_ranks_event_single_idx').on(t.eventId, t.countryRankSingle)
+		index('wca_ranks_event_single_idx').on(t.eventId, t.countryRankSingle),
+		index('wca_ranks_event_world_single_idx').on(t.eventId, t.worldRankSingle),
+		index('wca_ranks_event_world_average_idx').on(t.eventId, t.worldRankAverage)
 	]
 );
+
+/** Current records from the WCA records API: values only, the holders come from `wca_ranks`. */
+export const wcaRecords = pgTable(
+	'wca_records',
+	{
+		scope: wcaRecordScope('scope').notNull(),
+		eventId: text('event_id')
+			.notNull()
+			.references(() => events.id),
+		type: wcaResultType('type').notNull(),
+		best: integer('best').notNull(),
+		updatedAt: updatedAt()
+	},
+	(t) => [primaryKey({ columns: [t.scope, t.eventId, t.type] })]
+).enableRLS();
+
+/** Keyed by the exact result: a new record never shows the old record's video. */
+export const wcaRecordVideos = pgTable(
+	'wca_record_videos',
+	{
+		eventId: text('event_id')
+			.notNull()
+			.references(() => events.id),
+		type: wcaResultType('type').notNull(),
+		best: integer('best').notNull(),
+		youtubeId: text('youtube_id').notNull(),
+		createdAt: createdAt()
+	},
+	(t) => [
+		primaryKey({ columns: [t.eventId, t.type, t.best] }),
+		check('wca_record_videos_youtube_id_format', sql`${t.youtubeId} ~ '^[A-Za-z0-9_-]{11}$'`)
+	]
+).enableRLS();
 
 // ---------------------------------------------------------------- store
 

@@ -98,6 +98,17 @@ test('offline: a page that needs the server goes to the timer', async ({ page, c
 	await visit(page, '/');
 	await context.setOffline(true);
 	await page.goto('/me/settings');
+	await expect(page.getByText('That page needs an internet connection.')).toBeVisible();
+	await expect(page).toHaveURL(/:\d+\/$/);
+	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+});
+
+test('offline: Ranks in the menu goes to the timer and says why', async ({ page, context }) => {
+	await visit(page, '/');
+	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+	await context.setOffline(true);
+	await page.getByRole('link', { name: 'Ranks', exact: true }).click();
+	await expect(page.getByText('That page needs an internet connection.')).toBeVisible();
 	await expect(page).toHaveURL(/:\d+\/$/);
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
 });
