@@ -3,20 +3,29 @@
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { resolve } from '$app/paths';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import RankTabs from '#lib/components/RankTabs.svelte';
 
 	let { data } = $props();
 	const r = $derived(data.ranking);
+	const world = $derived(r?.query.scope === 'world');
 </script>
 
 <svelte:head><title>Official WCA rankings · SlowCubers</title></svelte:head>
+
+{#snippet scopeField()}
+	{#if world}<input type="hidden" name="scope" value="world" />{/if}
+{/snippet}
 
 <section class="flex flex-col gap-4">
 	<div>
 		<h1 class="text-2xl font-bold">Official WCA rankings</h1>
 		<p class="max-w-prose text-base-content/70">
-			Philippine rankings from the World Cube Association results export.
+			{world ? 'The world top 1,000' : 'Philippine rankings'} from the World Cube Association results
+			export. Practice leaderboards are coming later.
 		</p>
 	</div>
+
+	<RankTabs current={world ? 'world' : 'ph'} event={r?.query.event} type={r?.query.type} />
 
 	{#if r}
 		<div class="flex flex-wrap items-end gap-3" data-testid="official-filters">
@@ -34,10 +43,12 @@
 						{/each}
 					</select>
 				</label>
+				{@render scopeField()}
 				<input type="hidden" name="type" value={r.query.type} />
 				<noscript><button class="btn">Show</button></noscript>
 			</form>
 			<form method="GET" class="join" aria-label="Result type" data-sveltekit-noscroll>
+				{@render scopeField()}
 				<input type="hidden" name="event" value={r.query.event} />
 				{#each ['single', 'average'] as t (t)}
 					<button
@@ -58,7 +69,7 @@
 			icon={Icon}
 			title="No official rankings yet"
 			body={r?.exportDate
-				? 'No Philippine results for this event and type.'
+				? `No ${world ? 'world' : 'Philippine'} results for this event and type.`
 				: 'Data comes from the World Cube Association results export after the first import.'}
 		/>
 	{:else}
@@ -74,6 +85,7 @@
 					<tr>
 						<th class="text-right">#</th>
 						<th>Name</th>
+						{#if world}<th class="max-sm:hidden">Country</th>{/if}
 						<th class="text-right">{r.query.type === 'single' ? 'Single' : 'Average'}</th>
 					</tr>
 				</thead>
@@ -93,7 +105,11 @@
 										@{row.handle}
 									</a>
 								{/if}
+								{#if world}
+									<div class="text-sm text-base-content/70 sm:hidden">{row.country}</div>
+								{/if}
 							</td>
+							{#if world}<td class="max-sm:hidden">{row.country}</td>{/if}
 							<td class="text-right font-mono">{row.result}</td>
 						</tr>
 					{/each}
@@ -103,6 +119,7 @@
 
 		{#if r.pages > 1}
 			<form method="GET" class="join self-center" aria-label="Pages">
+				{@render scopeField()}
 				<input type="hidden" name="event" value={r.query.event} />
 				<input type="hidden" name="type" value={r.query.type} />
 				{#if r.query.page > 1}

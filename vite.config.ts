@@ -26,7 +26,7 @@ export default defineConfig({
 					'img-src': ['self', 'data:', 'blob:'],
 					'font-src': ['self', 'data:'],
 					'connect-src': ['self'],
-					'frame-src': ['https://challenges.cloudflare.com'],
+					'frame-src': ['https://challenges.cloudflare.com', 'https://www.youtube-nocookie.com'],
 					'frame-ancestors': ['none'],
 					'base-uri': ['self'],
 					'form-action': [

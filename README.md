@@ -13,19 +13,21 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
 - Import from csTimer ("Export to file") and Twisty Timer ("For backup" or one puzzle):
   `src/lib/timer/import.ts`. Ids are derived from the solve, so importing again adds only new ones.
 - Layout: from 1024 px an icon rail, timer and right-hand session panel on one screen; on phones the timer
-  with bottom tabs (Timer, Solves, Stats) and a header theme picker; no navigation drawer. Legal links
+  with bottom tabs (Timer, Solves, Stats, Ranks) and a header theme picker; no navigation drawer. Legal links
   are in Timer settings and non-timer page footers. While timing (`ui.focus`) everything else is hidden and
-  the time glides to the middle of the screen. Ranks and Store are not in the menu until they are
+  the time glides to the middle of the screen. Store is not in the menu until it is
   ready (`src/lib/components/nav.ts`).
 - Link previews (Facebook): tags in `src/app.html`, image `static/og.png`.
 - Skeleton pages: `/stats`, `/login` (Google and Facebook only), `/welcome`, `/u/[handle]`,
-  `/me/settings`, `/me/wca`, `/me/data`, `/leaderboards`, `/leaderboards/official`, `/store`,
+  `/me/settings`, `/me/wca`, `/me/data`, `/leaderboards/official` (Philippines, `?scope=world`),
+  `/leaderboards/records`, `/store`,
   `/store/new`, `/store/[id]`, `/store/[id]/edit`, `/store/mine`, `/mod`, `/admin`,
   `/privacy`, `/privacy/kids`, `/terms`, `/store-rules`, `/data-deletion`.
 - Login required: `/me/*`, `/store/new`, `/store/mine`, `/store/[id]/edit`, `/mod` (mod or
   admin), `/admin` (admin). Others answer 404 for the wrong role.
-- Old routes redirect (308): `/timer` → `/`, `/leaderboard` → `/leaderboards`,
-  `/profile` → `/me/settings`.
+- Old routes redirect (308): `/timer` → `/`, `/leaderboard` → `/leaderboards/official`,
+  `/profile` → `/me/settings`. `/leaderboards` redirects (307) to `/leaderboards/official` until the
+  practice leaderboards exist.
 - Search engines are blocked (`robots.txt`, `noindex` meta) until the public launch.
 
 ## Stack

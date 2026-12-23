@@ -1,4 +1,4 @@
-// Mock of the WCA OAuth + API endpoints SlowCubers uses (claim flow and results export).
+// Mock of the WCA OAuth + API endpoints SlowCubers uses (claim flow, results export and records).
 // Run: tsx tests/mocks/wca-mock.ts   (port WCA_MOCK_PORT, default 4319)
 //
 // Pick the WCA user the next login returns (cookie on the mock's own host):
@@ -8,7 +8,7 @@
 //   GET /mock/as?deny=1              /oauth/authorize redirects back with error=access_denied
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, mkdtempSync, statSync } from 'node:fs';
+import { createReadStream, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -20,6 +20,10 @@ export const MOCK_EXPORT_DATE = '2026-12-10T00:30:33Z';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const FIXTURE_DIR = resolve(here, '../fixtures/wca');
+
+/** The records API answer: values that match the fixture export, plus retired events. */
+export const fixtureRecords = () =>
+	JSON.parse(readFileSync(join(FIXTURE_DIR, 'records.json'), 'utf8'));
 
 interface MockUser {
 	wcaId: string | null;
@@ -95,6 +99,8 @@ export interface WcaMock {
 	url: string;
 	/** Changes what /api/v0/export/public announces (tests of re-imports). */
 	setExport: (exportDate: string, zipPath: string) => void;
+	/** Changes what /api/v0/records answers. */
+	setRecords: (payload: unknown, status?: number) => void;
 	close: () => Promise<void>;
 }
 
@@ -103,6 +109,7 @@ export async function startWcaMock(opts: WcaMockOptions = {}): Promise<WcaMock> 
 	const clientSecret = opts.clientSecret ?? MOCK_CLIENT_SECRET;
 	let exportDate = opts.exportDate ?? MOCK_EXPORT_DATE;
 	let zipPath = opts.zipPath ?? buildFixtureZip();
+	let records = { payload: fixtureRecords() as unknown, status: 200 };
 	const grants = new Map<string, Grant>();
 	const tokens = new Map<string, MockUser>();
 	let base = '';
@@ -204,6 +211,10 @@ export async function startWcaMock(opts: WcaMockOptions = {}): Promise<WcaMock> 
 				});
 			}
 
+			if (req.method === 'GET' && url.pathname === '/api/v0/records') {
+				return send(res, records.status, records.payload);
+			}
+
 			if (req.method === 'GET' && url.pathname === '/export/tsv.zip') {
 				res.writeHead(200, {
 					'content-type': 'application/zip',
@@ -231,6 +242,9 @@ export async function startWcaMock(opts: WcaMockOptions = {}): Promise<WcaMock> 
 		setExport: (date, zip) => {
 			exportDate = date;
 			zipPath = zip;
+		},
+		setRecords: (payload, status = 200) => {
+			records = { payload, status };
 		},
 		close: () => new Promise<void>((ok) => server.close(() => ok()))
 	};

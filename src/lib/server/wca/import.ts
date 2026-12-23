@@ -8,15 +8,16 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { and, desc, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { schema, type Db } from '../db/index.ts';
 import { wcaBaseUrl, WCA_TIMEOUT_MS } from './oauth.ts';
-import { WCA_PH_COUNTRY } from './official.ts';
+import { WCA_ASIA, WCA_PH_COUNTRY, WORLD_TOP } from './official.ts';
 
 /**
- * Imports Philippine persons and ranks (plus any linked WCA ID) from the WCA public results
- * export (format v2.0.2, TSV). The zip is streamed to disk and read entry by entry with
- * `unzip -p`, line by line, so memory stays low.
+ * Imports persons and ranks from the WCA public results export (format v2.0.2, TSV): everyone from
+ * the Philippines, any linked WCA ID, the world top 1,000 of each event and the best of Asia. The zip
+ * is streamed to disk and read entry by entry with `unzip -p`, line by line, so memory stays low.
  */
 
 export const JOB_NAME = 'wca-import';
@@ -25,13 +26,22 @@ const BATCH = 500;
 const DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1000;
 
 export const FILES = {
+	countries: 'WCA_export_countries.tsv',
 	persons: 'WCA_export_persons.tsv',
 	ranksSingle: 'WCA_export_ranks_single.tsv',
 	ranksAverage: 'WCA_export_ranks_average.tsv'
 } as const;
 
 const PERSON_COLUMNS = ['name', 'wca_id', 'sub_id', 'country_id'] as const;
-const RANK_COLUMNS = ['best', 'person_id', 'event_id', 'country_rank'] as const;
+const COUNTRY_COLUMNS = ['id', 'continent_id'] as const;
+const RANK_COLUMNS = [
+	'best',
+	'person_id',
+	'event_id',
+	'world_rank',
+	'continent_rank',
+	'country_rank'
+] as const;
 
 export const metadataSchema = z.object({
 	export_date: z.string().min(10),
@@ -170,13 +180,67 @@ export async function recordRun(
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
+/** Country id -> continent id (`_Asia`). */
+async function readContinents(zip: string): Promise<Map<string, string>> {
+	const out = new Map<string, string>();
+	let idx: Record<(typeof COUNTRY_COLUMNS)[number], number> | null = null;
+	for await (const line of zipLines(zip, FILES.countries)) {
+		const cols = parseTsvLine(line);
+		if (!idx) idx = headerIndex(cols, COUNTRY_COLUMNS, FILES.countries);
+		else if (cols[idx.id] && cols[idx.continent_id]) out.set(cols[idx.id], cols[idx.continent_id]);
+	}
+	if (out.get(WCA_PH_COUNTRY) !== WCA_ASIA) {
+		throw new Error(`${FILES.countries}: ${WCA_PH_COUNTRY} is not in ${WCA_ASIA}`);
+	}
+	return out;
+}
+
+interface Ranked {
+	/** In the world top 1,000 of an event, by single or average. */
+	top: Set<string>;
+	/** First of any continent; the persons file tells which one. */
+	continentFirst: Set<string>;
+}
+
+/** The people to keep for their rank, read before the persons file. */
+async function collectRanked(zip: string, events: Set<string>): Promise<Ranked> {
+	const top = new Set<string>();
+	const continentFirst = new Set<string>();
+	for (const file of [FILES.ranksSingle, FILES.ranksAverage]) {
+		let idx: Record<(typeof RANK_COLUMNS)[number], number> | null = null;
+		let found = false;
+		for await (const line of zipLines(zip, file)) {
+			const cols = parseTsvLine(line);
+			if (!idx) {
+				idx = headerIndex(cols, RANK_COLUMNS, file);
+				continue;
+			}
+			if (!events.has(cols[idx.event_id]) || toResult(cols[idx.best]) === null) continue;
+			const world = toResult(cols[idx.world_rank]);
+			if (world !== null && world <= WORLD_TOP) {
+				top.add(cols[idx.person_id]);
+				found = true;
+			}
+			if (cols[idx.continent_rank] === '1') continentFirst.add(cols[idx.person_id]);
+		}
+		// A broken or truncated export must not wipe the ranks in the clean-up step.
+		if (!found) throw new Error(`${file}: no ranked results`);
+	}
+	return { top, continentFirst };
+}
+
+/** `all`: every result of the person. Otherwise only the results the pages show. */
+type Keep = 'all' | 'asia' | 'top';
+
 async function importPersons(
 	db: Db,
 	zip: string,
 	exportDate: string,
-	linked: Set<string>
-): Promise<{ keep: Set<string>; persons: number; ph: number }> {
-	const keep = new Set<string>();
+	linked: Set<string>,
+	ranked: Ranked,
+	continents: Map<string, string>
+): Promise<{ keep: Map<string, Keep>; persons: number; ph: number }> {
+	const keep = new Map<string, Keep>();
 	let ph = 0;
 	await db.transaction(async (tx) => {
 		let idx: Record<(typeof PERSON_COLUMNS)[number], number> | null = null;
@@ -195,20 +259,30 @@ async function importPersons(
 			if (cols[idx.sub_id] !== '1') continue;
 			const wcaId = cols[idx.wca_id];
 			const countryId = cols[idx.country_id];
-			if (countryId !== WCA_PH_COUNTRY && !linked.has(wcaId)) continue;
+			const continentId = continents.get(countryId) ?? null;
+			const wanted =
+				countryId === WCA_PH_COUNTRY ||
+				linked.has(wcaId) ||
+				ranked.top.has(wcaId) ||
+				(continentId === WCA_ASIA && ranked.continentFirst.has(wcaId));
+			if (!wanted) continue;
 			if (!/^[0-9]{4}[A-Z]{4}[0-9]{2}$/.test(wcaId) || keep.has(wcaId)) continue;
-			keep.add(wcaId);
+			const all = countryId === WCA_PH_COUNTRY || linked.has(wcaId);
+			keep.set(wcaId, all ? 'all' : continentId === WCA_ASIA ? 'asia' : 'top');
 			if (countryId === WCA_PH_COUNTRY) ph++;
 			batch.push({
 				wcaId,
 				name: cols[idx.name].slice(0, 200),
 				countryId,
+				continentId,
 				exportDate,
 				missingSince: null
 			});
 			if (batch.length >= BATCH) await flush();
 		}
 		if (!idx) throw new Error(`${FILES.persons}: empty`);
+		// Same guard as for the ranks; inside the transaction, so nothing is saved.
+		if (ph === 0) throw new Error(`${FILES.persons}: no Philippine persons`);
 		await flush();
 	});
 	return { keep, persons: keep.size, ph };
@@ -223,25 +297,35 @@ async function upsertPersons(tx: Tx, rows: (typeof schema.wcaPersons.$inferInser
 			set: {
 				name: sql`excluded.name`,
 				countryId: sql`excluded.country_id`,
+				continentId: sql`excluded.continent_id`,
 				exportDate: sql`excluded.export_date`,
 				missingSince: sql`null`
 			}
 		});
 }
 
+const ofThisExport = (col: AnyPgColumn) =>
+	sql`case when ${schema.wcaRanks.exportDate} = excluded.export_date then ${col} end`;
+
 async function importRanks(
 	db: Db,
 	zip: string,
 	kind: 'single' | 'average',
 	exportDate: string,
-	keep: Set<string>,
+	keep: Map<string, Keep>,
 	events: Set<string>
 ): Promise<number> {
 	const file = kind === 'single' ? FILES.ranksSingle : FILES.ranksAverage;
 	let count = 0;
 	await db.transaction(async (tx) => {
 		let idx: Record<(typeof RANK_COLUMNS)[number], number> | null = null;
-		let batch: { wcaId: string; eventId: string; best: number; rank: number | null }[] = [];
+		let batch: {
+			wcaId: string;
+			eventId: string;
+			best: number;
+			countryRank: number | null;
+			worldRank: number | null;
+		}[] = [];
 		const flush = async () => {
 			if (batch.length === 0) return;
 			if (kind === 'single') {
@@ -252,9 +336,11 @@ async function importRanks(
 							wcaId: b.wcaId,
 							eventId: b.eventId,
 							bestSingle: b.best,
-							countryRankSingle: b.rank,
+							countryRankSingle: b.countryRank,
+							worldRankSingle: b.worldRank,
 							bestAverage: null,
 							countryRankAverage: null,
+							worldRankAverage: null,
 							exportDate
 						}))
 					)
@@ -263,8 +349,10 @@ async function importRanks(
 						set: {
 							bestSingle: sql`excluded.best_single`,
 							countryRankSingle: sql`excluded.country_rank_single`,
+							worldRankSingle: sql`excluded.world_rank_single`,
 							bestAverage: sql`null`,
 							countryRankAverage: sql`null`,
+							worldRankAverage: sql`null`,
 							exportDate: sql`excluded.export_date`
 						}
 					});
@@ -276,7 +364,8 @@ async function importRanks(
 							wcaId: b.wcaId,
 							eventId: b.eventId,
 							bestAverage: b.best,
-							countryRankAverage: b.rank,
+							countryRankAverage: b.countryRank,
+							worldRankAverage: b.worldRank,
 							exportDate
 						}))
 					)
@@ -285,6 +374,11 @@ async function importRanks(
 						set: {
 							bestAverage: sql`excluded.best_average`,
 							countryRankAverage: sql`excluded.country_rank_average`,
+							worldRankAverage: sql`excluded.world_rank_average`,
+							// A row the singles pass did not touch still holds an older export's single.
+							bestSingle: ofThisExport(schema.wcaRanks.bestSingle),
+							countryRankSingle: ofThisExport(schema.wcaRanks.countryRankSingle),
+							worldRankSingle: ofThisExport(schema.wcaRanks.worldRankSingle),
 							exportDate: sql`excluded.export_date`
 						}
 					});
@@ -299,10 +393,23 @@ async function importRanks(
 			}
 			const wcaId = cols[idx.person_id];
 			const eventId = cols[idx.event_id];
-			if (!keep.has(wcaId) || !events.has(eventId)) continue;
+			const kept = keep.get(wcaId);
+			if (!kept || !events.has(eventId)) continue;
 			const best = toResult(cols[idx.best]);
 			if (best === null) continue;
-			batch.push({ wcaId, eventId, best, rank: toResult(cols[idx.country_rank]) });
+			const worldRank = toResult(cols[idx.world_rank]);
+			const shown =
+				kept === 'all' ||
+				(worldRank !== null && worldRank <= WORLD_TOP) ||
+				(kept === 'asia' && cols[idx.continent_rank] === '1');
+			if (!shown) continue;
+			batch.push({
+				wcaId,
+				eventId,
+				best,
+				countryRank: toResult(cols[idx.country_rank]),
+				worldRank
+			});
 			count++;
 			if (batch.length >= BATCH) await flush();
 		}
@@ -379,9 +486,16 @@ export async function runWcaImport(opts: ImportOptions): Promise<ImportResult> {
 			(await db.select({ id: schema.events.id }).from(schema.events)).map((e) => e.id)
 		);
 
-		const { keep, persons, ph } = await importPersons(db, zip, exportDate, linked);
-		// A broken or truncated export must not wipe the official data in the clean-up step.
-		if (ph === 0) throw new Error(`${FILES.persons}: no Philippine persons`);
+		const continents = await readContinents(zip);
+		const ranked = await collectRanked(zip, events);
+		const { keep, persons, ph } = await importPersons(
+			db,
+			zip,
+			exportDate,
+			linked,
+			ranked,
+			continents
+		);
 		const ranksSingle = await importRanks(db, zip, 'single', exportDate, keep, events);
 		const ranksAverage = await importRanks(db, zip, 'average', exportDate, keep, events);
 		const { removed, missing } = await cleanUp(db, exportDate, linked);
@@ -392,6 +506,7 @@ export async function runWcaImport(opts: ImportOptions): Promise<ImportResult> {
 			exportVersion: meta.export_version ?? meta.export_format_version ?? null,
 			bytes,
 			persons,
+			ph,
 			ranksSingle,
 			ranksAverage,
 			removed,

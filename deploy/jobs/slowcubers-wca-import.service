@@ -1,6 +1,6 @@
 # systemd USER unit; install steps in deploy/jobs/README.md. Started by slowcubers-wca-import.timer.
 [Unit]
-Description=SlowCubers WCA results import (PH persons + ranks)
+Description=SlowCubers WCA results import (PH, world top 1,000)
 After=network-online.target
 Wants=network-online.target
 

@@ -99,7 +99,7 @@ async function navigate(event: FetchEvent, pathname: string) {
 	} catch {
 		// The shell links its files relative to the top level, so it cannot stand in for deeper pages.
 		if (!OFFLINE_PAGES.includes(pathname))
-			return Response.redirect(new URL(SHELL, self.location.href), 302);
+			return Response.redirect(new URL(`${SHELL}?notice=offline`, self.location.href), 302);
 		return (await cache.match(SHELL)) ?? Response.error();
 	}
 }

@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { showSolves } from './helpers.ts';
 
-const PAGES = ['/', '/stats', '/login', '/leaderboards', '/store', '/privacy'];
+const PAGES = ['/', '/stats', '/login', '/store', '/privacy'];
 const THEMES = ['slowcubers-light', 'slowcubers-dark'];
 
 async function expectNoSeriousViolations(page: Page) {
@@ -33,6 +33,25 @@ for (const theme of THEMES) {
 			await expectNoSeriousViolations(page);
 		});
 	}
+
+	test(`rankings and records with data have no serious a11y violations in ${theme}`, async ({
+		page
+	}) => {
+		await useTheme(page, theme);
+		for (const job of ['wca-import', 'wca-records']) {
+			expect((await page.request.post(`/api/test/${job}`, { data: {} })).ok()).toBe(true);
+		}
+		for (const path of ['official', 'official?scope=world', 'records']) {
+			await page.goto(`/leaderboards/${path}`);
+			await expect(page.getByTestId('wca-attribution')).toBeVisible();
+			await expectNoSeriousViolations(page);
+		}
+		await page.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ body: 'video' }));
+		await page.getByRole('button', { name: /^Play video/ }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.waitForTimeout(400);
+		await expectNoSeriousViolations(page);
+	});
 
 	test(`timer while inspecting has no serious a11y violations in ${theme}`, async ({ page }) => {
 		await useTheme(page, theme, { inspection: true, sound: false, preview: false });

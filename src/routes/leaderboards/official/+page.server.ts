@@ -7,7 +7,8 @@ export const load: PageServerLoad = async ({ url, setHeaders }) => {
 	const db = await getDb();
 	if (!db) return { ranking: null, attribution: null };
 	const ranking = await officialRanking(db, parseOfficialQuery(url.searchParams));
-	setHeaders({ 'cache-control': 'public, max-age=300' });
+	// Private: the page also holds the visitor's own login state (root layout).
+	setHeaders({ 'cache-control': 'private, max-age=300' });
 	return {
 		ranking,
 		attribution: ranking.exportDate ? wcaAttribution(ranking.exportDate) : null

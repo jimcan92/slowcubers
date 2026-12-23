@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { schema, type Db } from '../../src/lib/server/db/index.ts';
 import { loadPublicProfile } from '../../src/lib/server/accounts/profile.ts';
-import { JOB_NAME, recordRun, runWcaImport } from '../../src/lib/server/wca/import.ts';
+import { FILES, JOB_NAME, recordRun, runWcaImport } from '../../src/lib/server/wca/import.ts';
 import {
 	claimWcaId,
 	disputeTarget,
@@ -13,6 +13,8 @@ import {
 	resolveWcaDispute
 } from '../../src/lib/server/wca/links.ts';
 import { officialRanking } from '../../src/lib/server/wca/official.ts';
+import { RECORDS_JOB, recordsPage, runWcaRecords } from '../../src/lib/server/wca/records.ts';
+import { removeRecordVideo, setRecordVideo } from '../../src/lib/server/wca/videos.ts';
 import { GET as claimGET } from '../../src/routes/me/wca/claim/+server.ts';
 import { GET as callbackGET } from '../../src/routes/me/wca/callback/+server.ts';
 import { actions as wcaActions, load as wcaLoad } from '../../src/routes/me/wca/+page.server.ts';
@@ -20,6 +22,7 @@ import { load as officialLoad } from '../../src/routes/leaderboards/official/+pa
 import {
 	buildFixtureZip,
 	FIXTURE_DIR,
+	fixtureRecords,
 	MOCK_CLIENT_ID,
 	MOCK_CLIENT_SECRET,
 	MOCK_EXPORT_DATE,
@@ -45,6 +48,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	mock.setExport(MOCK_EXPORT_DATE, fixtureZip);
+	mock.setRecords(fixtureRecords());
 	db = await freshDb({
 		WCA_BASE_URL: mock.url,
 		WCA_CLIENT_ID: MOCK_CLIENT_ID,
@@ -488,21 +492,46 @@ describe('unlink', () => {
 // ---------------------------------------------------------------- import
 
 const PH_COUNT = 20;
+/** World top 1,000 (5) and first in Asia (1). */
+const FOREIGN = [
+	'2015THOU01',
+	'2016FORE01',
+	'2017TIED01',
+	'2018ABRO01',
+	'2019ASIA01',
+	'2020VISI01'
+];
+const KEPT = PH_COUNT + FOREIGN.length;
+
+/** Imports a later export whose files went through `edit`. */
+async function setEditedExport(edit: (file: string, text: string) => string) {
+	const dir = await mkdtemp(join(tmpdir(), 'wca-fixture-src-'));
+	await cp(FIXTURE_DIR, dir, { recursive: true });
+	for (const file of Object.values(FILES)) {
+		await writeFile(join(dir, file), edit(file, await readFile(join(dir, file), 'utf8')));
+	}
+	mock.setExport('2026-12-17T00:30:33Z', buildFixtureZip(dir));
+}
 
 describe('wca-import', () => {
-	it('imports Philippine persons and ranks from the fixture', async () => {
+	it('imports the Philippines, the world top 1,000 and the best of Asia from the fixture', async () => {
 		const result = await importFixture();
 		expect(result.status).toBe('ok');
 		expect(result.detail).toMatchObject({
 			exportDate: MOCK_EXPORT_DATE,
-			persons: PH_COUNT,
-			ranksSingle: 48,
-			ranksAverage: 48
+			persons: KEPT,
+			ph: PH_COUNT,
+			ranksSingle: 60,
+			// Without 2015THOU01's 333 average (world rank 1,001): it is not shown anywhere.
+			ranksAverage: 57
 		});
-		expect(await db.$count(schema.wcaPersons)).toBe(PH_COUNT);
 		const persons = await db.select().from(schema.wcaPersons);
-		expect(persons.every((p) => p.countryId === 'Philippines')).toBe(true);
-		expect(persons.find((p) => p.wcaId === '2016FORE01')).toBeUndefined();
+		expect(persons).toHaveLength(KEPT);
+		// Not 2017OUTS01 (world rank 1,001) or 2018EURO01 (first in Europe, not in the top 1,000).
+		const foreign = persons.filter((p) => p.countryId !== 'Philippines');
+		expect(foreign.map((p) => p.wcaId).sort()).toEqual(FOREIGN);
+		expect(persons.find((p) => p.wcaId === '2019DELA01')?.continentId).toBe('_Asia');
+		expect(persons.find((p) => p.wcaId === '2016FORE01')?.continentId).toBe('_North America');
 		expect(persons.find((p) => p.wcaId === '2017MOVE01')).toBeUndefined();
 
 		const [ana] = await db
@@ -514,24 +543,28 @@ describe('wca-import', () => {
 			bestAverage: 1008,
 			countryRankSingle: 1,
 			countryRankAverage: 1,
+			worldRankSingle: 4,
+			worldRankAverage: 4,
 			exportDate: '2026-12-10'
 		});
-		expect(await db.$count(schema.wcaRanks, eq(schema.wcaRanks.eventId, '333oh'))).toBe(12);
+		expect(await db.$count(schema.wcaRanks, eq(schema.wcaRanks.eventId, '333oh'))).toBe(15);
 
 		// Every rank row matches the fixture TSV.
 		const tsv = await readFile(join(FIXTURE_DIR, 'WCA_export_ranks_single.tsv'), 'utf8');
-		const phIds = new Set(persons.map((p) => p.wcaId));
+		const keptIds = new Set(persons.map((p) => p.wcaId));
 		const expected = tsv
 			.trim()
 			.split('\n')
 			.slice(1)
 			.map((l) => l.split('\t'))
-			.filter(([, id, ev]) => phIds.has(id) && ev !== '333ft');
+			.filter(([, id, ev]) => keptIds.has(id) && ev !== '333ft');
 		const rows = await db.select().from(schema.wcaRanks);
 		expect(rows).toHaveLength(expected.length);
-		for (const [best, id, eventId, , , cr] of expected) {
+		for (const [best, id, eventId, wr, , cr] of expected) {
 			const row = rows.find((r) => r.wcaId === id && r.eventId === eventId)!;
-			expect([row.bestSingle, row.countryRankSingle]).toEqual([Number(best), Number(cr)]);
+			expect([row.bestSingle, row.worldRankSingle, row.countryRankSingle]).toEqual(
+				[best, wr, cr].map(Number)
+			);
 		}
 
 		const runs = await db.select().from(schema.jobRuns);
@@ -571,36 +604,25 @@ describe('wca-import', () => {
 		const a = await member();
 		const b = await member();
 		await claimWcaId(db, a.userId, { id: 1, wcaId: '2017REYE03', name: '', countryIso2: 'PH' });
-		await claimWcaId(db, b.userId, { id: 2, wcaId: '2016FORE01', name: '', countryIso2: 'US' });
+		await claimWcaId(db, b.userId, { id: 2, wcaId: '2017OUTS01', name: '', countryIso2: 'US' });
 		expect((await importFixture()).status).toBe('ok');
-		expect(await db.$count(schema.wcaPersons)).toBe(PH_COUNT + 1);
+		expect(await db.$count(schema.wcaPersons)).toBe(KEPT + 1);
 		const [foreign] = await db
 			.select()
 			.from(schema.wcaPersons)
-			.where(eq(schema.wcaPersons.wcaId, '2016FORE01'));
+			.where(eq(schema.wcaPersons.wcaId, '2017OUTS01'));
 		expect(foreign.countryId).toBe('USA');
 
 		// Next export: 2017REYE03 (linked) and 2018BAUT01 (not linked) are gone.
-		const dir = await mkdtemp(join(tmpdir(), 'wca-fixture-src-'));
-		await cp(FIXTURE_DIR, dir, { recursive: true });
-		for (const file of [
-			'WCA_export_persons.tsv',
-			'WCA_export_ranks_single.tsv',
-			'WCA_export_ranks_average.tsv'
-		]) {
-			const text = await readFile(join(dir, file), 'utf8');
-			await writeFile(
-				join(dir, file),
-				text
-					.split('\n')
-					.filter((l) => !/\t(2017REYE03|2018BAUT01)\t/.test(l))
-					.join('\n')
-			);
-		}
-		mock.setExport('2026-12-17T00:30:33Z', buildFixtureZip(dir));
+		await setEditedExport((_file, text) =>
+			text
+				.split('\n')
+				.filter((l) => !/\t(2017REYE03|2018BAUT01)\t/.test(l))
+				.join('\n')
+		);
 		const second = await importFixture();
 		expect(second.status).toBe('ok');
-		expect(second.detail).toMatchObject({ removed: 1, missing: 1, persons: PH_COUNT - 1 });
+		expect(second.detail).toMatchObject({ removed: 1, missing: 1, persons: KEPT - 1 });
 
 		const [gone] = await db
 			.select()
@@ -619,22 +641,61 @@ describe('wca-import', () => {
 
 	it('fails without touching official data when an export has no Philippine persons', async () => {
 		expect((await importFixture()).status).toBe('ok');
-		const dir = await mkdtemp(join(tmpdir(), 'wca-fixture-src-'));
-		await cp(FIXTURE_DIR, dir, { recursive: true });
-		const persons = await readFile(join(dir, 'WCA_export_persons.tsv'), 'utf8');
-		await writeFile(
-			join(dir, 'WCA_export_persons.tsv'),
-			persons
-				.split('\n')
-				.filter((l) => !l.endsWith('\tPhilippines'))
-				.join('\n')
+		await setEditedExport((file, text) =>
+			file === FILES.persons ? text.replaceAll('\tPhilippines', '\tSingapore') : text
 		);
-		mock.setExport('2026-12-17T00:30:33Z', buildFixtureZip(dir));
 		const broken = await importFixture();
 		expect(broken.status).toBe('failed');
 		expect(String(broken.detail.error)).toContain('no Philippine persons');
-		expect(await db.$count(schema.wcaPersons)).toBe(PH_COUNT);
+		const persons = await db.select().from(schema.wcaPersons);
+		expect(persons).toHaveLength(KEPT);
+		expect(persons.every((p) => p.exportDate === '2026-12-10')).toBe(true);
 		expect(await db.$count(schema.wcaRanks)).toBeGreaterThan(0);
+	});
+
+	it.each([FILES.ranksSingle, FILES.ranksAverage, FILES.persons, FILES.countries])(
+		'fails without touching official data when %s has no rows',
+		async (empty) => {
+			await importFixture();
+			const before = await db.select().from(schema.wcaRanks);
+			await setEditedExport((file, text) =>
+				file === empty ? text.slice(0, text.indexOf('\n') + 1) : text
+			);
+			expect((await importFixture()).status).toBe('failed');
+			expect(await db.select().from(schema.wcaRanks)).toEqual(before);
+			expect(await db.$count(schema.wcaPersons)).toBe(KEPT);
+		}
+	);
+
+	it('drops people who fell out of the world top 1,000', async () => {
+		await importFixture();
+		await setEditedExport((_file, text) =>
+			text.replace('2015THOU01\t333\t1000\t', '2015THOU01\t333\t1003\t')
+		);
+		expect((await importFixture()).detail).toMatchObject({ removed: 1, persons: KEPT - 1 });
+		expect(await countWhere(db, 'wca_persons', 'wca_id', '2015THOU01')).toBe(0);
+	});
+
+	it('keeps no old single when only the average is still in the world top 1,000', async () => {
+		await importFixture();
+		await setEditedExport((_file, text) =>
+			text
+				.replace('2015THOU01\t333\t1000\t', '2015THOU01\t333\t1003\t')
+				.replace('2015THOU01\t333\t1001\t', '2015THOU01\t333\t1000\t')
+		);
+		expect((await importFixture()).detail).toMatchObject({ removed: 0, persons: KEPT });
+		const [row] = await db
+			.select()
+			.from(schema.wcaRanks)
+			.where(eq(schema.wcaRanks.wcaId, '2015THOU01'));
+		expect(row).toMatchObject({
+			bestSingle: null,
+			worldRankSingle: null,
+			countryRankSingle: null,
+			bestAverage: 3500,
+			worldRankAverage: 1000,
+			exportDate: '2026-12-17'
+		});
 	});
 });
 
@@ -731,9 +792,142 @@ describe('official data on profiles and the official board', () => {
 		expect(rows.find((r) => r.wcaId === '2016SANT02')?.handle).toBeNull();
 		expect(rows.find((r) => r.wcaId === '2016FORE01')).toBeUndefined();
 
-		const oh = await officialRanking(db, { event: '333oh', type: 'average', page: 1 });
+		const oh = await officialRanking(db, { scope: 'ph', event: '333oh', type: 'average', page: 1 });
 		expect(oh.rows).toHaveLength(12);
-		const bad = await officialRanking(db, { event: 'nope', type: 'single', page: 99 });
-		expect(bad.query).toEqual({ event: '333', type: 'single', page: 1 });
+		const bad = await officialRanking(db, {
+			scope: 'ph',
+			event: 'nope',
+			type: 'single',
+			page: 99
+		});
+		expect(bad.query).toEqual({ scope: 'ph', event: '333', type: 'single', page: 1 });
+	});
+
+	it('the world board shows ranks 1 to 1,000 with countries', async () => {
+		await importFixture();
+		const world = await officialRanking(db, {
+			scope: 'world',
+			event: '333',
+			type: 'single',
+			page: 1
+		});
+		expect(world.rows).toHaveLength(24);
+		expect(world.rows[0]).toMatchObject({ rank: 1, wcaId: '2016FORE01', country: 'USA' });
+		expect(world.rows.at(-1)).toMatchObject({ rank: 1000, wcaId: '2015THOU01' });
+
+		// Stored for the single; the average is at world rank 1,001.
+		const average = await officialRanking(db, {
+			scope: 'world',
+			event: '333',
+			type: 'average',
+			page: 1
+		});
+		expect(average.rows.find((r) => r.wcaId === '2015THOU01')).toBeUndefined();
+	});
+});
+
+// ---------------------------------------------------------------- records
+
+describe('wca-records', () => {
+	const stored = () =>
+		db
+			.select()
+			.from(schema.wcaRecords)
+			.orderBy(schema.wcaRecords.scope, schema.wcaRecords.eventId, schema.wcaRecords.type);
+	const entry = async (eventId: string, type: 'single' | 'average', scope: string) =>
+		(await recordsPage(db)).events
+			.find((e) => e.id === eventId)
+			?.[type].find((r) => r.scope === scope);
+
+	it('stores the records of our events and logs the run', async () => {
+		expect((await runWcaRecords({ db })).status).toBe('ok');
+		const rows = await stored();
+		expect(rows.filter((r) => r.scope === 'world')).toHaveLength(17 * 2 - 1);
+		expect(rows.some((r) => ['magic', 'mmagic', '333ft', '333mbo'].includes(r.eventId))).toBe(
+			false
+		);
+		expect((await runWcaRecords({ db })).detail).toMatchObject({ changed: 0, removed: 0 });
+		const runs = await db.select().from(schema.jobRuns);
+		expect(runs.map((r) => [r.name, r.status])).toEqual([
+			[RECORDS_JOB, 'ok'],
+			[RECORDS_JOB, 'ok']
+		]);
+	});
+
+	it('a failed or partial answer changes nothing', async () => {
+		await runWcaRecords({ db });
+		const before = await stored();
+
+		mock.setRecords({ error: 'busy' }, 503);
+		expect((await runWcaRecords({ db })).status).toBe('failed');
+		mock.setRecords({ world_records: {} });
+		expect((await runWcaRecords({ db })).status).toBe('failed');
+		const partial = fixtureRecords();
+		partial.world_records['333'].single = 700;
+		delete partial.national_records.Philippines['333oh'];
+		mock.setRecords(partial);
+		const result = await runWcaRecords({ db });
+		expect(result.detail.error).toBe('records: missing ph 333oh single, ph 333oh average');
+		expect(await stored()).toEqual(before);
+
+		expect((await runWcaRecords({ db, force: true })).detail).toMatchObject({ removed: 2 });
+		expect(await stored()).toHaveLength(before.length - 2);
+	});
+
+	it('names the holders per scope, everyone in a tie, and no one when the API is ahead', async () => {
+		await runWcaRecords({ db });
+		expect(await entry('333', 'single', 'world')).toMatchObject({ result: '7.20', holders: [] });
+		await importFixture();
+
+		const names = async (...key: Parameters<typeof entry>) =>
+			(await entry(...key))?.holders.map((h) => h.name);
+		expect(await names('333', 'single', 'world')).toEqual(['Fake Foreigner']);
+		expect(await names('333', 'average', 'asia')).toEqual(['Test Abroad']);
+		expect(await names('333', 'single', 'ph')).toEqual(['Ana Dela Cruz']);
+		expect(await names('777', 'single', 'asia')).toEqual(['Asia First']);
+		expect(await names('222', 'single', 'world')).toEqual(['Fake Foreigner', 'Tied Traveller']);
+		// The fixture export still has 3.17 as the best Philippine single.
+		expect(await entry('222', 'single', 'ph')).toMatchObject({ result: '3.00', holders: [] });
+		expect(await entry('333mbf', 'average', 'world')).toBeUndefined();
+	});
+
+	it('only names people of the scope when others have the same result', async () => {
+		await importFixture();
+		const records = fixtureRecords();
+		// 7.20 is the American world record; as an Asian or Philippine record it has no holder here.
+		records.continental_records._Asia['333'].single = 720;
+		records.national_records.Philippines['333'].single = 720;
+		mock.setRecords(records);
+		await runWcaRecords({ db });
+		expect((await entry('333', 'single', 'world'))?.holders).toHaveLength(1);
+		expect((await entry('333', 'single', 'asia'))?.holders).toEqual([]);
+		expect((await entry('333', 'single', 'ph'))?.holders).toEqual([]);
+	});
+
+	it('a video belongs to the exact result and is shared by scopes with that result', async () => {
+		const key = { scope: 'world', eventId: '333', type: 'single' } as const;
+		const url = 'https://youtu.be/dQw4w9WgXcQ';
+		await expect(setRecordVideo(db, key, url)).rejects.toThrow('No world record');
+		const records = fixtureRecords();
+		records.continental_records._Asia['333'].single = 720;
+		mock.setRecords(records);
+		await runWcaRecords({ db });
+		await expect(setRecordVideo(db, key, 'https://evil.test/x')).rejects.toThrow('Not a YouTube');
+		expect(await setRecordVideo(db, key, url)).toEqual({
+			result: '7.20',
+			youtubeId: 'dQw4w9WgXcQ'
+		});
+		expect((await entry('333', 'single', 'world'))?.youtubeId).toBe('dQw4w9WgXcQ');
+		expect((await entry('333', 'single', 'asia'))?.youtubeId).toBe('dQw4w9WgXcQ');
+		expect((await entry('333', 'single', 'ph'))?.youtubeId).toBeNull();
+
+		records.world_records['333'].single = 700;
+		await runWcaRecords({ db });
+		expect((await entry('333', 'single', 'world'))?.youtubeId).toBeNull();
+		expect((await entry('333', 'single', 'asia'))?.youtubeId).toBe('dQw4w9WgXcQ');
+
+		expect(await removeRecordVideo(db, key)).toBe(false);
+		expect(await removeRecordVideo(db, { ...key, scope: 'asia' })).toBe(true);
+		expect((await entry('333', 'single', 'asia'))?.youtubeId).toBeNull();
 	});
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoSideways } from './helpers.ts';
 
 // Needs the mock WCA server from playwright.config.ts (tests/mocks/wca-mock.ts on :4319).
 const MOCK = 'http://127.0.0.1:4319';
@@ -142,4 +143,86 @@ test('official ranks show fixture data and the WCA attribution', async ({ page }
 	await page.getByLabel('Event').selectOption('333oh');
 	await expect(page).toHaveURL(/event=333oh/);
 	await expect(table.locator('tbody tr')).toHaveCount(12);
+});
+
+test('the tabs switch between the Philippines, the world and the records', async ({ page }) => {
+	expect((await page.request.post('/api/test/wca-import', { data: {} })).ok()).toBe(true);
+	await page.goto('/leaderboards/official?event=333oh&type=average');
+	const tabs = page.getByRole('navigation', { name: 'Rankings' });
+	const table = page.getByTestId('official-table');
+	await tabs.getByRole('link', { name: 'World' }).click();
+	await expect(page.getByText('The world top 1,000')).toBeVisible();
+	await expect(tabs.locator('[aria-current="page"]')).toHaveText('World');
+	await expect(page.getByLabel('Event')).toHaveValue('333oh');
+	const first = table.locator('tbody tr').first();
+	await expect(first).toContainText('Fake Foreigner');
+	await expect(first.getByText('USA').filter({ visible: true })).toHaveCount(1);
+	await expect(first.locator('td').last()).toHaveText('13.20');
+	await expect(first.locator('td').last()).toBeInViewport({ ratio: 1 });
+	await expect(page.getByTestId('wca-attribution')).toBeVisible();
+
+	// The filters stay in the world ranking.
+	await page.getByRole('button', { name: 'Single' }).click();
+	await expect(page).toHaveURL(/scope=world.*type=single/);
+	await page.getByLabel('Event').selectOption('222');
+	await expect(page).toHaveURL(/event=222&scope=world/);
+	await expect(table.locator('tbody tr').first()).toContainText('USA');
+
+	await tabs.getByRole('link', { name: 'Philippines' }).click();
+	await expect(page).toHaveURL(/\/official\?event=222&type=single$/);
+	await expect(table.locator('tbody tr').first()).toContainText('Ana Dela Cruz');
+	await tabs.getByRole('link', { name: 'Records' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'WCA records' })).toBeVisible();
+});
+
+test('records name their holders and play a video only on a click', async ({ page }) => {
+	for (const job of ['wca-import', 'wca-records']) {
+		expect((await page.request.post(`/api/test/${job}`, { data: {} })).ok()).toBe(true);
+	}
+	const requests: string[] = [];
+	const blocked: string[] = [];
+	page.on('console', (m) => {
+		if (/content security policy/i.test(m.text())) blocked.push(m.text());
+	});
+	await page.route('https://www.youtube-nocookie.com/**', (route) => {
+		requests.push(route.request().url());
+		return route.fulfill({ contentType: 'text/html', body: '<p>player</p>' });
+	});
+
+	await page.goto('/leaderboards/records');
+	const world = page.getByTestId('record-333-single-world');
+	await expect(world).toContainText('7.20');
+	await expect(world.getByRole('link', { name: 'Fake Foreigner' })).toHaveAttribute(
+		'href',
+		'https://www.worldcubeassociation.org/persons/2016FORE01'
+	);
+	await expect(page.getByTestId('record-222-single-world').getByRole('link')).toHaveCount(2);
+	await expect(page.getByTestId('record-222-single-ph')).toContainText(
+		'Name follows after the next WCA export'
+	);
+	await expect(page.getByTestId('record-333mbf-average-world')).toHaveCount(0);
+	await expect(page.getByTestId('wca-attribution')).toContainText('World Cube Association');
+	await expectNoSideways(page);
+	await expect(page.locator('iframe')).toHaveCount(0);
+	expect(requests).toEqual([]);
+
+	const play = page.getByRole('button', { name: /^Play video: 3x3x3 Cube single/ });
+	await expect(play).toHaveCount(1);
+	await play.click();
+	const dialog = page.getByRole('dialog', { name: '3x3x3 Cube single, World record: 7.20' });
+	await expect(dialog).toBeVisible();
+	await expect(page.frameLocator('iframe').getByText('player')).toBeVisible();
+	expect(requests).toEqual(['https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ']);
+	await expect(dialog.getByRole('link', { name: 'Open on YouTube' })).toHaveAttribute(
+		'href',
+		'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+	);
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(page.locator('iframe')).toHaveCount(0);
+
+	await play.click();
+	await expect(page.locator('iframe')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(page.locator('iframe')).toHaveCount(0);
+	expect(blocked).toEqual([]);
 });

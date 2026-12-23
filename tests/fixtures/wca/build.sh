@@ -8,4 +8,5 @@ mkdir -p "$(dirname "$out")"
 rm -f "$out"
 cd "$src"
 python3 -I -m zipfile -c "$out" metadata.json WCA_export_persons.tsv \
+	WCA_export_countries.tsv WCA_export_continents.tsv \
 	WCA_export_ranks_single.tsv WCA_export_ranks_average.tsv
