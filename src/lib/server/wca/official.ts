@@ -1,8 +1,8 @@
-import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { schema, type Db } from '../db/index.ts';
 import { formatWcaResult, wcaPersonUrl } from './format.ts';
-import { latestExportDate } from './links.ts';
+import { activeLinkFor, latestExportDate } from './links.ts';
 
 export const WCA_PH_COUNTRY = 'Philippines';
 /** Continent id in the WCA export and the records API. */
@@ -128,5 +128,66 @@ export async function officialRanking(db: Db, query: OfficialQuery): Promise<Off
 		total,
 		pages,
 		exportDate: await latestExportDate(db)
+	};
+}
+
+export interface MyRanking {
+	wcaId: string;
+	/** Null without a result in this event. */
+	result: string | null;
+	/** Null for members of other countries. */
+	phRank: number | null;
+	worldRank: number | null;
+	/** The page of this ranking they are on; null when they are not in it. */
+	page: number | null;
+}
+
+/** Where the member with a linked WCA ID stands in the ranking; null without one. */
+export async function myRanking(
+	db: Db,
+	userId: string,
+	{ scope, event, type }: OfficialQuery
+): Promise<MyRanking | null> {
+	const link = await activeLinkFor(db, userId);
+	if (!link) return null;
+	const r = schema.wcaRanks;
+	const p = schema.wcaPersons;
+	const single = type === 'single';
+	const phCol = single ? r.countryRankSingle : r.countryRankAverage;
+	const worldCol = single ? r.worldRankSingle : r.worldRankAverage;
+	const bestCol = single ? r.bestSingle : r.bestAverage;
+	const [mine] = await db
+		.select({ country: p.countryId, best: bestCol, ph: phCol, world: worldCol })
+		.from(r)
+		.innerJoin(p, eq(p.wcaId, r.wcaId))
+		.where(and(eq(r.wcaId, link.wcaId), eq(r.eventId, event)));
+	if (!mine || mine.best === null) {
+		return { wcaId: link.wcaId, result: null, phRank: null, worldRank: null, page: null };
+	}
+	const phRank = mine.country === WCA_PH_COUNTRY ? mine.ph : null;
+	const rank = scope === 'world' ? mine.world : phRank;
+	const rankCol = scope === 'world' ? worldCol : phCol;
+	let page: number | null = null;
+	if (rank !== null && (scope === 'ph' || rank <= WORLD_TOP)) {
+		const [before] = await db
+			.select({ n: sql<number>`count(*)::int` })
+			.from(r)
+			.innerJoin(p, eq(p.wcaId, r.wcaId))
+			.where(
+				and(
+					eq(r.eventId, event),
+					isNotNull(bestCol),
+					scope === 'ph' ? eq(p.countryId, WCA_PH_COUNTRY) : undefined,
+					or(lt(rankCol, rank), and(eq(rankCol, rank), lt(r.wcaId, link.wcaId)))
+				)
+			);
+		page = Math.floor(Number(before.n) / PAGE_SIZE) + 1;
+	}
+	return {
+		wcaId: link.wcaId,
+		result: formatWcaResult(event, mine.best, type) ?? null,
+		phRank,
+		worldRank: mine.world,
+		page
 	};
 }

@@ -1,14 +1,15 @@
 <script lang="ts">
 	import Icon from '@lucide/svelte/icons/award';
-	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import PlayIcon from '@lucide/svelte/icons/play';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RankTabs from '#lib/components/RankTabs.svelte';
+	import RecordList, {
+		RECORD_SCOPE as SCOPES,
+		type RecordVideoChoice
+	} from '#lib/components/RecordList.svelte';
 	import RecordVideo from '#lib/components/RecordVideo.svelte';
 
 	let { data } = $props();
 
-	const SCOPES = { world: 'World', asia: 'Asia', ph: 'Philippines' } as const;
 	const TYPES = [
 		{ id: 'single', label: 'Single' },
 		{ id: 'average', label: 'Average' }
@@ -16,6 +17,10 @@
 
 	let video = $state({ title: '', youtubeId: '' });
 	let open = $state(false);
+	function play(choice: RecordVideoChoice) {
+		video = choice;
+		open = true;
+	}
 </script>
 
 <svelte:head><title>WCA records · SlowCubers</title></svelte:head>
@@ -61,58 +66,13 @@
 					{#if event[type.id].length > 0}
 						<div>
 							<h3 class="text-sm font-medium text-base-content/70">{type.label}</h3>
-							<ul class="divide-y divide-base-300">
-								{#each event[type.id] as record (record.scope)}
-									{@const title = `${event.name} ${type.id}, ${SCOPES[record.scope]} record: ${record.result}`}
-									<li
-										class="flex min-h-14 items-center gap-3 py-2"
-										data-testid="record-{event.id}-{type.id}-{record.scope}"
-									>
-										<div class="w-22 shrink-0 text-sm text-base-content/70">
-											{SCOPES[record.scope]}
-										</div>
-										<div class="min-w-0 flex-1">
-											<div class="font-mono font-semibold">{record.result}</div>
-											{#each record.holders as holder (holder.wcaId)}
-												<div class="text-sm">
-													<a
-														class="link"
-														href={holder.personUrl}
-														target="_blank"
-														rel="noopener noreferrer"
-													>
-														{holder.name}<ExternalLinkIcon
-															class="ml-1 inline size-3"
-															aria-hidden="true"
-														/>
-													</a>
-													{#if record.scope !== 'ph'}
-														<span class="text-base-content/70">{holder.country}</span>
-													{/if}
-												</div>
-											{:else}
-												<div class="text-sm text-base-content/70">
-													Name follows after the next WCA export
-												</div>
-											{/each}
-										</div>
-										{#if record.youtubeId}
-											{@const youtubeId = record.youtubeId}
-											<button
-												type="button"
-												class="btn btn-circle btn-primary"
-												aria-label="Play video: {title}"
-												onclick={() => {
-													video = { title, youtubeId };
-													open = true;
-												}}
-											>
-												<PlayIcon class="size-5" aria-hidden="true" />
-											</button>
-										{/if}
-									</li>
-								{/each}
-							</ul>
+							<RecordList
+								eventId={event.id}
+								eventName={event.name}
+								type={type.id}
+								records={event[type.id]}
+								onplay={play}
+							/>
 						</div>
 					{/if}
 				{/each}

@@ -23,7 +23,6 @@ export interface PublicProfile {
 	handle: string;
 	displayName: string;
 	initials: string;
-	minor: boolean;
 	place: string | null;
 	school: string | null;
 	pbs: PublicPb[];
@@ -131,7 +130,6 @@ export async function loadPublicProfile(db: Db, handle: string): Promise<PublicP
 		handle: p.handle,
 		displayName: p.displayName,
 		initials: initials(p.displayName),
-		minor,
 		place:
 			p.countryCode === 'PH'
 				? publicPlaceLabel(await placeChain(db, p.psgcCode))

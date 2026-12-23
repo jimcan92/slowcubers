@@ -3,6 +3,7 @@
 	import { pushState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -19,6 +20,7 @@
 	import { deleteSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
+	import { pwa } from '#lib/states/pwa.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
 	import { isManualEvent, usesInspection, type EventId } from '#lib/timer/events.ts';
 	import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
@@ -328,6 +330,18 @@
 							onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
 							ondelete={() => deleteSolve(timer.last!.clientId)}
 						/>
+					{:else if pwa.offered && !desktop.current}
+						<!-- Phones have no room for it in the header here. -->
+						<div class="flex justify-center">
+							<button
+								type="button"
+								class="btn btn-soft btn-primary"
+								aria-haspopup="dialog"
+								onclick={() => (pwa.dialog = true)}
+							>
+								<DownloadIcon class="size-4" aria-hidden="true" />Install app
+							</button>
+						</div>
 					{/if}
 				</div>
 

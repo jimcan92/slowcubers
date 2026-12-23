@@ -130,7 +130,12 @@ test('a vertical drag scrolls and does not change the tab', async ({ page }) => 
 	await page.waitForTimeout(300);
 	await expect(page).toHaveURL(/\/me\/settings$/);
 	// The same page does swipe. From the title, as fields keep their touches.
-	await page.evaluate(() => scrollTo(0, 0));
+	await expect(async () => {
+		// The scroll may still glide on, on a busy machine: until it rests at the top.
+		await page.evaluate(() => scrollTo(0, 0));
+		await page.waitForTimeout(200);
+		expect(await page.evaluate(() => scrollY)).toBe(0);
+	}).toPass();
 	const box = (await title.boundingBox())!;
 	await swipe(page, 'right', box.y + box.height / 2);
 	await expect(page).toHaveURL(/\/leaderboards\/official$/);

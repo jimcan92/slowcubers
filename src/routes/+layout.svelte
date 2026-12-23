@@ -8,6 +8,8 @@
 	import { navigating, page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import { navItems, tabIndex } from '#lib/components/nav.ts';
+	import DownloadIcon from '@lucide/svelte/icons/download';
+	import InstallDialog from '#lib/components/InstallDialog.svelte';
 	import OfflineBanner from '#lib/components/OfflineBanner.svelte';
 	import ThemePicker from '#lib/components/ThemePicker.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
@@ -33,6 +35,8 @@
 	const canLogin = $derived(data.features.providers.length > 0);
 	const isTimer = $derived(page.url.pathname === '/');
 	const isStats = $derived(page.url.pathname === '/stats');
+	/** On desktop these fill the screen exactly, and their long tables scroll inside. */
+	const fits = $derived(isStats || page.url.pathname === resolve('/leaderboards/official'));
 	const desktop = new MediaQuery('min-width: 1024px', false);
 
 	/** Marks the tapped item at once: a page that waits for the server would seem to ignore the tap. */
@@ -165,7 +169,13 @@
 
 <!-- Clipped only during the slide, which would widen the page. -->
 <div class={['min-h-dvh bg-base-100', slide && 'overflow-x-clip']}>
-	<div class={['flex min-w-0', isTimer ? 'h-dvh overflow-hidden' : 'min-h-dvh']}>
+	<div
+		class={[
+			'flex min-w-0',
+			isTimer ? 'h-dvh overflow-hidden' : 'min-h-dvh',
+			fits && 'lg:h-dvh lg:overflow-hidden'
+		]}
+	>
 		{#if desktop.current}
 			<!-- Hidden, not removed, while solving: nothing may move when the timer starts. -->
 			<header
@@ -192,6 +202,18 @@
 					ontoggle={togglePanel}
 				/>
 				<div class="mt-auto flex flex-col items-center gap-1">
+					{#if pwa.offered}
+						<button
+							type="button"
+							class="btn btn-square btn-ghost"
+							aria-label="Install app"
+							title="Install app"
+							aria-haspopup="dialog"
+							onclick={() => (pwa.dialog = true)}
+						>
+							<DownloadIcon class="size-5" aria-hidden="true" />
+						</button>
+					{/if}
 					<ThemePicker placement="dropdown-right dropdown-end" />
 				</div>
 			</header>
@@ -209,6 +231,16 @@
 						{@render ui.toolbar()}
 					{:else}
 						<div class="flex-1">{@render brand()}</div>
+						{#if pwa.offered}
+							<button
+								type="button"
+								class="btn btn-soft btn-sm btn-primary"
+								aria-haspopup="dialog"
+								onclick={() => (pwa.dialog = true)}
+							>
+								Install app
+							</button>
+						{/if}
 					{/if}
 					<ThemePicker />
 				</header>
@@ -223,7 +255,9 @@
 					slide && 'slide-in',
 					'min-h-0 w-full flex-1',
 					isTimer ? 'flex flex-col' : 'mx-auto p-4',
-					!isTimer && (isStats ? 'max-w-7xl lg:py-6' : 'max-w-5xl py-6')
+					!isTimer && (isStats ? 'max-w-7xl' : 'max-w-5xl py-6'),
+					// Scrolls only on a screen too low for the smallest table.
+					fits && 'lg:flex lg:flex-col lg:overflow-y-auto lg:py-4'
 				]}
 			>
 				{@render children()}
@@ -256,4 +290,5 @@
 	</div>
 </div>
 
+<InstallDialog {loggedIn} />
 <Toaster />

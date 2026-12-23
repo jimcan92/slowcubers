@@ -175,7 +175,7 @@ export interface RecordsPage {
 	asOf: Date | string | null;
 }
 
-async function holdersOf(db: Db, type: ResultType) {
+async function holdersOf(db: Db, type: ResultType, eventId?: string) {
 	const rec = schema.wcaRecords;
 	const r = schema.wcaRanks;
 	const p = schema.wcaPersons;
@@ -200,6 +200,7 @@ async function holdersOf(db: Db, type: ResultType) {
 		.where(
 			and(
 				eq(rec.type, type),
+				eventId ? eq(rec.eventId, eventId) : undefined,
 				or(
 					eq(rec.scope, 'world'),
 					and(eq(rec.scope, 'asia'), eq(p.continentId, WCA_ASIA)),
@@ -210,13 +211,17 @@ async function holdersOf(db: Db, type: ResultType) {
 		.orderBy(asc(p.name), asc(p.wcaId));
 }
 
-/** All current records by event, with their holders and videos. */
-export async function recordsPage(db: Db): Promise<RecordsPage> {
+/** All current records by event, or `only` some, with their holders and videos. */
+export async function recordsPage(
+	db: Db,
+	only?: { event: string; type: ResultType }
+): Promise<RecordsPage> {
 	const rec = schema.wcaRecords;
 	const v = schema.wcaRecordVideos;
 	const events = await db
 		.select({ id: schema.events.id, name: schema.events.name })
 		.from(schema.events)
+		.where(only && eq(schema.events.id, only.event))
 		.orderBy(asc(schema.events.sortOrder));
 	const records = await db
 		.select({
@@ -229,9 +234,14 @@ export async function recordsPage(db: Db): Promise<RecordsPage> {
 		})
 		.from(rec)
 		.leftJoin(v, and(eq(v.eventId, rec.eventId), eq(v.type, rec.type), eq(v.best, rec.best)))
+		.where(only && and(eq(rec.eventId, only.event), eq(rec.type, only.type)))
 		.orderBy(desc(rec.updatedAt));
 	const holders = new Map<string, RecordHolder[]>();
-	for (const h of [...(await holdersOf(db, 'single')), ...(await holdersOf(db, 'average'))]) {
+	const found = [];
+	for (const type of only ? [only.type] : RESULT_TYPES) {
+		found.push(...(await holdersOf(db, type, only?.event)));
+	}
+	for (const h of found) {
 		const list = holders.get(keyOf(h)) ?? [];
 		list.push({
 			wcaId: h.wcaId,

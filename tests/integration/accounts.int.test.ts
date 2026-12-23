@@ -275,9 +275,9 @@ describe('public profile /u/[handle]', () => {
 			.where(eq(schema.profiles.userId, kid.userId));
 		const k1 = (await loadPublicProfile(db, 'kid_one'))!;
 		expect(k1.school).toBeNull();
-		expect(k1.minor).toBe(true);
+		// Nothing in the public data tells the age bracket.
 		expect(Object.keys(k1).sort()).toEqual(
-			['displayName', 'handle', 'initials', 'minor', 'pbs', 'place', 'school', 'wca'].sort()
+			['displayName', 'handle', 'initials', 'pbs', 'place', 'school', 'wca'].sort()
 		);
 		expect(k1.wca).toBeNull();
 		await db
