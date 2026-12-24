@@ -23,6 +23,7 @@ import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
 import {
 	eventPbs,
 	eventStats,
+	newestAo100Mark,
 	recordsBeaten,
 	recordsBySession,
 	resultOf,
@@ -127,6 +128,10 @@ export class TimerState {
 		if (this.others === undefined) return undefined;
 		return this.otherRecords ? eventPbs(this.stats.pbs, this.otherRecords, this.madeAt) : [];
 	});
+	/** Whether the last solve set the best Ao100. Only worked out where it is shown. */
+	readonly ao100Mark = $derived(
+		this.last && newestAo100Mark(this.stats, this.others, this.last.createdAt)
+	);
 	/** Records that the last solve beat; undefined until known. */
 	readonly beaten = $derived.by(() => {
 		if (this.others === undefined || !this.last) return undefined;

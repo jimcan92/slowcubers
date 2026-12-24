@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cubeState, drag, expectNoSideways, isPhone, showSolves } from './helpers.ts';
+import {
+	cubeState,
+	drag,
+	expectNoSideways,
+	isPhone,
+	openScrambleMenu,
+	showSolves
+} from './helpers.ts';
 
 const SETS = [
 	['OLL', 57],
@@ -187,7 +194,9 @@ test('the case is hidden until it is asked for', async ({ page }) => {
 	await page.getByRole('button', { name: 'Show case' }).click();
 	const name = (await panel.locator('.truncate').innerText()).trim();
 	expect(name).toMatch(/ perm$/);
-	await scramble(page).click();
+	const menu = await openScrambleMenu(page);
+	await expect(menu.getByRole('button', { name: 'Previous scramble' })).toHaveCount(0);
+	await menu.getByRole('button', { name: 'Show larger' }).click();
 	const large = page.getByRole('dialog', { name: 'Scramble', exact: true });
 	await expect(large).toBeVisible();
 	await expect(large.locator('svg, img').filter({ visible: true })).toHaveCount(1); // the close icon

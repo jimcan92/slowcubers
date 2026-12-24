@@ -28,8 +28,10 @@
 	import { formatFor, formatSolve, newestMark, type StatKey } from '#lib/timer/stats.ts';
 
 	const desktop = new MediaQuery('min-width: 1024px');
-	/** Small phones, landscape: the drawing is a thumbnail beside the stats, to leave the timer room. */
+	/** Less height for the stats and the drawing, to leave the timer room. */
 	const short = new MediaQuery('max-height: 660px');
+	/** Lower still: the drawing is a thumbnail beside the stats. */
+	const low = new MediaQuery('max-height: 600px');
 	/** A phone on its side: the buttons and stats go beside the timer. Matches the CSS in TimerPad. */
 	const sideways = new MediaQuery(
 		'(min-width: 560px) and (max-width: 1023px) and (max-height: 500px)'
@@ -39,6 +41,8 @@
 
 	let scramble = $state('');
 	let scrambling = $state(false);
+	/** Scrambles skipped since the last solve, to go back to. */
+	let skipped = $state.raw<string[]>([]);
 	let zoomed = $state(false);
 	let touch = $state(false);
 	let padSolveId = $state<string>();
@@ -48,6 +52,11 @@
 	let pointer = false;
 
 	const manual = $derived(isManualEvent(timer.eventId));
+	const drawing = $derived(timer.settings.preview && !manual);
+	/** Phones: a column beside the drawing, two by two beside a thumbnail, or a row without it. */
+	const statsLayout = $derived(
+		sideways.current || (drawing && low.current) ? 'square' : drawing ? 'column' : 'row'
+	);
 	const padSolve = $derived(
 		padSolveId && timer.last?.clientId === padSolveId ? timer.last : undefined
 	);
@@ -58,7 +67,8 @@
 		return padSolve ? timer.beaten : { pbs: [], session: [] };
 	});
 	/** Whether the newest solve set it, for the stats. */
-	const mark = (key: StatKey) => newestMark(timer.stats, timer.pbs, key);
+	const mark = (key: StatKey) =>
+		key === 'ao100' ? timer.ao100Mark : newestMark(timer.stats, timer.pbs, key);
 	const fmt = (r: Parameters<typeof formatFor>[1]) => formatFor(timer.eventId, r);
 
 	async function nextScramble() {
@@ -75,6 +85,22 @@
 		} finally {
 			if (run === scrambleRun) scrambling = false;
 		}
+	}
+
+	/** Another one instead of this one, which was not solved. */
+	function skipScramble() {
+		if (scramble) skipped = [...skipped, scramble];
+		void nextScramble();
+	}
+
+	function previousScramble() {
+		const before = skipped.at(-1);
+		if (!before) return;
+		// Drops the one that may still be on its way.
+		scrambleRun++;
+		scrambling = false;
+		scramble = before;
+		skipped = skipped.slice(0, -1);
 	}
 
 	/**
@@ -112,6 +138,8 @@
 	async function onsolve(result: SolveResult, source: 'timer' | 'manual' = 'timer') {
 		const used = scramble;
 		padSolveId = undefined;
+		// A solved scramble never comes back.
+		skipped = [];
 		nextScramble();
 		try {
 			const solve = await timer.addSolve(result, used, source);
@@ -140,6 +168,7 @@
 		if (!timer.loaded || timer.eventId === scrambledFor) return;
 		scrambledFor = timer.eventId;
 		padSolveId = undefined;
+		skipped = [];
 		void nextScramble();
 	});
 
@@ -156,7 +185,7 @@
 		if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return;
 		const penalty = (p: Penalty) => timer.last && void timer.setPenalty(timer.last.clientId, p);
 		const run: Record<string, () => unknown> = {
-			KeyN: () => !scrambling && nextScramble(),
+			KeyN: () => !scrambling && skipScramble(),
 			Digit1: () => penalty('none'),
 			Digit2: () => penalty('plus2'),
 			Digit3: () => penalty('dnf'),
@@ -236,19 +265,24 @@
 	{@const record = mark(key)}
 	<button
 		type="button"
-		class="flex min-h-14 flex-col items-center justify-center rounded-field bg-base-200 px-1 enabled:cursor-pointer"
+		class={[
+			'stat-cell flex min-w-0 rounded-field bg-base-200 enabled:cursor-pointer',
+			statsLayout === 'row'
+				? 'flex-col items-center justify-center'
+				: 'beside items-center justify-between',
+			statsLayout === 'column' ? 'px-2' : 'px-1'
+		]}
 		disabled={!onclick}
 		{onclick}
 	>
 		<span class="text-xs text-base-content/70">{label}</span>
 		<span
 			class={[
-				'font-mono font-semibold tabular-nums',
+				'value font-mono font-semibold whitespace-nowrap tabular-nums',
 				record === 'pb' && 'pb-best',
-				record === 'session' && 'session-best',
-				// Times from a minute up get smaller, so they fit beside the thumbnail.
-				!short.current || value.length < 7 ? 'text-lg' : value.length < 8 ? 'text-base' : 'text-sm'
+				record === 'session' && 'session-best'
 			]}
+			style:--chars={value.length}
 		>
 			{value}
 		</span>
@@ -256,6 +290,16 @@
 			<span class="sr-only">{record === 'pb' ? 'new PB' : 'new session best'}</span>
 		{/if}
 	</button>
+{/snippet}
+
+{#snippet average(label: string, key: 'ao5' | 'ao12' | 'ao100')}
+	{@const { current } = timer.stats[key]}
+	{@render stat(
+		label,
+		fmt(current),
+		key,
+		current === undefined ? undefined : () => (ui.average = { key, end: timer.solves.length - 1 })
+	)}
 {/snippet}
 
 <h1 class="sr-only">Timer</h1>
@@ -289,7 +333,9 @@
 						{scramble}
 						loading={scrambling}
 						size={timer.settings.scrambleSize}
-						onnext={nextScramble}
+						hasPrevious={skipped.length > 0}
+						onnext={skipScramble}
+						onprevious={previousScramble}
 					/>
 				</div>
 				{#if desktop.current}{@render settingsButton()}{/if}
@@ -378,7 +424,7 @@
 								</p>
 							{/if}
 						</div>
-						{#if timer.settings.preview && !manual}
+						{#if drawing}
 							<div class="w-64 shrink-0 rounded-box bg-base-200 p-3">
 								{#if scramble}
 									<ScramblePreview
@@ -392,27 +438,26 @@
 						{/if}
 					</div>
 				{:else}
-					<div class={['flex gap-2', sideways.current && 'flex-col', ui.focus && 'invisible']}>
+					<!-- Heights that no value or drawing changes, so the digits stay put. -->
+					<div
+						class={[
+							'flex gap-2',
+							sideways.current && 'flex-col',
+							statsLayout === 'column' && (short.current ? 'h-32' : 'h-44'),
+							ui.focus && 'invisible'
+						]}
+					>
 						<div
-							class={['grid min-w-0 grid-cols-3 gap-2', !sideways.current && 'flex-1']}
+							class={[
+								'grid min-w-0',
+								statsLayout === 'column' &&
+									`w-32 shrink-0 grid-rows-4 ${short.current ? 'gap-1' : 'gap-2'}`,
+								statsLayout === 'square' && 'h-14 grid-cols-2 grid-rows-2 gap-1',
+								statsLayout === 'row' && 'h-14 grid-cols-4 gap-2',
+								statsLayout !== 'column' && !sideways.current && 'flex-1'
+							]}
 							data-testid="quick-stats"
 						>
-							{@render stat(
-								'Ao5',
-								fmt(timer.stats.ao5.current),
-								'ao5',
-								timer.stats.ao5.current === undefined
-									? undefined
-									: () => (ui.average = { key: 'ao5', end: timer.solves.length - 1 })
-							)}
-							{@render stat(
-								'Ao12',
-								fmt(timer.stats.ao12.current),
-								'ao12',
-								timer.stats.ao12.current === undefined
-									? undefined
-									: () => (ui.average = { key: 'ao12', end: timer.solves.length - 1 })
-							)}
 							{@render stat(
 								'Best',
 								fmt(timer.stats.single.best),
@@ -421,34 +466,27 @@
 									? undefined
 									: () => (ui.solve = timer.solves[timer.stats.bestAt.single!]?.clientId)
 							)}
+							{@render average('Ao5', 'ao5')}
+							{@render average('Ao12', 'ao12')}
+							{@render average('Ao100', 'ao100')}
 						</div>
-						{#if short.current && timer.settings.preview && !manual}
+						{#if drawing}
 							<div
-								class={['h-14 shrink-0 rounded-field bg-base-200 p-1', !sideways.current && 'w-20']}
+								class={statsLayout === 'column'
+									? 'min-w-0 flex-1'
+									: ['h-14 shrink-0 rounded-field bg-base-200 p-1', !sideways.current && 'w-18']}
 							>
 								{#if scramble}
 									<ScramblePreview
 										eventId={timer.eventId}
 										{scramble}
-										class="h-12"
+										class={statsLayout !== 'column' ? 'h-12' : short.current ? 'h-32' : 'h-44'}
 										onclick={() => (zoomed = true)}
 									/>
 								{/if}
 							</div>
 						{/if}
 					</div>
-					{#if !short.current && timer.settings.preview && !manual}
-						<div class={['h-28', ui.focus && 'invisible']}>
-							{#if scramble}
-								<ScramblePreview
-									eventId={timer.eventId}
-									{scramble}
-									class="h-28"
-									onclick={() => (zoomed = true)}
-								/>
-							{/if}
-						</div>
-					{/if}
 				{/if}
 			{/if}
 		</div>
@@ -472,3 +510,19 @@
 </div>
 
 <TimerDialogs />
+
+<style>
+	.stat-cell {
+		container-type: inline-size;
+		--label: 0px;
+	}
+	/* Room for the widest label, Ao100, and a gap. */
+	.stat-cell.beside {
+		--label: 2.6rem;
+	}
+	/* Long times get smaller to fit: a character is 0.6em wide. */
+	.value {
+		font-size: min(1.125rem, calc((100cqw - var(--label)) / (var(--chars) * 0.61)));
+		line-height: 1.4;
+	}
+</style>

@@ -27,6 +27,14 @@ export async function showSolves(page: Page) {
 	await expect(panel(page)).toBeVisible();
 }
 
+/** The scramble is also the button of its menu. */
+export async function openScrambleMenu(page: Page) {
+	await page.getByTestId('scramble').click();
+	const menu = page.getByTestId('scramble-menu');
+	await expect(menu).toBeVisible();
+	return menu;
+}
+
 /** How far the page is wider than the screen, and the controls and texts that leave the screen. */
 export async function expectNoSideways(page: Page) {
 	const outside = await page.evaluate(() => {

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { showSolves } from './helpers.ts';
+import { openScrambleMenu, showSolves } from './helpers.ts';
 
 const PAGES = [
 	'/',
@@ -94,6 +94,17 @@ for (const theme of THEMES) {
 		await expect(page.getByRole('dialog')).toBeVisible();
 		await page.waitForTimeout(400);
 		await expectNoSeriousViolations(page);
+	});
+
+	test(`the menu of the scramble has no serious a11y violations in ${theme}`, async ({ page }) => {
+		await useTheme(page, theme, { sound: false });
+		for (const path of ['/', '/practice?set=pll2']) {
+			await page.goto(path);
+			await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+			await openScrambleMenu(page);
+			await page.waitForTimeout(400);
+			await expectNoSeriousViolations(page);
+		}
 	});
 
 	test(`timer while inspecting has no serious a11y violations in ${theme}`, async ({ page }) => {

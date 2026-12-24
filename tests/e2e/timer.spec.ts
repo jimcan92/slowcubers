@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { isPhone, panel, showSolves, tabs } from './helpers.ts';
+import { expectNoSideways, isPhone, openScrambleMenu, panel, showSolves, tabs } from './helpers.ts';
 
 const SETTINGS = 'slowcubers:timer-settings';
 
@@ -46,8 +46,8 @@ for (const action of ['close scramble', 'choose theme']) {
 		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
 		if (action === 'close scramble') {
 			const scramble = page.getByTestId('scramble');
-			await expect(scramble).toHaveAttribute('aria-haspopup', 'dialog');
-			await scramble.click();
+			const menu = await openScrambleMenu(page);
+			await menu.getByRole('button', { name: 'Show larger' }).click();
 			const dialog = page.getByRole('dialog', { name: 'Scramble', exact: true });
 			await expect(dialog).toBeVisible();
 			await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -409,6 +409,97 @@ test('Alt shortcuts edit the last solve, and never the keypress that stops the t
 	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(2);
 });
 
+test('the menu of the scramble: new, previous and copy', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await open(page, { inspection: false });
+	const scramble = page.getByTestId('scramble');
+	const text = async () => {
+		await expect(scramble).toBeVisible({ timeout: 30_000 });
+		return (await scramble.innerText()).trim().split(/\s+/).join(' ');
+	};
+	const y = async () => (await time(page).boundingBox())!.y;
+	const first = await text();
+	const home = await y();
+
+	const menu = await openScrambleMenu(page);
+	const previous = menu.getByRole('button', { name: 'Previous scramble' });
+	await expect(previous).toBeDisabled();
+	await expect(menu.locator('kbd')).toBeVisible({ visible: !isPhone(page) });
+	await menu.getByRole('button', { name: 'New scramble' }).click();
+	await expect(menu).toBeHidden();
+	await expect.poll(text).not.toBe(first);
+	expect(Math.abs((await y()) - home)).toBeLessThanOrEqual(1);
+
+	await openScrambleMenu(page);
+	await previous.click();
+	await expect.poll(text).toBe(first);
+	await openScrambleMenu(page);
+	await expect(previous).toBeDisabled();
+	await menu.getByRole('button', { name: 'Copy scramble' }).click();
+	await expect(page.getByText('Scramble copied')).toBeVisible();
+	const copied = await page.evaluate(() => navigator.clipboard.readText());
+	expect(copied.trim().split(/\s+/).join(' ')).toBe(first);
+
+	// A solve ends the way back.
+	await openScrambleMenu(page);
+	await menu.getByRole('button', { name: 'New scramble' }).click();
+	await expect.poll(text).not.toBe(first);
+	await keyboardSolve(page, 2000);
+	await text();
+	await openScrambleMenu(page);
+	await expect(previous).toBeDisabled();
+	// A second press on the scramble closes the menu.
+	await scramble.click();
+	await expect(menu).toBeHidden();
+});
+
+test('the timer does not start under the open menu of the scramble', async ({ page }) => {
+	await open(page, { inspection: false });
+	const pad = page.locator('[data-phase]');
+	const menu = await openScrambleMenu(page);
+	await page.keyboard.down('Space');
+	await page.clock.runFor(400);
+	await page.keyboard.up('Space');
+	await expect(pad).toHaveAttribute('data-phase', 'idle');
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+
+	await openScrambleMenu(page);
+	const box = (await pad.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height - 8);
+	await page.mouse.down();
+	await expect(menu).toBeHidden();
+	await page.clock.runFor(400);
+	await page.mouse.up();
+	await expect(pad).toHaveAttribute('data-phase', 'idle');
+	await keyboardSolve(page, 2000);
+	await expect(time(page)).toHaveText('2.00');
+});
+
+for (const [width, height] of [
+	[320, 568],
+	[667, 300]
+]) {
+	test(`the menu of a long scramble is all on a ${width}x${height} screen`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await open(page);
+		await page.getByLabel('Event').selectOption('minx');
+		await expect(page.getByTestId('scramble')).toHaveAttribute('data-length', 'long', {
+			timeout: 30_000
+		});
+		const menu = await openScrambleMenu(page);
+		await expect(menu).toBeInViewport({ ratio: 1 });
+		// Nothing lies over it.
+		for (const name of ['New scramble', 'Copy scramble', 'Show larger']) {
+			await menu.getByRole('button', { name }).click({ trial: true });
+		}
+		const bar = (await tabs(page).boundingBox())!;
+		const box = (await menu.boundingBox())!;
+		expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+		await expectNoSideways(page);
+	});
+}
+
 test('Space does not start the timer behind an open dialog', async ({ page }) => {
 	await open(page, { inspection: false });
 	await page.getByRole('button', { name: 'Timer settings' }).click();
@@ -433,6 +524,12 @@ async function forceScramble(page: Page, text: string) {
 				span.textContent = m;
 				return [span, document.createTextNode(' ')];
 			})
+		);
+		// As ScrambleBox does, which sizes the text by it.
+		const longest = Math.max(...t.split(' ').map((m) => m.length));
+		(el as HTMLElement).style.setProperty(
+			'--two-lines',
+			String(Math.ceil((t.length + longest - 1) / 2))
 		);
 	}, text);
 }
@@ -685,6 +782,102 @@ for (const height of [540, 600, 800]) {
 		await expect(large.getByTestId('scramble-image')).toBeVisible();
 		await large.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(large).toBeHidden();
+	});
+}
+
+/** 100 solves of 10 minutes and more, for a value in every stat. */
+async function importLongTimes(page: Page) {
+	const file = JSON.stringify({
+		session1: Array.from({ length: 100 }, (_, i) => [
+			[0, 6_000_000 + i * 10],
+			"R U R' U'",
+			'',
+			1_700_000_000 + i * 6000
+		]),
+		properties: { sessionData: JSON.stringify({ 1: { name: 'Main', opt: {} } }) }
+	});
+	await page.getByRole('button', { name: 'Timer settings' }).click();
+	await page.getByRole('button', { name: 'Import', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Import solves' });
+	await dialog.getByLabel('Export file').setInputFiles({
+		name: 'cstimer.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from(file)
+	});
+	await dialog.getByRole('button', { name: 'Import 100 solves' }).click();
+	await expect(dialog).toBeHidden();
+}
+
+for (const [width, height, layout] of [
+	[390, 780, 'column'],
+	[360, 640, 'column'],
+	[320, 568, 'square'],
+	[320, 780, 'row'],
+	[667, 300, 'side']
+] as const) {
+	test(`phone ${width}x${height}: four stats (${layout}) fit with long times, and nothing moves`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height });
+		await page.addInitScript(
+			([key, value]) => localStorage.setItem(key, value),
+			[SETTINGS, JSON.stringify({ inspection: false, sound: false, preview: layout !== 'row' })]
+		);
+		await page.goto('/');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		const stats = page.getByTestId('quick-stats');
+		const drawing = page.getByTitle('Show drawing larger');
+		const at = async (l: typeof stats) => (await l.boundingBox())!;
+		await expect(stats).toBeVisible();
+		const home = await at(time(page));
+		const room = await at(stats);
+		await importLongTimes(page);
+
+		const cells = stats.getByRole('button');
+		await expect(cells).toHaveText([
+			/^\s*Best\s+100:00\.00/,
+			/^\s*Ao5\s+100:00\.97/,
+			/^\s*Ao12\s+100:00\.9/,
+			/^\s*Ao100\s+100:00\.49/
+		]);
+		expect((await at(time(page))).y).toBeCloseTo(home.y, 0);
+		expect(await at(stats)).toEqual(room);
+		await expect(stats).toBeInViewport({ ratio: 1 });
+		await expectNoSideways(page);
+		// The value stays in its cell, clear of the label.
+		for (const cell of await cells.all()) {
+			const [box, label, value] = await Promise.all([
+				at(cell),
+				at(cell.locator('span').nth(0)),
+				at(cell.locator('span').nth(1))
+			]);
+			expect(value.x).toBeGreaterThanOrEqual(box.x);
+			expect(value.x + value.width).toBeLessThanOrEqual(box.x + box.width);
+			expect(value.y).toBeGreaterThanOrEqual(box.y - 1);
+			expect(value.y + value.height).toBeLessThanOrEqual(box.y + box.height + 1);
+			const beside = value.x >= label.x + label.width;
+			expect(beside || value.y >= label.y + label.height - 2).toBe(true);
+		}
+
+		if (layout === 'row') {
+			await expect(drawing).toHaveCount(0);
+		} else {
+			await expect(drawing).toBeInViewport({ ratio: 1 });
+			const image = await at(drawing);
+			if (layout === 'side') expect(image.y).toBeGreaterThanOrEqual(room.y + room.height);
+			else expect(image.x).toBeGreaterThanOrEqual(room.x + room.width);
+			if (layout === 'column') {
+				expect(image.height).toBeCloseTo(room.height, 0);
+				expect(image.width).toBeGreaterThan(room.width);
+			}
+		}
+		const phase = await at(label(page));
+		expect(phase.y + phase.height).toBeLessThanOrEqual(
+			layout === 'side' ? (await at(tabs(page))).y : room.y
+		);
+
+		await cells.nth(3).click();
+		await expect(page.getByRole('dialog', { name: 'Ao100', exact: true })).toBeVisible();
 	});
 }
 

@@ -9,10 +9,10 @@ export async function deleteSolve(clientId: string) {
 	});
 }
 
-export async function copyText(text: string) {
+export async function copyText(text: string, done = 'Copied. Paste it anywhere.') {
 	try {
 		await navigator.clipboard.writeText(text);
-		toasts.show('Copied. Paste it anywhere.', { kind: 'success' });
+		toasts.show(done, { kind: 'success' });
 	} catch {
 		toasts.show('This browser did not allow copying.', { kind: 'error' });
 	}

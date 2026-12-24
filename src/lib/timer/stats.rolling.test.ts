@@ -5,6 +5,7 @@ import {
 	pbHistory,
 	eventPbs,
 	eventStats,
+	newestAo100Mark,
 	newestMark,
 	recordsBeaten,
 	recordsBySession,
@@ -178,5 +179,34 @@ describe('newestMark', () => {
 		expect(newestMark(st, st.pbs, 'ao5')).toBeUndefined();
 		const slower = sessionStats([9000, 10_000]);
 		expect(newestMark(slower, slower.pbs, 'single')).toBeUndefined();
+	});
+});
+
+describe('newestAo100Mark', () => {
+	const solves = (session: string, seconds: number, count = 100) =>
+		made(Array.from({ length: count }, () => [session, seconds]));
+	const own = (...times: number[]) => sessionStats(times.map((t) => t * 1000));
+	const ten = Array<number>(100).fill(10);
+	const later = 1_000_000;
+
+	it('needs 100 solves, and a better one than before', () => {
+		expect(newestAo100Mark(own(...ten.slice(1)), [], later)).toBeUndefined();
+		expect(newestAo100Mark(own(...ten), [], later)).toBe('pb');
+		expect(newestAo100Mark(own(...ten, 10), [], later)).toBeUndefined();
+		expect(newestAo100Mark(own(...ten, ...Array(6).fill(9)), [], later)).toBe('pb');
+		expect(newestAo100Mark(sessionStats(ten.map(() => null)), [], later)).toBeUndefined();
+	});
+
+	it('is a session best when another session had one as good by then', () => {
+		const st = own(...ten);
+		expect(newestAo100Mark(st, solves('b', 9), later)).toBe('session');
+		expect(newestAo100Mark(st, solves('b', 11), later)).toBe('pb');
+		expect(newestAo100Mark(st, solves('b', 9, 99), later)).toBe('pb');
+		expect(newestAo100Mark(st, solves('b', 9), 0)).toBe('pb');
+	});
+
+	it('claims no more than is known of the other sessions', () => {
+		expect(newestAo100Mark(own(...ten), undefined, later)).toBeUndefined();
+		expect(newestAo100Mark(own(...ten), null, later)).toBe('session');
 	});
 });
