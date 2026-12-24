@@ -16,7 +16,8 @@ export default defineConfig(
 			'coverage/',
 			'test-results/',
 			'playwright-report/',
-			'data/'
+			'data/',
+			'src/lib/vendor/'
 		]
 	},
 	js.configs.recommended,

@@ -4,6 +4,10 @@ import { expectNoSideways } from './helpers.ts';
 const PUBLIC = [
 	'/',
 	'/stats',
+	'/algs',
+	'/algs?set=pll',
+	'/practice',
+	'/practice?case=pll-t',
 	'/login',
 	'/welcome',
 	'/leaderboards/official',
@@ -102,7 +106,7 @@ for (const width of [360, 1280]) {
 			await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
 			const nav = page.getByRole('navigation', { name: width >= 1024 ? 'Sidebar' : 'Tabs' });
 			await expect(nav).toBeVisible();
-			await expect(nav.getByRole('link')).toHaveText([/Timer/, /Stats/, /Ranks/]);
+			await expect(nav.getByRole('link')).toHaveText([/Timer/, /Stats/, /Algs/, /Ranks/]);
 			await expect(nav.getByRole('button')).toHaveText([/Solves/]);
 			await expect(nav.locator('[aria-current="page"]')).toHaveText(/Timer/);
 			await nav.getByRole('link', { name: 'Stats', exact: true }).click();
@@ -137,7 +141,7 @@ for (const width of [360, 1280]) {
 	});
 }
 
-test.describe('five tabs at 320px', () => {
+test.describe('six tabs at 320px', () => {
 	test.use({ viewport: { width: 320, height: 640 } });
 	test('fit beside each other and mark Ranks', async ({ page }) => {
 		const handle = `tabs_${Math.random().toString(36).slice(2, 8)}`;
@@ -147,7 +151,14 @@ test.describe('five tabs at 320px', () => {
 		expect(login.ok()).toBe(true);
 		await page.goto('/leaderboards/records');
 		const nav = page.getByRole('navigation', { name: 'Tabs' });
-		await expect(nav.locator('a, button')).toHaveText(['Timer', 'Solves', 'Stats', 'Ranks', 'Me']);
+		await expect(nav.locator('a, button')).toHaveText([
+			'Timer',
+			'Solves',
+			'Stats',
+			'Algs',
+			'Ranks',
+			'Me'
+		]);
 		await expect(nav.locator('[aria-current="page"]')).toHaveText('Ranks');
 		for (const tab of await nav.locator('a, button').all()) {
 			await expect(tab).toBeInViewport({ ratio: 1 });

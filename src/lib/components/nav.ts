@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 import { resolve } from '$app/paths';
 import TimerIcon from '@lucide/svelte/icons/timer';
+import Grid3x3Icon from '@lucide/svelte/icons/grid-3x3';
 import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 import ListIcon from '@lucide/svelte/icons/list';
 import TrophyIcon from '@lucide/svelte/icons/trophy';
@@ -23,6 +24,12 @@ export function navItems({ loggedIn = false, canLogin = false } = {}): NavItem[]
 		{ href: resolve('/'), label: 'Timer', icon: TimerIcon, match: ['/'] },
 		{ label: 'Solves', icon: ListIcon, match: [] },
 		{ href: resolve('/stats'), label: 'Stats', icon: ChartLineIcon, match: ['/stats'] },
+		{
+			href: resolve('/algs'),
+			label: 'Algs',
+			icon: Grid3x3Icon,
+			match: ['/algs', '/practice']
+		},
 		{
 			href: resolve('/leaderboards/official'),
 			label: 'Ranks',

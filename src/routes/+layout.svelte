@@ -8,7 +8,7 @@
 	import { navigating, page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import { navItems, tabIndex } from '#lib/components/nav.ts';
-	import { pageBar, Trail } from '#lib/components/page-bar.ts';
+	import { pageBar, trail } from '#lib/components/page-bar.ts';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import InstallDialog from '#lib/components/InstallDialog.svelte';
@@ -20,6 +20,7 @@
 	import { deviceCounts, takeSource } from '#lib/states/counts.ts';
 	import { friendRequests } from '#lib/states/friends.svelte.ts';
 	import { takeNotice } from '#lib/states/notices.ts';
+	import { practice } from '#lib/states/practice.svelte.ts';
 	import { pwa, registerWorker } from '#lib/states/pwa.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
@@ -39,6 +40,8 @@
 	const loggedIn = $derived(!!data.user);
 	const canLogin = $derived(data.features.providers.length > 0);
 	const isTimer = $derived(page.url.pathname === '/');
+	/** These fill the screen exactly, also on phones. */
+	const isFull = $derived(isTimer || page.url.pathname === '/practice');
 	const isStats = $derived(page.url.pathname === '/stats');
 	/** On desktop these fill the screen exactly, and their long tables scroll inside. */
 	const fits = $derived(isStats || page.url.pathname === resolve('/leaderboards/official'));
@@ -46,7 +49,6 @@
 
 	/** What the phone header shows in place of the brand. */
 	const bar = $derived(pageBar(page));
-	const trail = new Trail();
 
 	/** To the page before this one in the app. The link itself goes to the parent, in place of this page. */
 	function goBack(e: MouseEvent) {
@@ -149,6 +151,7 @@
 		const id = member;
 		// The pages report a database that cannot be opened.
 		untrack(() => timer.setAccount(id)).catch(() => {});
+		untrack(() => practice.setAccount(id)).catch(() => {});
 	});
 
 	$effect(() => void friendRequests.check(member));
@@ -209,7 +212,7 @@
 	<div
 		class={[
 			'flex min-w-0',
-			isTimer ? 'h-dvh overflow-hidden' : 'min-h-dvh',
+			isFull ? 'h-dvh overflow-hidden' : 'min-h-dvh',
 			fits && 'lg:h-dvh lg:overflow-hidden'
 		]}
 	>
@@ -318,16 +321,16 @@
 				class={[
 					slide && 'slide-in',
 					'min-h-0 w-full flex-1',
-					isTimer ? 'px-safe-0 flex flex-col' : 'px-safe-4 mx-auto py-4',
-					!isTimer && (isStats ? 'max-w-7xl' : 'max-w-5xl'),
-					!isTimer && !fits && 'lg:py-6',
+					isFull ? 'px-safe-0 flex flex-col' : 'px-safe-4 mx-auto py-4',
+					!isFull && (isStats ? 'max-w-7xl' : 'max-w-5xl'),
+					!isFull && !fits && 'lg:py-6',
 					// Scrolls only on a screen too low for the smallest table.
 					fits && 'lg:flex lg:flex-col lg:overflow-y-auto lg:py-4'
 				]}
 			>
 				{@render children()}
 			</main>
-			{#if !isTimer}
+			{#if !isFull}
 				<!-- Phones have these links in the settings and on /login. Here they stay for crawlers and
 				     the reviewers of the login providers. -->
 				<footer class="border-t border-base-300 p-4 text-sm text-base-content/70 max-lg:hidden">

@@ -62,6 +62,7 @@ test.describe('phones', () => {
 		await login(page);
 		for (const [path, title] of [
 			['/stats', 'Stats'],
+			['/algs', 'Algorithms'],
 			['/leaderboards/official', 'Official WCA rankings'],
 			['/leaderboards/records', 'WCA records'],
 			['/leaderboards/friends', 'Friends ranking'],
@@ -205,6 +206,7 @@ test('desktop keeps its footer, its brand and the title in the page', async ({ p
 	await login(page);
 	for (const [path, title] of [
 		['/stats', 'Stats'],
+		['/algs', 'Algorithms'],
 		['/privacy', 'Privacy notice'],
 		['/me/settings', 'Settings'],
 		['/me/data', 'Your data']

@@ -13,3 +13,4 @@ static/
 docs/
 *.md
 .build.*
+src/lib/vendor/

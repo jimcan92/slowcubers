@@ -15,21 +15,23 @@ describe('AppNav', () => {
 
 	it('leaves out Me until logging in is possible', () => {
 		const { unmount } = render(AppNav, { pathname: '/' });
-		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Ranks']);
+		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks']);
 		unmount();
 		render(AppNav, { pathname: '/', canLogin: true });
-		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Ranks', 'Me']);
+		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks', 'Me']);
 	});
 
 	it.each(['rail', 'tabs'] as const)('has the same items as a %s', (variant) => {
 		render(AppNav, { pathname: '/stats', variant });
-		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Ranks']);
+		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks']);
 		expect(current().map((a) => a.textContent?.trim())).toEqual(['Stats']);
 	});
 
 	it.each([
 		['/', 'Timer'],
 		['/stats', 'Stats'],
+		['/algs', 'Algs'],
+		['/practice', 'Algs'],
 		['/leaderboards/official', 'Ranks'],
 		['/leaderboards/records', 'Ranks'],
 		['/me/settings', 'Me'],
