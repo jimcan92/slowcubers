@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import { resolve } from '$app/paths';
+	import BoxIcon from '@lucide/svelte/icons/box';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import LogInIcon from '@lucide/svelte/icons/log-in';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -43,6 +44,7 @@
 	});
 	const rows = $derived<Row[]>([
 		{ href: resolve('/leaderboards/official'), label: 'Rankings', icon: TrophyIcon },
+		{ href: resolve('/cube'), label: '3D cube', icon: BoxIcon },
 		...account
 	]);
 </script>

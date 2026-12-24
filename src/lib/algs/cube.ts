@@ -10,8 +10,8 @@ export const SOLVED = [...FACES].map((f) => f.repeat(9)).join('');
 /** A move: its letter (lowercase = wide) and how many quarter turns clockwise. */
 export type Move = { base: string; quarters: 1 | 2 | 3 };
 
-type Vec = [number, number, number];
-type Axis = 'x' | 'y' | 'z';
+export type Vec = [number, number, number];
+export type Axis = 'x' | 'y' | 'z';
 
 // x points to R, y to U, z to F. A quarter turn, clockwise seen from that side.
 const QUARTER: Record<Axis, (v: Vec) => Vec> = {
@@ -19,10 +19,10 @@ const QUARTER: Record<Axis, (v: Vec) => Vec> = {
 	y: ([x, y, z]) => [-z, y, x],
 	z: ([x, y, z]) => [y, -x, z]
 };
-const AXES: Axis[] = ['x', 'y', 'z'];
+export const AXES: Axis[] = ['x', 'y', 'z'];
 
 /** For every letter: the axis, the quarter turns about it, and the layers (-1, 0, 1) that move. */
-const TURNS: Record<string, [Axis, 1 | 3, number[]]> = {
+export const TURNS: Record<string, [Axis, 1 | 3, number[]]> = {
 	R: ['x', 1, [1]],
 	M: ['x', 3, [0]], // M follows L
 	L: ['x', 3, [-1]],
@@ -53,7 +53,8 @@ const FACE_GRID: [Vec, (r: number, c: number) => Vec][] = [
 	[[0, 0, -1], (r, c) => [1 - c, 1 - r, -1]] // B
 ];
 
-const STICKERS = FACE_GRID.flatMap(([normal, at]) =>
+/** Every sticker in the order of a state: the place of its piece, and where it looks. */
+export const STICKERS = FACE_GRID.flatMap(([normal, at]) =>
 	Array.from({ length: 9 }, (_, i) => ({ normal, at: at(Math.floor(i / 3), i % 3) }))
 );
 
@@ -97,12 +98,14 @@ export function formatAlg(moves: Move[]): string {
 	return moves.map((m) => m.base + ['', '', '2', "'"][m.quarters]).join(' ');
 }
 
+/** The move that undoes `move`. */
+export function invertMove({ base, quarters }: Move): Move {
+	return { base, quarters: (4 - quarters) as Move['quarters'] };
+}
+
 /** The algorithm that undoes `alg`. */
 export function invertAlg(alg: string): string {
-	const moves = parseAlg(alg).reverse();
-	return formatAlg(
-		moves.map((m) => ({ base: m.base, quarters: (4 - m.quarters) as Move['quarters'] }))
-	);
+	return formatAlg(parseAlg(alg).reverse().map(invertMove));
 }
 
 /** The state after doing `alg` on `state`. */
@@ -119,6 +122,11 @@ export function applyAlg(state: string, alg: string): string {
 const ROTATIONS = ['', 'x', 'x2', "x'", 'z', "z'"].flatMap((tilt) =>
 	['', 'y', 'y2', "y'"].map((spin) => `${tilt} ${spin}`.trim())
 );
+
+/** Every face has one colour, whichever way the cube is held. */
+export function isSolved(state: string): boolean {
+	return [...state].every((colour, i) => colour === state[i - (i % 9)]);
+}
 
 function centresHome(state: string): boolean {
 	return [...FACES].every((f, i) => state[i * 9 + 4] === f);

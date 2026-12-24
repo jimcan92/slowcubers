@@ -29,7 +29,11 @@ min2phase.js (src/lib/vendor/min2phase/)
   https://github.com/cs0x7f/min2phase.js
   License: MIT, Copyright (c) 2023 Chen Shuang
 
-The two MIT projects above are used under these terms:
+three.js (the 3D cube)
+  https://github.com/mrdoob/three.js
+  License: MIT, Copyright (c) 2010-2026 three.js authors
+
+The three MIT projects above are used under these terms:
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal

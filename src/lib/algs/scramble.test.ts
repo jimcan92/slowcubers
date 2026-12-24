@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import min2phase from '#lib/vendor/min2phase/min2phase.js';
-import { applyAlg, invertAlg, parseAlg, SOLVED, turnHome } from './cube.ts';
+import { applyAlg, invertAlg, isSolved, parseAlg, SOLVED, turnHome } from './cube.ts';
 import type { Random } from './random.ts';
 import { caseOf } from './recognise.ts';
-import { caseScramble, randomCaseState } from './scramble.ts';
+import { caseScramble, randomCaseState, solution } from './scramble.ts';
 import { ALG_SETS, findCase } from './sets.ts';
 
 /** Repeatable random numbers (mulberry32), so a failure here can be looked into. */
@@ -153,5 +153,20 @@ describe('caseScramble', () => {
 		// A case with an algorithm that belongs to another one: the check must stop it.
 		const wrong = { ...findCase('oll-27')!, algs: findCase('oll-26')!.algs };
 		expect(() => caseScramble(wrong, seeded(5))).toThrow('No scramble found for oll-27');
+	});
+});
+
+describe('solution', () => {
+	it.each([
+		'',
+		"R U R' U'",
+		"M' U M E2 S r' z2",
+		"D2 F2 U' B2 U L2 D' R2 B2 U2 F' L' B' D2 F L' U R D' z"
+	])('solves the cube as it is held after "%s"', (alg) => {
+		const state = applyAlg(SOLVED, alg);
+		const moves = solution(state);
+		expect(isSolved(applyAlg(state, moves))).toBe(true);
+		expect(parseAlg(moves).length).toBeLessThanOrEqual(21);
+		expect(moves).toMatch(/^[URFDLB2' ]*$/);
 	});
 });

@@ -7,6 +7,7 @@ import {
 	parseAlg,
 	SOLVED,
 	stateBefore,
+	turnHome,
 	type Move
 } from './cube.ts';
 import { cryptoRandom, randomInt, shuffled, type Random } from './random.ts';
@@ -107,6 +108,14 @@ function solve(state: string, notLast?: number): string {
 	const found = new min2phase.Search().solution(state, 21, 1e9, 0, 0, undefined, notLast);
 	if (found.startsWith('Error')) throw new Error(`Solver: ${found}`);
 	return found;
+}
+
+/** Moves that solve any state, for the cube as it is held: slice moves may have moved its centres. */
+export function solution(state: string): string {
+	const moves = parseAlg(solve(turnHome(state)));
+	// The solver names a face by its colour; here it is the one where that centre is now.
+	const face = (colour: string) => [...FACES].find((_, i) => state[i * 9 + 4] === colour) ?? colour;
+	return formatAlg(moves.map((m) => ({ ...m, base: face(m.base) })));
 }
 
 /** Two moves on different faces. */

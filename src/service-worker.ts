@@ -8,7 +8,7 @@ import { self } from '$app/service-worker';
 const CACHE = `slowcubers-${version}`;
 const SHELL = '/';
 /** Pages that work offline. None is server-rendered, so the shell is right for all of them. */
-const OFFLINE_PAGES = [SHELL, '/stats', '/algs', '/practice', '/more'];
+const OFFLINE_PAGES = [SHELL, '/stats', '/algs', '/practice', '/more', '/cube'];
 /**
  * What those pages load at start: `<page>/__data.json?x-sveltekit-invalidated=…`. Only the root
  * layout has a server load, so the answer is the same for all and one copy serves them all.
@@ -19,7 +19,8 @@ const DATA_PATHS = [
 	'/stats/__data.json',
 	'/algs/__data.json',
 	'/practice/__data.json',
-	'/more/__data.json'
+	'/more/__data.json',
+	'/cube/__data.json'
 ];
 /** The same data for a logged-out visitor: the fallback once the member's copy is dropped. */
 const DATA_ANONYMOUS = `${DATA}?anonymous`;

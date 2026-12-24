@@ -26,6 +26,7 @@ describe('/more', () => {
 		open(ANA);
 		expect(rows()).toEqual([
 			['Rankings', '/leaderboards/official'],
+			['3D cube', '/cube'],
 			['My profile', '/u/ana'],
 			['Friends', '/friends'],
 			['Settings', '/me/settings']
@@ -45,6 +46,7 @@ describe('/more', () => {
 		open({ user: ANA.user });
 		expect(rows()).toEqual([
 			['Rankings', '/leaderboards/official'],
+			['3D cube', '/cube'],
 			['Finish your profile', '/welcome']
 		]);
 	});
@@ -53,11 +55,15 @@ describe('/more', () => {
 		open({});
 		expect(rows()).toEqual([
 			['Rankings', '/leaderboards/official'],
+			['3D cube', '/cube'],
 			['Log in', '/login']
 		]);
 		cleanup();
 		open({}, []);
-		expect(rows()).toEqual([['Rankings', '/leaderboards/official']]);
+		expect(rows()).toEqual([
+			['Rankings', '/leaderboards/official'],
+			['3D cube', '/cube']
+		]);
 	});
 
 	it('has the legal links', () => {

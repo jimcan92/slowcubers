@@ -51,6 +51,8 @@
 		<div
 			class={[
 				'modal-box flex max-h-[88dvh] flex-col gap-4 p-0 max-sm:pb-[env(safe-area-inset-bottom)]',
+				// A phone on its side: more room for the content.
+				'[@media(max-height:500px)]:gap-2',
 				wide && 'sm:max-w-2xl'
 			]}
 		>
@@ -76,7 +78,9 @@
 				<div>{@render children()}</div>
 			</div>
 			{#if actions}
-				<div class="flex flex-wrap justify-end gap-2 border-t border-base-300 px-5 py-3">
+				<div
+					class="flex flex-wrap justify-end gap-2 border-t border-base-300 px-5 py-3 [@media(max-height:500px)]:py-2"
+				>
 					{@render actions()}
 				</div>
 			{/if}

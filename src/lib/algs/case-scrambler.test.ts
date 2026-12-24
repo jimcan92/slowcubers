@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseScramblerRequest, CaseScramblerResponse } from './case-scrambler.ts';
-import { _reset, getCaseScramble, prefetchCaseScramble } from './case-scrambler.ts';
-import { applyAlg, SOLVED } from './cube.ts';
+import { _reset, getCaseScramble, getSolution, prefetchCaseScramble } from './case-scrambler.ts';
+import { applyAlg, isSolved, SOLVED } from './cube.ts';
 import { caseOf } from './recognise.ts';
 
 class FakeWorker {
@@ -114,7 +114,7 @@ describe('case scrambler client', () => {
 		prefetchCaseScramble('oll-1');
 		const other = getCaseScramble('oll-2');
 		const w = only();
-		expect(w.posted.map((r) => r.caseId)).toEqual(['oll-1', 'oll-2']);
+		expect(w.posted).toMatchObject([{ caseId: 'oll-1' }, { caseId: 'oll-2' }]);
 		w.reply({ id: 1, ok: true, value: 'D L' });
 		w.reply({ id: 2, ok: true, value: 'B' });
 		await expect(other).resolves.toBe('B');
@@ -132,6 +132,18 @@ describe('case scrambler client', () => {
 		expect(w.posted).toHaveLength(2);
 		w.reply({ id: 2, ok: true, value: 'U' });
 		await expect(p).resolves.toBe('U');
+	});
+});
+
+describe('solutions', () => {
+	it('come from the same worker, which goes on after an error', async () => {
+		const p = getSolution(SOLVED);
+		expect(only().posted).toEqual([{ id: 1, state: SOLVED }]);
+		only().reply({ id: 1, ok: false, error: 'Not a cube state' });
+		await expect(p).rejects.toThrow('Not a cube state');
+		const q = getSolution(SOLVED);
+		only().reply({ id: 2, ok: true, value: '' });
+		await expect(q).resolves.toBe('');
 	});
 });
 
@@ -156,5 +168,11 @@ describe('case scrambler worker', () => {
 			ok: false,
 			error: 'No such case: f2l-99'
 		});
+
+		const state = applyAlg(SOLVED, "R U M' F2 r");
+		self.onmessage({ data: { id: 3, state } });
+		const solved = self.postMessage.mock.lastCall![0];
+		expect(solved).toMatchObject({ id: 3, ok: true });
+		expect(isSolved(applyAlg(state, solved.ok ? solved.value : ''))).toBe(true);
 	});
 });

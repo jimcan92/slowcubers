@@ -9,6 +9,7 @@ const PUBLIC = [
 	'/practice',
 	'/practice?case=pll-t',
 	'/more',
+	'/cube',
 	'/login',
 	'/welcome',
 	'/leaderboards/official',
