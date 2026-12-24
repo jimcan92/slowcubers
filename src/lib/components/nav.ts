@@ -16,7 +16,7 @@ export type NavItem = {
 	match: string[];
 };
 
-const ME_PAGES = ['/more', '/me', '/friends', '/admin', '/login', '/welcome'];
+const ME_PAGES = ['/more', '/cube', '/me', '/friends', '/admin', '/login', '/welcome'];
 
 /**
  * Store is left out until it has something to show; its pages still answer.

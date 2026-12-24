@@ -41,7 +41,7 @@
 	const canLogin = $derived(data.features.providers.length > 0);
 	const isTimer = $derived(page.url.pathname === '/');
 	/** These fill the screen exactly, also on phones. */
-	const isFull = $derived(isTimer || page.url.pathname === '/practice');
+	const isFull = $derived(isTimer || ['/practice', '/cube'].includes(page.url.pathname));
 	const isStats = $derived(page.url.pathname === '/stats');
 	/** On desktop these fill the screen exactly, and their long tables scroll inside. */
 	const fits = $derived(isStats || page.url.pathname === resolve('/leaderboards/official'));

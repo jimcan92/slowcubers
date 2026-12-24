@@ -4,6 +4,7 @@ import {
 	applyAlg,
 	formatAlg,
 	invertAlg,
+	isSolved,
 	parseAlg,
 	SOLVED,
 	stateBefore,
@@ -166,5 +167,16 @@ describe('stateBefore', () => {
 	it('leads to the given end', () => {
 		const end = applyAlg(SOLVED, "R2 U F'");
 		expect(turnHome(applyAlg(stateBefore("y r U R' x", end), "y r U R' x"))).toBe(end);
+	});
+});
+
+describe('isSolved', () => {
+	it('is true however the cube is held, also after slices that add up to a turn', () => {
+		for (const alg of ['', "x y'", 'z2', "R M' L'", "r L' x2"]) {
+			expect(isSolved(applyAlg(SOLVED, alg)), alg).toBe(true);
+		}
+		for (const alg of ['U', 'M', "R U R' U'", 'M2 E2 S2']) {
+			expect(isSolved(applyAlg(SOLVED, alg)), alg).toBe(false);
+		}
 	});
 });

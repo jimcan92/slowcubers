@@ -42,14 +42,18 @@ const coloursAt = (state: string, piece: number[]) =>
 function paintOf(state: string, step: Step, at: number): Paint {
 	const colour = state[at] as Paint;
 	const piece = PIECE.get(at);
-	// Centres, the cross and the other slots.
-	if (!piece) return colour;
+	// Centres, the cross and the other slots. The front-right slot is solved after F2L.
+	if (!piece || (step !== 'f2l' && piece[0] > 8)) return colour;
 	if (step === 'f2l') return coloursAt(state, piece).includes('U') ? 'other' : colour;
 	if (step === 'orient-edges' && isCorner(at)) return 'any';
 	if (step === 'orient-edges' || step === 'orient') return colour === 'U' ? 'U' : 'other';
 	// Everything on top is yellow by now.
 	return step === 'permute-corners' && at > 8 && !isCorner(at) ? 'any' : colour;
 }
+
+/** The paint of all 54 stickers, for a cube that can be turned to any side. */
+export const paintsOf = (state: string, step: Step): Paint[] =>
+	[...state].map((_, at) => paintOf(state, step, at));
 
 /** The space between a sticker and the edge of its cell. */
 const GAP = 0.07;

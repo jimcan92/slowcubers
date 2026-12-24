@@ -43,3 +43,28 @@ export async function expectNoSideways(page: Page) {
 	});
 	expect(outside).toEqual({ scroll: 0, bad: [] });
 }
+
+type At = { x: number; y: number };
+
+/** One finger, as real touches: the browser makes the pointer events, scrolls and clicks itself. */
+export async function drag(page: Page, from: At, to: At) {
+	const cdp = await page.context().newCDPSession(page);
+	const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: At[]) =>
+		cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+	const steps = 8;
+	await send('touchStart', [from]);
+	for (let i = 1; i <= steps; i++) {
+		const part = i / steps;
+		await send('touchMove', [
+			{ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }
+		]);
+	}
+	await send('touchEnd', []);
+	await cdp.detach();
+}
+
+/** The stickers of the cube on the page, and whether every face has one colour. */
+export async function cubeState(page: Page) {
+	const state = (await page.getByTestId('cube').getAttribute('data-state')) ?? '';
+	return { state, solved: /^(.)\1{8}(.)\2{8}(.)\3{8}(.)\4{8}(.)\5{8}(.)\6{8}$/.test(state) };
+}

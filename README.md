@@ -13,10 +13,12 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
 - Import from csTimer ("Export to file") and Twisty Timer ("For backup" or one puzzle):
   `src/lib/timer/import.ts`. Ids are derived from the solve, so importing again adds only new ones.
 - Layout: from 1024 px an icon rail, timer and right-hand session panel on one screen; on phones the timer
-  with bottom tabs (Timer, Solves, Stats, Algs, More; `/more` leads to the rankings and the account) and a header theme picker; no navigation drawer. Legal links
+  with bottom tabs (Timer, Solves, Stats, Algs, More; `/more` leads to the rankings, the 3D cube and the account) and a header theme picker; no navigation drawer. Legal links
   are in Timer settings and non-timer page footers. While timing (`ui.focus`) everything else is hidden and
   the time glides to the middle of the screen. Store is not in the menu until it is
   ready (`src/lib/components/nav.ts`).
+- 3D cube (`src/lib/cube3d/`, three.js, loaded only when a cube is shown): plays the algorithms in the case
+  dialog of `/algs`, and has its own page `/cube` with scramble and solve.
 - Link previews (Facebook): tags in `src/app.html`, image `static/og.png`.
 - Skeleton pages: `/stats`, `/login` (Google and Facebook only), `/welcome`, `/u/[handle]`,
   `/me/settings`, `/me/wca`, `/me/data`, `/leaderboards/official` (Philippines, `?scope=world`),

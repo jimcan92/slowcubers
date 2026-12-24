@@ -2,7 +2,17 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { showSolves } from './helpers.ts';
 
-const PAGES = ['/', '/stats', '/algs', '/practice', '/more', '/login', '/store', '/privacy'];
+const PAGES = [
+	'/',
+	'/stats',
+	'/algs',
+	'/practice',
+	'/more',
+	'/cube',
+	'/login',
+	'/store',
+	'/privacy'
+];
 const THEMES = ['slowcubers-light', 'slowcubers-dark'];
 
 async function expectNoSeriousViolations(page: Page) {

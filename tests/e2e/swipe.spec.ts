@@ -1,24 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { isPhone, moreRow, panel, tabs } from './helpers.ts';
-
-type At = { x: number; y: number };
-
-/** One finger, as real touches: the browser makes the pointer events, scrolls and clicks itself. */
-async function drag(page: Page, from: At, to: At) {
-	const cdp = await page.context().newCDPSession(page);
-	const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: At[]) =>
-		cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-	const steps = 8;
-	await send('touchStart', [from]);
-	for (let i = 1; i <= steps; i++) {
-		const part = i / steps;
-		await send('touchMove', [
-			{ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }
-		]);
-	}
-	await send('touchEnd', []);
-	await cdp.detach();
-}
+import { drag, isPhone, moreRow, panel, tabs } from './helpers.ts';
 
 /** Across the middle of the page, or at the height given. */
 async function swipe(page: Page, way: 'left' | 'right', y?: number) {

@@ -2,10 +2,9 @@
 	import { resolve } from '$app/paths';
 	import type { AlgCase } from '#lib/algs/sets.ts';
 	import Modal from '#lib/components/Modal.svelte';
-	import Moves from '#lib/components/timer/Moves.svelte';
 	import { practice } from '#lib/states/practice.svelte.ts';
 	import { averageOf, best, formatResult, mean, resultOf } from '#lib/timer/stats.ts';
-	import CaseImage from './CaseImage.svelte';
+	import CaseCube from './CaseCube.svelte';
 
 	/** The dialog is open while there is a case. */
 	let { case: shown = $bindable() }: { case?: AlgCase } = $props();
@@ -19,18 +18,16 @@
 	]);
 </script>
 
-<Modal bind:open={() => !!shown, (open) => !open && (shown = undefined)} title={shown?.name ?? ''}>
+<Modal
+	bind:open={() => !!shown, (open) => !open && (shown = undefined)}
+	title={shown?.name ?? ''}
+	wide
+>
 	{#if shown}
 		<div class="flex flex-col gap-4">
-			<CaseImage case={shown} class="size-40 self-center" />
-			<section class="flex flex-col gap-2">
-				<h3 class="font-semibold">Algorithms</h3>
-				<ol class="flex flex-col gap-2">
-					{#each shown.algs as alg (alg)}
-						<li class="rounded-field bg-base-200 px-3 py-2 font-mono"><Moves scramble={alg} /></li>
-					{/each}
-				</ol>
-			</section>
+			{#key shown.id}
+				<CaseCube case={shown} />
+			{/key}
 			{#if results.length}
 				<section class="flex flex-col gap-2">
 					<h3 class="font-semibold">Your practice times</h3>

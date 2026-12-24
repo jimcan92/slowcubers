@@ -1,4 +1,6 @@
-export type CaseScramblerRequest = { id: number; caseId: string };
+/** A scramble for a case, or the solution of a state (see cube.ts). */
+type Job = { caseId: string } | { state: string };
+export type CaseScramblerRequest = { id: number } & Job;
 
 export type CaseScramblerResponse =
 	{ id: number; ok: true; value: string } | { id: number; ok: false; error: string };
@@ -41,7 +43,7 @@ function getWorker(): Worker {
 	return w;
 }
 
-function call(caseId: string): Promise<string> {
+function call(job: Job): Promise<string> {
 	return new Promise((resolve, reject) => {
 		let w: Worker;
 		try {
@@ -52,7 +54,7 @@ function call(caseId: string): Promise<string> {
 		}
 		const id = ++nextId;
 		pending.set(id, { resolve, reject });
-		w.postMessage({ id, caseId } satisfies CaseScramblerRequest);
+		w.postMessage({ id, ...job } satisfies CaseScramblerRequest);
 	});
 }
 
@@ -63,18 +65,23 @@ export function getCaseScramble(caseId: string): Promise<string> {
 		ahead.delete(caseId);
 		return ready;
 	}
-	return call(caseId);
+	return call({ caseId });
 }
 
 /** Make a scramble for this case in the background (no-op if one is waiting). */
 export function prefetchCaseScramble(caseId: string): void {
 	if (ahead.has(caseId)) return;
-	const p = call(caseId);
+	const p = call({ caseId });
 	ahead.set(caseId, p);
 	// A failed prefetch is dropped; getCaseScramble then asks again.
 	p.catch(() => {
 		if (ahead.get(caseId) === p) ahead.delete(caseId);
 	});
+}
+
+/** Moves that solve this state. */
+export function getSolution(state: string): Promise<string> {
+	return call({ state });
 }
 
 /** Test hook: forget the worker and all state. */

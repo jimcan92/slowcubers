@@ -36,6 +36,8 @@
 			{/each}
 		</nav>
 		<a class="btn btn-primary" href={resolve(`/practice?set=${set.id}`)}>Practice {set.label}</a>
+		<!-- Phones have it on /more. -->
+		<a class="btn btn-soft max-lg:hidden" href={resolve('/cube')}>3D cube</a>
 	</div>
 	<p class="text-base-content/70">{set.name}</p>
 	<CaseGrid cases={set.cases} onopen={(c) => (opened = c)} />

@@ -21,6 +21,7 @@ const PAGES: Record<string, PageBar> = {
 	'/algs': { title: 'Algorithms' },
 	'/practice': { title: 'Practice', parent: resolve('/algs') },
 	'/more': { title: 'More' },
+	'/cube': { title: '3D cube', parent: MORE },
 	'/leaderboards/official': { title: 'Official WCA rankings', parent: MORE },
 	'/leaderboards/records': { title: 'WCA records', parent: MORE },
 	'/leaderboards/friends': { title: 'Friends ranking', parent: MORE },

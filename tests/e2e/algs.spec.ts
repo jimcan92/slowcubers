@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSideways, showSolves } from './helpers.ts';
+import { cubeState, drag, expectNoSideways, isPhone, showSolves } from './helpers.ts';
 
 const SETS = [
 	['OLL', 57],
@@ -56,7 +56,7 @@ test('a case is practised from its dialog, and its time is kept', async ({ page 
 	await page.getByRole('button', { name: /^T perm/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'T perm' });
 	await expect(dialog.getByRole('img', { name: 'T perm' })).toBeVisible();
-	await expect(dialog.getByRole('listitem').first()).toHaveText(/^R U R' U' R' F/);
+	await expect(dialog.getByRole('listitem').first()).toHaveText(/^\s*R U R' U' R' F/);
 	await expect(dialog.getByTestId('case-times')).toHaveCount(0);
 	await dialog.getByRole('link', { name: 'Practice this case' }).click();
 	await expect(page).toHaveURL(/\/practice\?case=pll-t$/);
@@ -71,6 +71,113 @@ test('a case is practised from its dialog, and its time is kept', async ({ page 
 	await page.goto('/algs?set=pll');
 	await page.getByRole('button', { name: /^T perm/ }).click();
 	await expect(dialog.getByTestId('case-times')).toContainText(time);
+});
+
+/** The dialog of a case, with its cube ready. */
+async function openCase(page: Page, set: string, name: string) {
+	await page.goto(`/algs?set=${set}`);
+	await page.getByRole('button', { name: new RegExp(`^${name}(?!\\d)`) }).click();
+	const dialog = page.getByRole('dialog', { name, exact: true });
+	await expect(dialog.getByRole('button', { name: 'Play algorithm 1' })).toBeVisible({
+		timeout: 30_000
+	});
+	// It slides in, and places measured on the way would be wrong.
+	await dialog.evaluate((el) =>
+		Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished))
+	);
+	return dialog;
+}
+
+test('the cube plays an algorithm and marks its moves', async ({ page }) => {
+	test.setTimeout(90_000);
+	const dialog = await openCase(page, 'pll', 'T perm');
+	const canvas = dialog.getByRole('img', { name: 'T perm' });
+	expect(await canvas.evaluate((el) => el.tagName)).toBe('CANVAS');
+	const row = dialog.getByRole('listitem').first();
+	const before = await row.boundingBox();
+	const { state } = await cubeState(page);
+	const reset = dialog.getByRole('button', { name: 'Reset cube' });
+	await expect(reset).toBeHidden();
+
+	await dialog.getByRole('button', { name: 'Play algorithm 1' }).click();
+	const marked = row.locator('[aria-current="step"]');
+	await expect(marked).toHaveText('R');
+	await expect(marked).toHaveText('U');
+	await dialog.getByRole('button', { name: 'Pause algorithm 1' }).click();
+	const paused = await marked.innerText();
+	await page.waitForTimeout(1000);
+	await expect(marked).toHaveText(paused);
+	await dialog.getByRole('button', { name: 'Play algorithm 1' }).click();
+	await expect(dialog.getByRole('button', { name: 'Play algorithm 1 again' })).toBeVisible({
+		timeout: 40_000
+	});
+	expect((await cubeState(page)).solved).toBe(true);
+	await expect(marked).toHaveCount(0);
+	expect(await row.boundingBox()).toEqual(before);
+
+	await reset.click();
+	expect((await cubeState(page)).state).toBe(state);
+	await expect(reset).toBeHidden();
+});
+
+for (const [name, width, height] of [
+	['an upright phone', 360, 640],
+	['a phone on its side', 800, 360],
+	['a small phone on its side', 667, 300]
+] as const) {
+	test(`the cube stays in view beside the last algorithm on ${name}`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		const dialog = await openCase(page, 'pll', 'T perm');
+		const play = dialog.getByRole('button', { name: /^Play algorithm/ }).last();
+		await play.click();
+		const row = dialog.getByRole('listitem').last();
+		await expect(row.locator('[aria-current="step"]')).toBeInViewport({ ratio: 1 });
+		await expect(dialog.getByTestId('cube')).toBeInViewport({ ratio: 1 });
+		const cube = (await dialog.getByTestId('cube').boundingBox())!;
+		const list = (await row.boundingBox())!;
+		const beside = cube.x + cube.width <= list.x;
+		const above = cube.y + cube.height <= list.y + 0.5;
+		expect(beside || above).toBe(true);
+		if (width > height) expect(beside).toBe(true);
+	});
+}
+
+test('a finger turns a layer on the cube, and scrolls the dialog beside it', async ({ page }) => {
+	test.skip(!isPhone(page), 'touch screens only');
+	await page.setViewportSize({ width: 360, height: 560 });
+	const dialog = await openCase(page, 'pll', 'T perm');
+	const { state } = await cubeState(page);
+	const cube = (await dialog.getByTestId('cube').boundingBox())!;
+	const middle = { x: cube.x + cube.width / 2, y: cube.y + cube.height / 2 };
+	await drag(page, middle, { x: middle.x - 60, y: middle.y });
+	await expect.poll(async () => (await cubeState(page)).state).not.toBe(state);
+	await expect(page).toHaveURL(/\/algs\?set=pll$/);
+
+	const scrolled = () => dialog.locator('.overflow-y-auto').evaluate((el) => el.scrollTop);
+	expect(await scrolled()).toBe(0);
+	const row = (await dialog.getByRole('listitem').first().boundingBox())!;
+	const from = { x: row.x + row.width - 20, y: row.y + row.height / 2 };
+	await drag(page, from, { x: from.x, y: from.y - 80 });
+	await expect.poll(scrolled).toBeGreaterThan(0);
+});
+
+test('without WebGL the picture and the algorithms stay', async ({ page }) => {
+	await page.addInitScript(() => {
+		const original = HTMLCanvasElement.prototype.getContext;
+		HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+			return type.startsWith('webgl') ? null : original.call(this, type as '2d');
+		} as typeof original;
+	});
+	await page.goto('/algs?set=pll');
+	await page.getByRole('button', { name: /^T perm/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'T perm' });
+	await expect(dialog.getByText('This browser cannot show the 3D cube.')).toBeVisible();
+	await expect(dialog.locator('svg[role="img"]')).toBeVisible();
+	await expect(dialog.getByRole('button', { name: /algorithm/ })).toHaveCount(0);
+
+	await page.goto('/cube');
+	await expect(page.getByText(/cannot show the 3D cube/)).toBeVisible();
+	await expect(page.locator('main').getByRole('button')).toHaveCount(0);
 });
 
 test('the case is hidden until it is asked for', async ({ page }) => {
@@ -143,6 +250,11 @@ test('nothing scrolls sideways at 320px', async ({ page }) => {
 		await expect(cases(page).first()).toBeVisible();
 		await expectNoSideways(page);
 	}
+	const dialog = await openCase(page, 'pll', 'T perm');
+	await dialog.getByRole('button', { name: 'Play algorithm 1' }).click();
+	expect(
+		await dialog.locator('.overflow-y-auto').evaluate((el) => el.scrollWidth - el.clientWidth)
+	).toBe(0);
 	await openPractice(page, '?case=pll2-adjacent');
 	await expectNoSideways(page);
 	await solve(page);
@@ -186,6 +298,10 @@ test('offline: cases and practice work after one online visit', async ({ page, c
 	await context.setOffline(true);
 	await page.goto('/algs?set=pll');
 	await expect(cases(page)).toHaveCount(21, { timeout: 30_000 });
+	const dialog = await openCase(page, 'pll', 'T perm');
+	await dialog.getByRole('button', { name: 'Play algorithm 1' }).click();
+	await expect(dialog.locator('[aria-current="step"]')).toHaveCount(1);
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('link', { name: 'Practice PLL' }).click();
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
 	await openPractice(page, '?case=f2l-1');

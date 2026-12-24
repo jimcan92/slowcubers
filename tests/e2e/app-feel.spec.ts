@@ -83,6 +83,7 @@ test.describe('phones', () => {
 		await tabs(page).getByRole('link', { name: 'More', exact: true }).click();
 		for (const [row, path, title] of [
 			['Rankings', '/leaderboards/official', 'Official WCA rankings'],
+			['3D cube', '/cube', '3D cube'],
 			['My profile', `/u/${handle}`, 'Ana Cruz'],
 			['Friends', '/friends', 'Friends'],
 			['Settings', '/me/settings', 'Settings']
@@ -215,6 +216,7 @@ test.describe('phones', () => {
 		const handle = await login(page, 'Maximiliana Concepcion dela Cruz-Santos');
 		for (const path of [
 			'/more',
+			'/cube',
 			'/leaderboards/official',
 			'/privacy/kids',
 			'/me/settings',

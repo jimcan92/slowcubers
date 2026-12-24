@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { navItems } from './nav.ts';
+import { isActive, navItems } from './nav.ts';
 
 const labels = (who: Parameters<typeof navItems>[0]) => navItems(who).map((i) => i.label);
 
@@ -15,5 +15,14 @@ describe('navItems', () => {
 
 	it('the rail has room for Ranks and Me', () => {
 		expect(labels({ loggedIn: true })).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks', 'Me']);
+	});
+
+	it('the 3D cube is below More, and Me on the rail', () => {
+		const marked = (phone: boolean) =>
+			navItems({ loggedIn: true, phone })
+				.filter((i) => isActive(i, '/cube'))
+				.map((i) => i.label);
+		expect(marked(true)).toEqual(['More']);
+		expect(marked(false)).toEqual(['Me']);
 	});
 });

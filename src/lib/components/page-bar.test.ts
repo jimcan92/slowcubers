@@ -14,6 +14,7 @@ describe('pageBar', () => {
 
 	it.each([
 		['/practice', 'Practice', '/algs'],
+		['/cube', '3D cube', '/more'],
 		['/leaderboards/official', 'Official WCA rankings', '/more'],
 		['/leaderboards/records', 'WCA records', '/more'],
 		['/leaderboards/friends', 'Friends ranking', '/more'],
