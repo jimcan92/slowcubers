@@ -7,6 +7,16 @@ export const isPhone = (page: Page) => page.viewportSize()!.width < 1024;
 
 export const tabs = (page: Page) => page.getByRole('navigation', { name: 'Tabs' });
 
+/** The item that holds the account pages: Me in the sidebar, or More at the bottom of phones. */
+export const accountItem = (page: Page) =>
+	isPhone(page)
+		? tabs(page).getByRole('link', { name: /^More/ })
+		: page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: /^Me/ });
+
+/** A row of /more, the page behind the last tab of phones. */
+export const moreRow = (page: Page, name: string) =>
+	page.locator('main').getByRole('link', { name, exact: true });
+
 /** On the timer page: desktop shows the solves beside the timer; phones open them with a tab. */
 export async function showSolves(page: Page) {
 	// The page has no server render, so this also waits until the buttons work.

@@ -86,7 +86,7 @@
 	}
 
 	// Below lg a swipe goes to the tab beside this one, in the order of the bottom bar.
-	const items = $derived(navItems({ loggedIn, canLogin }));
+	const items = $derived(navItems({ loggedIn, canLogin, phone: true }));
 	const tab = $derived(tabIndex(items, page.url.pathname, ui.panel));
 	/** Zoomed in, one finger moves around the page. */
 	let zoomed = $state(false);
@@ -331,8 +331,8 @@
 				{@render children()}
 			</main>
 			{#if !isFull}
-				<!-- Phones have these links in the settings and on /login. Here they stay for crawlers and
-				     the reviewers of the login providers. -->
+				<!-- Phones have these links on /more, in the settings and on /login. Here they stay for
+				     crawlers and the reviewers of the login providers. -->
 				<footer class="border-t border-base-300 p-4 text-sm text-base-content/70 max-lg:hidden">
 					<LegalLinks />
 				</footer>

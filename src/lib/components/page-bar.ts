@@ -11,6 +11,7 @@ export type PageBar = {
 type Person = { handle: string; displayName: string };
 type Shown = { route: { id: string | null }; data: App.PageData; error?: unknown };
 
+const MORE = resolve('/more');
 const SETTINGS = resolve('/me/settings');
 const RANKS = resolve('/leaderboards/official');
 const TIMER = resolve('/');
@@ -19,11 +20,12 @@ const PAGES: Record<string, PageBar> = {
 	'/stats': { title: 'Stats' },
 	'/algs': { title: 'Algorithms' },
 	'/practice': { title: 'Practice', parent: resolve('/algs') },
-	'/leaderboards/official': { title: 'Official WCA rankings' },
-	'/leaderboards/records': { title: 'WCA records' },
-	'/leaderboards/friends': { title: 'Friends ranking' },
-	'/me/settings': { title: 'Settings' },
-	'/login': { title: 'Log in' },
+	'/more': { title: 'More' },
+	'/leaderboards/official': { title: 'Official WCA rankings', parent: MORE },
+	'/leaderboards/records': { title: 'WCA records', parent: MORE },
+	'/leaderboards/friends': { title: 'Friends ranking', parent: MORE },
+	'/me/settings': { title: 'Settings', parent: MORE },
+	'/login': { title: 'Log in', parent: MORE },
 	'/me/wca': { title: 'WCA ID', parent: SETTINGS },
 	'/me/data': { title: 'Your data', parent: SETTINGS },
 	'/friends': { title: 'Friends', parent: SETTINGS },

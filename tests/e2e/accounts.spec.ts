@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSideways, isPhone } from './helpers.ts';
+import { accountItem, expectNoSideways, isPhone, moreRow } from './helpers.ts';
 
 const rand = () => Math.random().toString(36).slice(2, 8);
 
@@ -13,22 +13,26 @@ async function testLogin(
 	return (await res.json()).userId as string;
 }
 
-test('Me reacts at once, also when its page is slow to load', async ({ page }) => {
+test('Settings react at once, also when the page is slow to load', async ({ page }) => {
 	const handle = `slow_${rand()}`;
 	await testLogin(page, { email: `${handle}@test.invalid`, name: 'Slow', handle });
 	await page.goto('/stats');
-	const me = page.getByRole('link', { name: 'Me', exact: true });
+	const me = accountItem(page);
 	await expect(me).toBeVisible({ timeout: 30_000 });
+	if (isPhone(page)) {
+		await me.click();
+		await expect(page).toHaveURL(/\/more$/);
+	}
 	let open = () => {};
 	const held = new Promise<void>((done) => (open = done));
 	await page.route(/\/me\/settings\/__data\.json/, async (route) => {
 		await held;
 		await route.continue();
 	});
-	await me.click();
+	await (isPhone(page) ? moreRow(page, 'Settings') : me).click();
 	await expect(me).toHaveAttribute('aria-current', 'page');
 	await expect(me.locator('.loading')).toBeVisible();
-	await expect(page).toHaveURL(/\/stats$/);
+	await expect(page).toHaveURL(isPhone(page) ? /\/more$/ : /\/stats$/);
 	open();
 	await expect(page).toHaveURL(/\/me\/settings$/);
 	await expect(me.locator('.loading')).toHaveCount(0);

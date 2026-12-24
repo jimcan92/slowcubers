@@ -120,11 +120,11 @@ describe('service worker', () => {
 		user = 'ana';
 		await lifecycle('install');
 		online = false;
-		for (const page of ['/', '/stats', '/algs?set=pll', '/practice?case=pll-t']) {
+		for (const page of ['/', '/stats', '/algs?set=pll', '/practice?case=pll-t', '/more']) {
 			expect(await (await open(page))!.text()).toBe('page / for null');
 		}
 		expect(await data('/')).toBe(dataFor('ana'));
-		for (const page of ['/stats/', '/algs/', '/practice/']) {
+		for (const page of ['/stats/', '/algs/', '/practice/', '/more/']) {
 			expect(await data(page)).toBe(dataFor('ana'));
 		}
 		expect(await (await send('/_app/immutable/a.js'))!.text()).toBe('file /_app/immutable/a.js');

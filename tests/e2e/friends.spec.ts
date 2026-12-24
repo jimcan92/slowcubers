@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import { expectNoSideways, isPhone } from './helpers.ts';
+import { accountItem, expectNoSideways, isPhone } from './helpers.ts';
 
 const rand = () => Math.random().toString(36).slice(2, 8);
 
@@ -88,15 +88,15 @@ test('two members become friends and see only what the other shares', async ({ p
 	await expect(page.getByTestId('add').getByLabel('Their exact handle')).toHaveValue('');
 	await expect(page.getByTestId('sent')).toContainText(`@${ben.handle}`);
 
-	// Ben gets a number on "Me" and answers.
+	// Ben gets a number on "Me", or on "More" on phones, and answers.
 	await ben.page.goto('/stats');
-	const me = ben.page.getByRole('link', { name: /^Me/ });
+	const me = accountItem(ben.page);
 	await expect(me).toContainText('1 friend request');
 	await open(ben.page);
 	await ben.page.getByRole('button', { name: `Accept @${ana}` }).click();
 	await expect(ben.page.getByText(`You and @${ana} are now friends.`)).toBeVisible();
 	await expect(ben.page.getByTestId('received')).toHaveCount(0);
-	await expect(me).toHaveText('Me');
+	await expect(me).toHaveText(isPhone(ben.page) ? 'More' : 'Me');
 
 	// Asked once, with everything off.
 	const prompt = ben.page.getByTestId('sharing-prompt');
@@ -291,10 +291,7 @@ test('settings lead to friends', async ({ page }) => {
 	await open(page, '/me/settings');
 	await page.getByRole('link', { name: 'Friends and sharing' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Friends' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Me', exact: true })).toHaveAttribute(
-		'aria-current',
-		'page'
-	);
+	await expect(accountItem(page)).toHaveAttribute('aria-current', 'page');
 });
 
 test('every friends page fits the screen and has no serious a11y violations', async ({

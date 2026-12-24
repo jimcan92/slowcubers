@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSideways, isPhone, tabs } from './helpers.ts';
+import { expectNoSideways, isPhone, moreRow, tabs } from './helpers.ts';
 
 const LINKS = ['Privacy', 'Kids privacy', 'Terms', 'Store rules', 'Source code (AGPL-3.0)'];
 
@@ -42,11 +42,13 @@ test.describe('phones', () => {
 		expect(html).toMatch(/<footer[\s\S]*href="\/privacy"[\s\S]*<\/footer>/);
 	});
 
-	test('the legal links are on the login page, in Settings and in the timer settings', async ({
+	test('the legal links are on More, the login page, in Settings and in the timer settings', async ({
 		page
 	}) => {
-		await page.goto('/login');
-		await expectLinks(page);
+		for (const path of ['/more', '/login']) {
+			await page.goto(path);
+			await expectLinks(page);
+		}
 
 		await page.goto('/');
 		await page.getByRole('button', { name: 'Timer settings' }).click();
@@ -63,15 +65,43 @@ test.describe('phones', () => {
 		for (const [path, title] of [
 			['/stats', 'Stats'],
 			['/algs', 'Algorithms'],
+			['/more', 'More']
+		]) {
+			await page.goto(path);
+			await expect(h1(page)).toHaveCount(1);
+			await expect(header(page).getByRole('heading', { level: 1 })).toHaveText(title);
+			await expect(back(page)).toHaveCount(0);
+			await expect(brand(page)).toHaveCount(0);
+		}
+	});
+
+	test('More leads to the rankings and the account, which have Back to it', async ({ page }) => {
+		await page.goto('/login');
+		await expect(back(page)).toHaveAttribute('href', '/more');
+		const handle = await login(page);
+		await page.goto('/stats');
+		await tabs(page).getByRole('link', { name: 'More', exact: true }).click();
+		for (const [row, path, title] of [
+			['Rankings', '/leaderboards/official', 'Official WCA rankings'],
+			['My profile', `/u/${handle}`, 'Ana Cruz'],
+			['Friends', '/friends', 'Friends'],
+			['Settings', '/me/settings', 'Settings']
+		]) {
+			await moreRow(page, row).click();
+			await expect(page).toHaveURL(new RegExp(`${path}$`));
+			await expect(h1(page)).toHaveText(title);
+			await back(page).click();
+			await expect(page).toHaveURL(/\/more$/);
+		}
+		for (const [path, title] of [
 			['/leaderboards/official', 'Official WCA rankings'],
 			['/leaderboards/records', 'WCA records'],
 			['/leaderboards/friends', 'Friends ranking'],
 			['/me/settings', 'Settings']
 		]) {
 			await page.goto(path);
-			await expect(h1(page)).toHaveCount(1);
 			await expect(header(page).getByRole('heading', { level: 1 })).toHaveText(title);
-			await expect(back(page)).toHaveCount(0);
+			await expect(back(page)).toHaveAttribute('href', '/more');
 			await expect(brand(page)).toHaveCount(0);
 		}
 	});
@@ -98,7 +128,8 @@ test.describe('phones', () => {
 		await back(page).click();
 		await expect(page).toHaveURL(/\/leaderboards\/friends$/);
 
-		await tabs(page).getByRole('link', { name: 'Me', exact: true }).click();
+		await tabs(page).getByRole('link', { name: 'More', exact: true }).click();
+		await moreRow(page, 'Settings').click();
 		await page.getByRole('link', { name: 'View public profile' }).click();
 		await expect(page).toHaveURL(new RegExp(`/u/${handle}$`));
 		// The handle is in the header, the name is the heading of the page.
@@ -136,7 +167,7 @@ test.describe('phones', () => {
 		expect(arrow.x).toBeGreaterThanOrEqual(44);
 		const theme = await at(header(page).getByLabel('Theme'));
 		expect(theme.x + theme.width).toBeLessThanOrEqual(width - 44);
-		const last = await at(tabs(page).getByRole('link', { name: 'Ranks' }));
+		const last = await at(tabs(page).getByRole('link', { name: 'More' }));
 		expect(last.y + last.height).toBeLessThanOrEqual(height - 34);
 		expect(last.x + last.width).toBeLessThanOrEqual(width - 44);
 		expect((await at(page.getByText('Last updated'))).x).toBeGreaterThanOrEqual(44);
@@ -183,6 +214,7 @@ test.describe('phones', () => {
 		await page.setViewportSize({ width: 320, height: 568 });
 		const handle = await login(page, 'Maximiliana Concepcion dela Cruz-Santos');
 		for (const path of [
+			'/more',
 			'/leaderboards/official',
 			'/privacy/kids',
 			'/me/settings',
@@ -207,6 +239,7 @@ test('desktop keeps its footer, its brand and the title in the page', async ({ p
 	for (const [path, title] of [
 		['/stats', 'Stats'],
 		['/algs', 'Algorithms'],
+		['/more', 'More'],
 		['/privacy', 'Privacy notice'],
 		['/me/settings', 'Settings'],
 		['/me/data', 'Your data']

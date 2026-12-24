@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { isPhone } from './helpers.ts';
 
 /** Replaces the browser's wake lock, which headless browsers may refuse, and counts held locks. */
 async function open(page: Page) {
@@ -61,7 +62,7 @@ test('"Keep screen on" works on every page, after a solve and after a reload', a
 	await expect(page.getByTestId('phase-label')).not.toHaveText('Solving');
 	await held(page).toBe(1);
 
-	for (const name of ['Stats', 'Ranks']) {
+	for (const name of ['Stats', isPhone(page) ? 'More' : 'Ranks']) {
 		await nav(page).getByRole('link', { name }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await held(page).toBe(1);

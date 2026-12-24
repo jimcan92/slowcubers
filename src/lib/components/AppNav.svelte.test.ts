@@ -21,11 +21,15 @@ describe('AppNav', () => {
 		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks', 'Me']);
 	});
 
-	it.each(['rail', 'tabs'] as const)('has the same items as a %s', (variant) => {
-		render(AppNav, { pathname: '/stats', variant });
-		expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks']);
-		expect(current().map((a) => a.textContent?.trim())).toEqual(['Stats']);
-	});
+	it.each([{}, { canLogin: true }, { loggedIn: true }])(
+		'has five tabs on phones, whoever looks: %o',
+		(who) => {
+			render(AppNav, { pathname: '/stats', variant: 'tabs', ...who });
+			expect(labels()).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'More']);
+			expect(current().map((a) => a.textContent?.trim())).toEqual(['Stats']);
+			expect(screen.getByRole('link', { name: 'More' }).getAttribute('href')).toBe('/more');
+		}
+	);
 
 	it.each([
 		['/', 'Timer'],
@@ -36,12 +40,27 @@ describe('AppNav', () => {
 		['/leaderboards/records', 'Ranks'],
 		['/me/settings', 'Me'],
 		['/friends/ana', 'Me'],
-		['/login', 'Me']
+		['/login', 'Me'],
+		['/more', 'Me']
 	])('marks %s as %s', (pathname, label) => {
 		render(AppNav, { pathname, canLogin: true });
 		const active = current();
 		expect(active).toHaveLength(1);
 		expect(active[0].textContent?.trim()).toBe(label);
+	});
+
+	it.each([
+		'/more',
+		'/leaderboards/official',
+		'/leaderboards/records',
+		'/me/settings',
+		'/friends/ana',
+		'/admin',
+		'/login',
+		'/welcome'
+	])('marks %s as More on phones', (pathname) => {
+		render(AppNav, { pathname, variant: 'tabs' });
+		expect(current().map((a) => a.textContent?.trim())).toEqual(['More']);
 	});
 
 	it('shows a spinner on the marked item while its page loads', () => {
@@ -59,6 +78,13 @@ describe('AppNav', () => {
 		unmount();
 		render(AppNav, { pathname: '/', loggedIn: true, requests: 12 });
 		expect(screen.getByRole('link', { name: /12 friend requests$/ }).textContent).toContain('9+');
+	});
+
+	it('counts them on More on phones', () => {
+		render(AppNav, { pathname: '/', variant: 'tabs', loggedIn: true, requests: 2 });
+		const more = screen.getByRole('link', { name: 'More , 2 friend requests' });
+		expect(more.querySelector('.badge')?.textContent?.trim()).toBe('2');
+		expect(document.querySelectorAll('.badge')).toHaveLength(1);
 	});
 
 	it('does not mark Timer for other pages', () => {
