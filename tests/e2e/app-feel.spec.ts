@@ -142,6 +142,33 @@ test.describe('phones', () => {
 		expect((await at(page.locator('.toast'))).y).toBeLessThanOrEqual(last.y);
 	});
 
+	test('offline is an icon in the header, and its message is centered', async ({
+		page,
+		context
+	}) => {
+		await page.goto('/');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		const main = (await page.locator('main').boundingBox())!;
+		await context.setOffline(true);
+		const icon = header(page).getByRole('button', { name: 'Offline' });
+		await expect(icon).toBeInViewport({ ratio: 1 });
+		// Nothing below the header moves.
+		expect(await page.locator('main').boundingBox()).toEqual(main);
+
+		await icon.click();
+		const toast = page.locator('.toast .alert');
+		await expect(toast).toContainText('Your solves are saved');
+		const { width } = page.viewportSize()!;
+		// Polled: it grows in.
+		await expect
+			.poll(async () => {
+				const box = (await toast.boundingBox())!;
+				return Math.abs(box.x + box.width / 2 - width / 2);
+			})
+			.toBeLessThanOrEqual(1);
+		expect((await toast.boundingBox())!.x).toBeGreaterThanOrEqual(15);
+	});
+
 	test('labels are not selected when held, times and texts are', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
