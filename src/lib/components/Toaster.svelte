@@ -8,7 +8,7 @@
 
 <div
 	class={[
-		'toast toast-end toast-bottom z-50 max-w-full max-lg:right-[max(1rem,env(safe-area-inset-right))] max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom))]',
+		'toast toast-center toast-bottom z-50 lg:toast-end max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom))]',
 		// Nothing but the time shows during a solve.
 		ui.focus && 'invisible'
 	]}

@@ -12,7 +12,7 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import InstallDialog from '#lib/components/InstallDialog.svelte';
-	import OfflineBanner from '#lib/components/OfflineBanner.svelte';
+	import OfflineStatus from '#lib/components/OfflineStatus.svelte';
 	import ThemePicker from '#lib/components/ThemePicker.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
@@ -252,6 +252,7 @@
 							<DownloadIcon class="size-5" aria-hidden="true" />
 						</button>
 					{/if}
+					<OfflineStatus />
 					<ThemePicker placement="dropdown-right dropdown-end" />
 				</div>
 			</header>
@@ -305,10 +306,10 @@
 							</button>
 						{/if}
 					{/if}
+					<OfflineStatus />
 					<ThemePicker />
 				</header>
 			{/if}
-			<OfflineBanner />
 			<main
 				id="main"
 				data-swipe={swipeable ? '' : undefined}

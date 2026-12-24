@@ -17,6 +17,7 @@ class Toasts {
 		const id = ++next;
 		this.items.push({ id, message, kind: opts.kind ?? 'info', action: opts.action });
 		setTimeout(() => this.dismiss(id), opts.ms ?? 4000);
+		return id;
 	}
 
 	dismiss(id: number) {
