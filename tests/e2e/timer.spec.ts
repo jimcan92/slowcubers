@@ -525,6 +525,12 @@ async function forceScramble(page: Page, text: string) {
 				return [span, document.createTextNode(' ')];
 			})
 		);
+		// As ScrambleBox does, which sizes the text by it.
+		const longest = Math.max(...t.split(' ').map((m) => m.length));
+		(el as HTMLElement).style.setProperty(
+			'--two-lines',
+			String(Math.ceil((t.length + longest - 1) / 2))
+		);
 	}, text);
 }
 
