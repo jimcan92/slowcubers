@@ -158,18 +158,20 @@ describe('tabIndex', () => {
 		['/', false, 0],
 		['/', true, 1],
 		['/stats', false, 2],
-		['/leaderboards/official', false, 3],
+		['/algs', false, 3],
+		['/leaderboards/official', false, 4],
 		['/leaderboards/records', false, -1],
-		['/me/settings', false, 4],
+		['/me/settings', false, 5],
 		['/me/wca', false, -1],
 		['/login', false, -1],
+		['/practice', false, -1],
 		['/privacy', false, -1]
 	])('%s, panel %s: %i', (pathname, panel, index) => {
 		expect(tabIndex(navItems({ loggedIn: true }), pathname, panel)).toBe(index);
 	});
 
 	it('Me is the login page when logged out', () => {
-		expect(tabIndex(navItems({ canLogin: true }), '/login', false)).toBe(4);
+		expect(tabIndex(navItems({ canLogin: true }), '/login', false)).toBe(5);
 		expect(tabIndex(navItems(), '/login', false)).toBe(-1);
 	});
 });

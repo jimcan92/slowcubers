@@ -17,6 +17,8 @@ const TIMER = resolve('/');
 
 const PAGES: Record<string, PageBar> = {
 	'/stats': { title: 'Stats' },
+	'/algs': { title: 'Algorithms' },
+	'/practice': { title: 'Practice', parent: resolve('/algs') },
 	'/leaderboards/official': { title: 'Official WCA rankings' },
 	'/leaderboards/records': { title: 'WCA records' },
 	'/leaderboards/friends': { title: 'Friends ranking' },
@@ -92,3 +94,6 @@ export class Trail {
 		return at < 0 ? 0 : shown - at;
 	}
 }
+
+/** Of this visit. Only the browser fills it (+layout.svelte); a page that replaces its own entry says so. */
+export const trail = new Trail();

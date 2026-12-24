@@ -7,14 +7,14 @@ import { self } from '$app/service-worker';
 
 const CACHE = `slowcubers-${version}`;
 const SHELL = '/';
-/** Pages that work offline. Neither is server-rendered, so the shell is right for both. */
-const OFFLINE_PAGES = [SHELL, '/stats'];
+/** Pages that work offline. None is server-rendered, so the shell is right for all of them. */
+const OFFLINE_PAGES = [SHELL, '/stats', '/algs', '/practice'];
 /**
  * What those pages load at start: `<page>/__data.json?x-sveltekit-invalidated=…`. Only the root
- * layout has a server load, so the answer is the same for both and one copy serves both.
+ * layout has a server load, so the answer is the same for all and one copy serves them all.
  */
 const DATA = '/__data.json';
-const DATA_PATHS = [DATA, '/stats/__data.json'];
+const DATA_PATHS = [DATA, '/stats/__data.json', '/algs/__data.json', '/practice/__data.json'];
 /** The same data for a logged-out visitor: the fallback once the member's copy is dropped. */
 const DATA_ANONYMOUS = `${DATA}?anonymous`;
 // Manifest paths are relative to the base path ("_app/immutable/…"); fetch events carry

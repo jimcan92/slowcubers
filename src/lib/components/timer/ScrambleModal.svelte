@@ -6,8 +6,15 @@
 	let {
 		open = $bindable(false),
 		eventId,
-		scramble
-	}: { open?: boolean; eventId: string; scramble: string } = $props();
+		scramble,
+		drawing = true
+	}: {
+		open?: boolean;
+		eventId: string;
+		scramble: string;
+		/** Show what the scrambled puzzle looks like. */
+		drawing?: boolean;
+	} = $props();
 </script>
 
 <Modal bind:open title="Scramble" wide>
@@ -22,5 +29,5 @@
 	>
 		<Moves {scramble} />
 	</p>
-	<ScramblePreview {eventId} {scramble} class="mt-4 h-[45dvh]" />
+	{#if drawing}<ScramblePreview {eventId} {scramble} class="mt-4 h-[45dvh]" />{/if}
 </Modal>

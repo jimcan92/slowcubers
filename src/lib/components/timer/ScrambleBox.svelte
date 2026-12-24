@@ -10,6 +10,8 @@
 		scramble,
 		loading,
 		size = 'm',
+		drawing = true,
+		fill = false,
 		onnext
 	}: {
 		/** The large view is open. */ zoomed?: boolean;
@@ -17,6 +19,10 @@
 		scramble: string;
 		loading: boolean;
 		size?: Size;
+		/** False when the drawing would give something away (see ScrambleModal). */
+		drawing?: boolean;
+		/** Fill the height the page gives it, and size the text to fit, so no scramble moves the page. */
+		fill?: boolean;
 		onnext: () => void;
 	} = $props();
 
@@ -38,7 +44,7 @@
 	});
 </script>
 
-<div class="flex min-w-0 flex-1 items-start gap-1">
+<div class={['flex min-w-0 flex-1 items-start gap-1', fill && 'fill']}>
 	<div class="space min-w-0 flex-1 self-center">
 		{#if scramble}
 			<button
@@ -80,7 +86,7 @@
 	</div>
 </div>
 
-<ScrambleModal bind:open={zoomed} {eventId} {scramble} />
+<ScrambleModal bind:open={zoomed} {eventId} {scramble} {drawing} />
 
 <style>
 	.scramble {
@@ -97,6 +103,25 @@
 	}
 	.scramble[data-length='long'] {
 		--base: 0.8rem;
+	}
+	.fill .space {
+		align-self: stretch;
+		display: grid;
+		align-items: center;
+		container-type: size;
+	}
+	/* The largest size at which a 3x3 scramble (62 characters at most) fits: on two lines of 32
+	   characters, three of 22 or four of 17. A character is 0.6em wide and a line 1.625em high. */
+	.fill .scramble {
+		min-height: 0;
+		max-height: 100cqh;
+		font-size: max(
+			0.75rem,
+			min(
+				calc(var(--base) * var(--factor)),
+				max(min(30.7cqh, 5.04cqw), min(20.5cqh, 7.33cqw), min(15.3cqh, 9.48cqw))
+			)
+		);
 	}
 	@media (min-width: 560px) and (max-width: 1023px) and (max-height: 500px) {
 		/* The page gives this a height that no scramble changes; the text is sized to fit two lines. */

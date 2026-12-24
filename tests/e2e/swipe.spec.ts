@@ -68,15 +68,22 @@ test('swiping goes through the tabs and back', async ({ page }) => {
 		})
 	).toBe(0);
 	await swipe(page, 'left');
+	await expect(page).toHaveURL(/\/algs$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Algorithms' })).toBeVisible();
+	await swipe(page, 'left');
 	await expect(page).toHaveURL(/\/leaderboards\/official$/);
 	// From the intro: the event field in the middle of a small screen keeps its touches.
 	await expect(
 		page.getByRole('heading', { level: 1, name: 'Official WCA rankings' })
 	).toBeVisible();
-	const intro = page.getByText('from the World Cube Association results');
+	const intro = page.getByText(/^Philippine rankings from the World Cube Association results/);
 	const box = (await intro.boundingBox())!;
 
 	await swipe(page, 'right', box.y + box.height / 2);
+	await expect(page).toHaveURL(/\/algs$/);
+	// The swipe crossed the cases, which open when tapped.
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	await swipe(page, 'right');
 	await expect(page).toHaveURL(/\/stats$/);
 	await swipe(page, 'right');
 	await expect(page).toHaveURL(/\/$/);

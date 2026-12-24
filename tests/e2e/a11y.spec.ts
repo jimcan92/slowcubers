@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { showSolves } from './helpers.ts';
 
-const PAGES = ['/', '/stats', '/login', '/store', '/privacy'];
+const PAGES = ['/', '/stats', '/algs', '/practice', '/login', '/store', '/privacy'];
 const THEMES = ['slowcubers-light', 'slowcubers-dark'];
 
 async function expectNoSeriousViolations(page: Page) {
@@ -33,6 +33,39 @@ for (const theme of THEMES) {
 			await expectNoSeriousViolations(page);
 		});
 	}
+
+	test(`cases and practice have no serious a11y violations in ${theme}`, async ({ page }) => {
+		await useTheme(page, theme, { sound: false });
+		for (const [set, name] of [
+			['pll', 'T perm'],
+			['f2l', 'F2L 1'],
+			['oll2', 'Line']
+		]) {
+			await page.goto(`/algs?set=${set}`);
+			await expect(page.locator('main').getByRole('listitem').first()).toBeVisible();
+			await expectNoSeriousViolations(page);
+			await page.getByRole('button', { name: new RegExp(`^${name}(?!\\d)`) }).click();
+			await expect(page.getByRole('dialog', { name, exact: true })).toBeVisible();
+			await page.waitForTimeout(400);
+			await expectNoSeriousViolations(page);
+		}
+
+		await page.goto('/practice?set=pll2');
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await page.getByRole('button', { name: '6 of 6 cases' }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.waitForTimeout(400);
+		await expectNoSeriousViolations(page);
+		await page.getByRole('button', { name: 'Done', exact: true }).click();
+		await page.keyboard.down('Space');
+		await page.waitForTimeout(400);
+		await page.keyboard.up('Space');
+		await page.waitForTimeout(200);
+		await page.keyboard.press('KeyS');
+		await expect(page.getByRole('group', { name: 'Last solve' })).toBeVisible();
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await expectNoSeriousViolations(page);
+	});
 
 	test(`rankings and records with data have no serious a11y violations in ${theme}`, async ({
 		page

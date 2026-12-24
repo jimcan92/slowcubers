@@ -8,6 +8,7 @@ const bar = (id: string | null, data = {}, error?: unknown) =>
 describe('pageBar', () => {
 	it('has no parent, so no Back, on the pages of the tabs', () => {
 		expect(bar('/stats')).toEqual({ title: 'Stats' });
+		expect(bar('/algs')).toEqual({ title: 'Algorithms' });
 		for (const id of ['/leaderboards/official', '/me/settings', '/login']) {
 			expect(bar(id)?.title).toBeTruthy();
 			expect(bar(id)?.parent).toBeUndefined();
@@ -15,6 +16,7 @@ describe('pageBar', () => {
 	});
 
 	it.each([
+		['/practice', 'Practice', '/algs'],
 		['/me/wca', 'WCA ID', '/me/settings'],
 		['/me/data', 'Your data', '/me/settings'],
 		['/friends', 'Friends', '/me/settings'],
@@ -85,6 +87,15 @@ describe('Trail', () => {
 		const trail = walk('/privacy');
 		trail.visit(at('/'), -3);
 		expect(trail.steps).toBe(0);
+	});
+
+	it('stays right when a filter takes the place of its own page', () => {
+		const trail = walk('/algs', '/practice');
+		trail.replace();
+		trail.visit(at('/practice?set=pll'));
+		expect(trail.steps).toBe(1);
+		trail.visit(at('/practice?set=f2l'));
+		expect(trail.steps).toBe(2);
 	});
 
 	it('does not lead back to a page its parent took the place of', () => {

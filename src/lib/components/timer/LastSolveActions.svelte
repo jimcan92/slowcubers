@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import type { StoredSolve } from '#lib/timer/db.ts';
 	import type { Penalty } from '#lib/timer/machine.ts';
 
 	let {
@@ -9,7 +8,7 @@
 		onpenalty,
 		ondelete
 	}: {
-		solve: StoredSolve;
+		solve: { penalty: Penalty };
 		label?: string;
 		onpenalty: (penalty: Penalty) => void;
 		ondelete: () => void;
