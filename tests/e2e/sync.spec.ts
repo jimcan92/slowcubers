@@ -16,8 +16,31 @@ async function login(request: APIRequestContext, project: string, prefix?: strin
 	expect(res.ok()).toBe(true);
 }
 
+/** Whether IndexedDB has a solve made since `start`. */
+function savedSince(page: Page, start: number): Promise<boolean> {
+	return page.evaluate(async (start) => {
+		const done = <T>(req: IDBRequest<T>) =>
+			new Promise<T>((resolve, reject) => {
+				req.onsuccess = () => resolve(req.result);
+				req.onerror = () => reject(req.error);
+			});
+		for (const { name } of await indexedDB.databases()) {
+			if (!name || !/^slowcubers(-user-|$)/.test(name)) continue;
+			const db = await done(indexedDB.open(name));
+			try {
+				const solves = await done(db.transaction('solves').objectStore('solves').getAll());
+				if (solves.some((s: { createdAt: number }) => s.createdAt >= start)) return true;
+			} finally {
+				db.close();
+			}
+		}
+		return false;
+	}, start);
+}
+
 async function solveOnce(page: Page): Promise<string> {
 	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+	const start = await page.evaluate(() => Date.now());
 	await page.keyboard.down('Space');
 	await page.waitForTimeout(400);
 	await page.keyboard.up('Space');
@@ -25,6 +48,8 @@ async function solveOnce(page: Page): Promise<string> {
 	await page.waitForTimeout(700);
 	await page.keyboard.press('KeyS');
 	await expect(page.getByTestId('phase-label')).toHaveText(/^Done/);
+	// Leaving the page before the solve is saved would lose it.
+	await expect.poll(() => savedSince(page, start)).toBe(true);
 	return (await page.getByTestId('time').innerText()).trim();
 }
 
