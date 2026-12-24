@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { isPhone, panel, tabs } from './helpers.ts';
+import { isPhone, moreRow, panel, tabs } from './helpers.ts';
 
 type At = { x: number; y: number };
 
@@ -71,15 +71,16 @@ test('swiping goes through the tabs and back', async ({ page }) => {
 	await expect(page).toHaveURL(/\/algs$/);
 	await expect(page.getByRole('heading', { level: 1, name: 'Algorithms' })).toBeVisible();
 	await swipe(page, 'left');
-	await expect(page).toHaveURL(/\/leaderboards\/official$/);
-	// From the intro: the event field in the middle of a small screen keeps its touches.
-	await expect(
-		page.getByRole('heading', { level: 1, name: 'Official WCA rankings' })
-	).toBeVisible();
-	const intro = page.getByText(/^Philippine rankings from the World Cube Association results/);
-	const box = (await intro.boundingBox())!;
+	await expect(page).toHaveURL(/\/more$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible();
+	// More is the last tab.
+	await swipe(page, 'left');
+	await page.waitForTimeout(300);
+	await expect(page).toHaveURL(/\/more$/);
 
-	await swipe(page, 'right', box.y + box.height / 2);
+	// Across the first row, which opens when tapped.
+	const row = (await moreRow(page, 'Rankings').boundingBox())!;
+	await swipe(page, 'right', row.y + row.height / 2);
 	await expect(page).toHaveURL(/\/algs$/);
 	// The swipe crossed the cases, which open when tapped.
 	await expect(page.locator('dialog[open]')).toHaveCount(0);
@@ -124,31 +125,25 @@ test('no swiping during the inspection', async ({ page }) => {
 });
 
 test('a vertical drag scrolls and does not change the tab', async ({ page }) => {
-	const handle = `swipe_${Math.random().toString(36).slice(2, 8)}`;
-	const login = await page.request.post('/api/test/login', {
-		data: { email: `${handle}@test.invalid`, name: 'Swiper', handle }
-	});
-	expect(login.ok()).toBe(true);
 	await open(page);
-	await tabs(page).getByRole('link', { name: 'Me', exact: true }).click();
-	await expect(page).toHaveURL(/\/me\/settings$/);
-	const title = page.getByRole('heading', { level: 1, name: 'Settings' });
+	await tabs(page).getByRole('link', { name: 'Algs' }).click();
+	await expect(page).toHaveURL(/\/algs$/);
+	const title = page.getByRole('heading', { level: 1, name: 'Algorithms' });
 	await expect(title).toBeVisible();
 	const { width, height } = page.viewportSize()!;
 	await drag(page, { x: width / 2, y: height * 0.7 }, { x: width / 2 - 40, y: height * 0.3 });
 	await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
 	await page.waitForTimeout(300);
-	await expect(page).toHaveURL(/\/me\/settings$/);
-	// The same page does swipe. From the handle at its top, as fields keep their touches.
+	await expect(page).toHaveURL(/\/algs$/);
+	// The same page does swipe.
 	await expect(async () => {
 		// The scroll may still glide on, on a busy machine: until it rests at the top.
 		await page.evaluate(() => scrollTo(0, 0));
 		await page.waitForTimeout(200);
 		expect(await page.evaluate(() => scrollY)).toBe(0);
 	}).toPass();
-	const box = (await page.getByText(`@${handle}`, { exact: true }).boundingBox())!;
-	await swipe(page, 'right', box.y + box.height / 2);
-	await expect(page).toHaveURL(/\/leaderboards\/official$/);
+	await swipe(page, 'right');
+	await expect(page).toHaveURL(/\/stats$/);
 });
 
 test('a touch from the side of the screen is left to the system', async ({ page }) => {

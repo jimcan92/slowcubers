@@ -4,8 +4,8 @@ import { requireMember } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * The number on "Me". Not part of the layout data: the service worker keeps a copy of that, and
- * every page would wait for the count.
+ * The number on "Me" and "More". Not part of the layout data: the service worker keeps a copy of
+ * that, and every page would wait for the count.
  */
 export const GET: RequestHandler = async ({ request, locals }) => {
 	const member = await requireMember(locals, request);

@@ -6,6 +6,7 @@ import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 import ListIcon from '@lucide/svelte/icons/list';
 import TrophyIcon from '@lucide/svelte/icons/trophy';
 import UserIcon from '@lucide/svelte/icons/user';
+import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 
 export type NavItem = {
 	/** Left out for Solves, which is a button: it shows or hides the panel on the timer page. */
@@ -15,11 +16,14 @@ export type NavItem = {
 	match: string[];
 };
 
+const ME_PAGES = ['/more', '/me', '/friends', '/admin', '/login', '/welcome'];
+
 /**
  * Store is left out until it has something to show; its pages still answer.
  * "Me" needs an account, so it shows once logging in is possible.
+ * `phone`: the bottom bar has room for five, so Ranks and Me are on the page behind "More".
  */
-export function navItems({ loggedIn = false, canLogin = false } = {}): NavItem[] {
+export function navItems({ loggedIn = false, canLogin = false, phone = false } = {}): NavItem[] {
 	const items: NavItem[] = [
 		{ href: resolve('/'), label: 'Timer', icon: TimerIcon, match: ['/'] },
 		{ label: 'Solves', icon: ListIcon, match: [] },
@@ -29,20 +33,29 @@ export function navItems({ loggedIn = false, canLogin = false } = {}): NavItem[]
 			label: 'Algs',
 			icon: Grid3x3Icon,
 			match: ['/algs', '/practice']
-		},
-		{
-			href: resolve('/leaderboards/official'),
-			label: 'Ranks',
-			icon: TrophyIcon,
-			match: ['/leaderboards']
 		}
 	];
+	if (phone) {
+		items.push({
+			href: resolve('/more'),
+			label: 'More',
+			icon: EllipsisIcon,
+			match: [...ME_PAGES, '/leaderboards']
+		});
+		return items;
+	}
+	items.push({
+		href: resolve('/leaderboards/official'),
+		label: 'Ranks',
+		icon: TrophyIcon,
+		match: ['/leaderboards']
+	});
 	if (loggedIn || canLogin) {
 		items.push({
 			href: loggedIn ? resolve('/me/settings') : resolve('/login'),
 			label: 'Me',
 			icon: UserIcon,
-			match: ['/me', '/friends', '/admin', '/login', '/welcome']
+			match: ME_PAGES
 		});
 	}
 	return items;

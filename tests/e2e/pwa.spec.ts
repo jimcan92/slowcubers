@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { showSolves } from './helpers.ts';
+import { isPhone, moreRow, showSolves, tabs } from './helpers.ts';
 
 /** One online visit, until the service worker has saved what it needs. */
 async function visit(page: Page, path: string) {
@@ -94,6 +94,14 @@ test('offline: /stats opens after one online visit', async ({ page, context }) =
 	await expect(page).toHaveURL(/\/stats$/);
 });
 
+test('offline: /more opens after one online visit', async ({ page, context }) => {
+	await visit(page, '/');
+	await context.setOffline(true);
+	await page.goto('/more');
+	await expect(moreRow(page, 'Rankings')).toBeVisible({ timeout: 30_000 });
+	await expect(page).toHaveURL(/\/more$/);
+});
+
 test('offline: a page that needs the server goes to the timer', async ({ page, context }) => {
 	await visit(page, '/');
 	await context.setOffline(true);
@@ -103,11 +111,17 @@ test('offline: a page that needs the server goes to the timer', async ({ page, c
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
 });
 
-test('offline: Ranks in the menu goes to the timer and says why', async ({ page, context }) => {
+test('offline: the rankings in the menu go to the timer and says why', async ({
+	page,
+	context
+}) => {
 	await visit(page, '/');
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
 	await context.setOffline(true);
-	await page.getByRole('link', { name: 'Ranks', exact: true }).click();
+	if (isPhone(page)) {
+		await tabs(page).getByRole('link', { name: 'More', exact: true }).click();
+		await moreRow(page, 'Rankings').click();
+	} else await page.getByRole('link', { name: 'Ranks', exact: true }).click();
 	await expect(page.getByText('That page needs an internet connection.')).toBeVisible();
 	await expect(page).toHaveURL(/:\d+\/$/);
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
@@ -143,13 +157,15 @@ test('offline: no trace of the member after logging out', async ({ page, context
 		data: { email: `${handle}@test.invalid`, name: 'Pwa', handle }
 	});
 	expect(login.ok()).toBe(true);
-	const me = page.getByRole('link', { name: 'Me', exact: true });
+	const settings = page.locator('a[href="/me/settings"]');
 
 	await visit(page, '/');
 	await context.setOffline(true);
 	await page.reload();
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
-	await expect(me).toHaveAttribute('href', '/me/settings');
+	// Phones have the link on /more.
+	if (isPhone(page)) await page.goto('/more');
+	await expect(settings.first()).toBeVisible({ timeout: 30_000 });
 
 	await context.setOffline(false);
 	await page.goto('/me/settings');
@@ -158,9 +174,13 @@ test('offline: no trace of the member after logging out', async ({ page, context
 	await expect(page).toHaveURL(/\/login/);
 
 	await context.setOffline(true);
-	for (const path of ['/', '/stats']) {
+	for (const [path, shown] of [
+		['/', scramble(page)],
+		['/stats', statsTitle(page)],
+		['/more', moreRow(page, 'Rankings')]
+	] as const) {
 		await page.goto(path);
-		await expect(path === '/' ? scramble(page) : statsTitle(page)).toBeVisible({ timeout: 30_000 });
-		await expect(page.locator('a[href="/me/settings"]')).toHaveCount(0);
+		await expect(shown).toBeVisible({ timeout: 30_000 });
+		await expect(settings).toHaveCount(0);
 	}
 });

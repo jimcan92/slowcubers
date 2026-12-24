@@ -2,7 +2,7 @@ import { USER_HEADER } from '#lib/sync/client.ts';
 
 const EVERY_MS = 60_000;
 
-/** Friend requests waiting for an answer, for the badge on "Me". */
+/** Friend requests waiting for an answer, for the badge on "Me" and "More". */
 class FriendRequests {
 	count = $state(0);
 	private userId: string | null = null;

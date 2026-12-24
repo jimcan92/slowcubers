@@ -9,14 +9,16 @@ describe('pageBar', () => {
 	it('has no parent, so no Back, on the pages of the tabs', () => {
 		expect(bar('/stats')).toEqual({ title: 'Stats' });
 		expect(bar('/algs')).toEqual({ title: 'Algorithms' });
-		for (const id of ['/leaderboards/official', '/me/settings', '/login']) {
-			expect(bar(id)?.title).toBeTruthy();
-			expect(bar(id)?.parent).toBeUndefined();
-		}
+		expect(bar('/more')).toEqual({ title: 'More' });
 	});
 
 	it.each([
 		['/practice', 'Practice', '/algs'],
+		['/leaderboards/official', 'Official WCA rankings', '/more'],
+		['/leaderboards/records', 'WCA records', '/more'],
+		['/leaderboards/friends', 'Friends ranking', '/more'],
+		['/me/settings', 'Settings', '/more'],
+		['/login', 'Log in', '/more'],
 		['/me/wca', 'WCA ID', '/me/settings'],
 		['/me/data', 'Your data', '/me/settings'],
 		['/friends', 'Friends', '/me/settings'],
@@ -36,7 +38,10 @@ describe('pageBar', () => {
 			heading: 'Ana Cruz',
 			parent: '/friends'
 		});
-		expect(bar('/u/[handle]', { profile: ana })).toMatchObject({ title: '@ana' });
+		expect(bar('/u/[handle]', { profile: ana })).toMatchObject({
+			title: '@ana',
+			parent: '/leaderboards/official'
+		});
 	});
 
 	it('keeps the brand on the timer, on errors, and where the page has its own heading', () => {

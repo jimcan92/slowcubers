@@ -177,6 +177,6 @@ html {
 }
 @media (width < 64rem) {
 	html {
-		scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+		scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 	}
 }
