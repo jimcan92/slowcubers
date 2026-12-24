@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drag, isPhone, moreRow, panel, tabs } from './helpers.ts';
+import { drag, isPhone, moreRow, openScrambleMenu, panel, tabs } from './helpers.ts';
 
 /** Across the middle of the page, or at the height given. */
 async function swipe(page: Page, way: 'left' | 'right', y?: number) {
@@ -137,6 +137,21 @@ test('a touch from the side of the screen is left to the system', async ({ page 
 	await expect(panel(page)).toBeHidden();
 	await swipe(page, 'left', y);
 	await expect(panel(page)).toBeVisible();
-	// The swipe started on the scramble, which opens larger when tapped.
-	await expect(page.locator('dialog[open]')).toHaveCount(0);
+	// The swipe started on the scramble, which opens its menu when tapped.
+	await expect(page.locator('dialog[open], details.dropdown[open]')).toHaveCount(0);
+});
+
+test('a swipe with the menu of the scramble open only closes the menu', async ({ page }) => {
+	await open(page);
+	const menu = await openScrambleMenu(page);
+	const box = (await pad(page).boundingBox())!;
+	// Below the menu.
+	const y = box.y + box.height - 20;
+	await swipe(page, 'left', y);
+	await expect(menu).toBeHidden();
+	await page.waitForTimeout(300);
+	await expect(panel(page)).toBeHidden();
+	await expect(pad(page)).toHaveAttribute('data-phase', 'idle');
+	await swipe(page, 'left', y);
+	await expect(panel(page)).toBeVisible();
 });

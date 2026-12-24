@@ -162,7 +162,7 @@
 		}
 	}
 
-	/** The shortcut that the button of ScrambleBox names. */
+	/** The shortcut that the menu of ScrambleBox names. */
 	function onkeydown(e: KeyboardEvent) {
 		pointer = false;
 		if (e.code !== 'KeyN' || !e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;

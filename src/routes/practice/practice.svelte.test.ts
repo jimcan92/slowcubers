@@ -53,6 +53,12 @@ async function solve() {
 	await tick();
 }
 
+/** Opens the menu of the scramble and picks an item. */
+async function pick(item: string) {
+	await user.click(screen.getByTestId('scramble'));
+	await user.click(screen.getByRole('button', { name: item }));
+}
+
 const panel = () => screen.getByTestId('case');
 const text = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim();
 const actions = () => screen.findByRole('group', { name: 'Last solve' });
@@ -182,17 +188,23 @@ describe('/practice', () => {
 		expect(screen.queryByText('T perm')).toBeNull();
 		await user.click(screen.getByRole('button', { name: 'Show case' }));
 		expect(text(panel())).toContain(`T perm ${findCase('pll-t')!.algs[0]}`);
-		await user.click(screen.getByRole('button', { name: 'New scramble' }));
+		await pick('New scramble');
 		await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Show case' })).toBeTruthy());
 		expect(text(panel())).toMatch(/^Scramble with/);
 	});
 
 	it('does not draw the scramble', async () => {
 		await open();
-		await user.click(screen.getByTestId('scramble'));
+		await pick('Show larger');
 		const dialog = screen.getByRole('dialog', { name: 'Scramble' });
 		expect(text(dialog)).toContain('#');
 		expect(dialog.querySelector('[class*="h-[45dvh]"]')).toBeNull();
+	});
+
+	it('does not offer the previous scramble', async () => {
+		await open();
+		expect(screen.getByRole('button', { name: 'Copy scramble' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Previous scramble' })).toBeNull();
 	});
 
 	it('saves the solve with its case and scramble, apart from the solves of the timer', async () => {
@@ -249,7 +261,7 @@ describe('/practice', () => {
 		let late = (_: string) => {};
 		await open('?set=pll2');
 		scramble.mockImplementationOnce(() => new Promise<string>((r) => (late = r)));
-		await user.click(screen.getByRole('button', { name: 'New scramble' }));
+		await pick('New scramble');
 		const dropped = scramble.mock.lastCall![0];
 		const kept = dropped === 'pll2-h' ? 'pll2-z' : 'pll2-h';
 		await user.click(screen.getByRole('button', { name: '6 of 6 cases' }));

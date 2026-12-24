@@ -322,6 +322,28 @@ export function newestMark(
 	return set(pbs) ? 'pb' : 'session';
 }
 
+/**
+ * The same for the Ao100, which has no history of records. `others`: the solves of the other
+ * sessions, null when they cannot be read. `at`: when the newest solve was made.
+ */
+export function newestAo100Mark(
+	stats: SessionStats,
+	others: SessionSolve[] | null | undefined,
+	at: number
+): 'pb' | 'session' | undefined {
+	const value = stats.ao100.best;
+	if (others === undefined || value === undefined || value === null) return undefined;
+	if (stats.bestAt.ao100 !== stats.count - 1) return undefined;
+	if (!others) return 'session';
+	const beaten = bySession(others).some((session) =>
+		rollingAverage(
+			session.map((i) => resultOf(others[i])),
+			100
+		).some((v, n) => typeof v === 'number' && v <= value && others[session[n]].createdAt <= at)
+	);
+	return beaten ? 'session' : 'pb';
+}
+
 export function formatResult(r: Result | undefined): string {
 	if (r === undefined) return '–';
 	if (r === null) return 'DNF';

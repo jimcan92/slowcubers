@@ -203,9 +203,11 @@
 		return true;
 	}
 
+	const menuOpen = () => !!document.querySelector('details.dropdown[open]');
+
 	function isField(target: EventTarget | null): boolean {
-		// Behind an open dialog, Space belongs to the dialog.
-		if (document.querySelector('dialog[open]')) return true;
+		// Behind an open dialog or menu, Space does not reach the timer.
+		if (document.querySelector('dialog[open]') || menuOpen()) return true;
 		const el = target as HTMLElement | null;
 		if (!el || el === btn || !el.closest) return false;
 		return !!el.closest(
@@ -246,6 +248,8 @@
 	function onpointerdown(e: PointerEvent) {
 		if (e.pointerType === 'mouse' && e.button !== 0) return;
 		e.preventDefault();
+		// This press only closes the menu.
+		if (!machine.active && menuOpen()) return;
 		try {
 			btn?.setPointerCapture(e.pointerId);
 		} catch {

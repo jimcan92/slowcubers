@@ -52,6 +52,23 @@ afterEach(() => {
 });
 
 describe('TimerPad', () => {
+	it('does not start while a menu is open', () => {
+		const { button, phases } = setup();
+		const menu = document.body.appendChild(document.createElement('details'));
+		menu.className = 'dropdown';
+		menu.open = true;
+		space('down');
+		space('up');
+		fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+		fireEvent.pointerUp(button, { pointerId: 1 });
+		flushSync();
+		expect(phases).toEqual([]);
+		menu.remove();
+		fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+		flushSync();
+		expect(phases).toEqual(['inspecting']);
+	});
+
 	it('renders a text label for every state with the keyboard (inspection on)', () => {
 		const { solves, phases, button } = setup();
 		expect(label()).toBe('Press Space to inspect, then hold Space to start');
