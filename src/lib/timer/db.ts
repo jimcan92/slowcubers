@@ -1,6 +1,6 @@
 import { Dexie, type Table } from 'dexie';
 import type { Penalty } from './machine.ts';
-import { normalizePenalty } from './stats.ts';
+import { canHave, normalizePenalty } from './stats.ts';
 
 export type SolveSource = 'timer' | 'manual' | 'offline' | 'import';
 
@@ -145,12 +145,18 @@ export async function listOtherSolves(
 	return rows.filter((s) => s.sessionId !== sessionId && !s.deleted && db.shows(s));
 }
 
+/** Changes nothing when the solve cannot have the penalty. */
 export async function updateSolve(
 	db: SlowCubersDb,
 	clientId: string,
 	changes: Partial<Pick<StoredSolve, 'penalty' | 'timeMs' | 'source' | 'deleted'>>
 ): Promise<StoredSolve | undefined> {
-	await db.solves.update(clientId, { ...changes, syncedAt: null });
+	const { penalty } = changes;
+	await db.solves
+		.where('clientId')
+		.equals(clientId)
+		.filter((s) => !penalty || canHave({ ...s, ...changes }, penalty))
+		.modify({ ...changes, syncedAt: null });
 	return db.solves.get(clientId);
 }
 

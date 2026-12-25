@@ -5,6 +5,7 @@ import {
 	type PracticeSolve
 } from '#lib/algs/practice-db.ts';
 import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
+import { canHave } from '#lib/timer/stats.ts';
 
 /** Whose times are shown, and the database they are in. */
 interface Account {
@@ -97,9 +98,11 @@ export class PracticeState {
 		return solve;
 	}
 
-	/** Rejects when the time is not there any more. */
+	/** Rejects when the time is not there any more. Nothing happens when it cannot have the penalty. */
 	async setPenalty(id: string, penalty: Penalty): Promise<void> {
 		const account = this.current;
+		const solve = this.solves.find((s) => s.id === id);
+		if (solve && !canHave(solve, penalty)) return;
 		// A list still on its way may have been read before this change.
 		await account.loading.catch(() => {});
 		await this.edit(account, id, (db) => db.solves.update(id, { penalty }));

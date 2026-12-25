@@ -5,7 +5,7 @@
 </script>
 
 <select
-	class="select w-32 shrink-0 font-semibold"
+	class="select w-32 shrink-0 font-semibold max-[340px]:w-28"
 	aria-label="Event"
 	{value}
 	onchange={(e) => onchange(e.currentTarget.value as EventId)}

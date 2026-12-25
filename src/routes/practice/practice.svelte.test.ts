@@ -17,12 +17,13 @@ const page = vi.hoisted(() => ({
 	data: {}
 }));
 vi.mock('$app/state', () => ({ page }));
-const { goto, scramble, prefetch } = vi.hoisted(() => ({
+const { goto, pushState, scramble, prefetch } = vi.hoisted(() => ({
 	goto: vi.fn(),
+	pushState: vi.fn(),
 	scramble: vi.fn(),
 	prefetch: vi.fn()
 }));
-vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$app/navigation', () => ({ goto, pushState }));
 vi.mock('#lib/algs/case-scrambler.ts', () => ({
 	getCaseScramble: scramble,
 	prefetchCaseScramble: prefetch
@@ -49,8 +50,16 @@ async function solve() {
 	fireEvent.keyUp(window, space);
 	flushSync();
 	expect(ui.focus).toBe(true);
+	// A solve without a time can have no penalty.
+	await new Promise((r) => setTimeout(r, 5));
 	fireEvent.keyDown(window, { code: 'KeyS', key: 's' });
 	await tick();
+}
+
+/** The timer ignores presses until the stop is over (see STOP_MS in TimerPad). */
+async function letGo() {
+	fireEvent.keyUp(window, { code: 'KeyS', key: 's' });
+	await new Promise((r) => setTimeout(r, 200));
 }
 
 /** Opens the menu of the scramble and picks an item. */
@@ -113,6 +122,29 @@ describe('/practice', () => {
 		fireEvent.click(menu, { detail: 1 });
 		expect(document.activeElement).not.toBe(menu);
 		menu.remove();
+	});
+
+	it('back during a solve on a touch screen stops and saves it', async () => {
+		const coarse = matchMedia;
+		vi.stubGlobal('matchMedia', (query: string) =>
+			query === '(pointer: coarse)' ? { matches: true } : coarse(query)
+		);
+		await open('?case=pll-t');
+		vi.unstubAllGlobals();
+		const pad = document.querySelector('[data-phase]')!;
+		const finger = { pointerType: 'touch', pointerId: 1, isPrimary: true };
+		fireEvent.pointerDown(pad, finger);
+		await vi.waitFor(() =>
+			expect(screen.getByTestId('phase-label').textContent).toContain('Release to start')
+		);
+		expect(pushState).not.toHaveBeenCalled();
+		fireEvent.pointerUp(pad, finger);
+		expect(pushState).toHaveBeenCalledOnce();
+		await new Promise((r) => setTimeout(r, 5));
+		fireEvent.popState(window);
+		await tick();
+		expect(pad.getAttribute('data-phase')).toBe('stopped');
+		await vi.waitFor(() => expect(practice.solves).toHaveLength(1));
 	});
 
 	it('gives up a hold when its scramble goes away', async () => {
@@ -178,6 +210,7 @@ describe('/practice', () => {
 		expect(screen.getByRole('button', { name: 'Only T perm' })).toBeTruthy();
 		await solve();
 		await actions();
+		await letGo();
 		await solve();
 		expect(new Set(scramble.mock.calls.flat())).toEqual(new Set(['pll-t']));
 		expect(saved()).toEqual(before);
@@ -288,6 +321,7 @@ describe('/practice', () => {
 		expect(text(panel())).toContain('Last: T perm');
 		expect(screen.queryByRole('group', { name: 'Last solve' })).toBeNull();
 		await vi.waitFor(() => expect(screen.getByTestId('scramble')).toBeTruthy());
+		await letGo();
 		await solve();
 	});
 });

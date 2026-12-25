@@ -60,6 +60,18 @@
 
 	/** The press that stopped the solve still has a click coming; see onclickcapture. */
 	let swallowClick = false;
+	/** Pointers and keys of the stop that are still down; see partOfStop. */
+	// Never shown, so it needs no reactivity.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const stopping = new Set<number | string>();
+	let stoppedAt = -Infinity;
+	let stoppedByPointer = false;
+	/**
+	 * Two hands that stop the timer land up to about 100 ms apart, and the first may be up again
+	 * before the second is down. Twice that is safe, and still too soon for anyone to mean the next
+	 * solve.
+	 */
+	const STOP_MS = 200;
 	/** A result was on display when the current press began. */
 	let hadResult = false;
 
@@ -110,6 +122,7 @@
 
 	function solved(r: SolveResult) {
 		result = r;
+		stoppedAt = clock();
 		fresh = true;
 		const text =
 			r.penalty === 'dnf' ? 'DNF' : formatResult(r.timeMs + (r.penalty === 'plus2' ? 2000 : 0));
@@ -168,6 +181,25 @@
 		if (machine.active) loop();
 	}
 
+	/** The press that stops the solve. `id`: its pointer or key, when its release will be seen. */
+	function stop(t: number, id?: number | string) {
+		stopping.clear();
+		if (id !== undefined) stopping.add(id);
+		stoppedByPointer = typeof id === 'number';
+		press(t);
+	}
+
+	/**
+	 * Whether a press is only the rest of the stop, such as the other hand: it does nothing. So does
+	 * every press until the whole stop is up again.
+	 */
+	function partOfStop(t: number, id?: number | string): boolean {
+		if (machine.phase !== 'stopped') return false;
+		if (!stopping.size && t - stoppedAt >= STOP_MS) return false;
+		if (id !== undefined) stopping.add(id);
+		return true;
+	}
+
 	function release(t: number, lost = false) {
 		clearTimeout(holdTimer);
 		machine.release(t, lost);
@@ -180,6 +212,12 @@
 		clearTimeout(holdTimer);
 		machine.cancel();
 		sync();
+	}
+
+	/** Back in the browser stops a running solve, as any key does, and abandons an inspection. */
+	export function back() {
+		if (machine.phase === 'running') stop(clock());
+		else cancel();
 	}
 
 	/**
@@ -220,11 +258,22 @@
 		return e.key === 'Enter' && e.target === btn;
 	}
 
+	/** Undefined for a key whose release a Mac does not report: one held with Cmd, and Caps Lock. */
+	const keyId = (e: KeyboardEvent) =>
+		e.metaKey || e.key === 'CapsLock' ? undefined : e.code || e.key;
+
 	function onkeydown(e: KeyboardEvent) {
+		const modifier = ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key);
 		if (machine.phase === 'running') {
-			if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+			if (modifier) return;
 			e.preventDefault();
-			press(stamp(e));
+			stop(stamp(e), keyId(e));
+			return;
+		}
+		// Pressed anew, so it was released, even if nobody saw it.
+		if (!e.repeat) stopping.delete(e.code || e.key);
+		if (!modifier && partOfStop(stamp(e), keyId(e))) {
+			e.preventDefault();
 			return;
 		}
 		if (e.key === 'Escape') {
@@ -240,6 +289,7 @@
 	}
 
 	function onkeyup(e: KeyboardEvent) {
+		stopping.delete(e.code || e.key);
 		if (!isTimerKey(e)) return;
 		e.preventDefault();
 		release(stamp(e));
@@ -248,6 +298,8 @@
 	function onpointerdown(e: PointerEvent) {
 		if (e.pointerType === 'mouse' && e.button !== 0) return;
 		e.preventDefault();
+		// Added by onpointerdowncapture.
+		if (stopping.has(e.pointerId)) return;
 		// This press only closes the menu.
 		if (!machine.active && menuOpen()) return;
 		try {
@@ -255,8 +307,10 @@
 		} catch {
 			// Capture is optional.
 		}
-		if (machine.phase === 'running') swallowClick = true;
-		press(stamp(e));
+		if (machine.phase === 'running') {
+			swallowClick = true;
+			stop(stamp(e), e.pointerId);
+		} else press(stamp(e));
 	}
 
 	function onpointerup(e: PointerEvent) {
@@ -268,14 +322,27 @@
 		if (machine.phase === 'running' && !btn?.contains(e.target as Node)) {
 			e.preventDefault();
 			swallowClick = true;
-			press(stamp(e));
+			stop(stamp(e), e.pointerId);
 		}
 	}
 
-	/** A new press, but not a second finger of the stopping one, may click again. */
+	/** A new press, but not one that belongs to the stop, may click again. */
 	function onpointerdowncapture(e: PointerEvent) {
-		if (e.isPrimary) swallowClick = false;
+		if (e.isPrimary) {
+			swallowClick = false;
+			// The first finger on the screen: all others are up, even if nobody saw it.
+			for (const id of stopping) if (typeof id === 'number') stopping.delete(id);
+		}
+		if (partOfStop(stamp(e), e.pointerId) && stoppedByPointer) swallowClick = true;
 	}
+
+	/** Also for fingers outside the pad, and those the system took. */
+	function onpointergone(e: PointerEvent) {
+		stopping.delete(e.pointerId);
+	}
+
+	/** Releases are not reported to a window in the background. */
+	const forgetStop = () => stopping.clear();
 
 	/**
 	 * Stopping brings the page's buttons back under the finger, and the browser sends the tap's click
@@ -391,8 +458,12 @@
 	{onkeyup}
 	{onpointerdowncapture}
 	onpointerdown={onwindowpointerdown}
+	onpointerupcapture={onpointergone}
+	onpointercancelcapture={onpointergone}
+	onblur={forgetStop}
 	{onclickcapture}
 />
+<svelte:document onvisibilitychange={forgetStop} />
 
 <button
 	bind:this={btn}
@@ -408,6 +479,7 @@
 	{onpointerdown}
 	{onpointerup}
 	onpointercancel={(e) => release(stamp(e), true)}
+	onlostpointercapture={(e) => e.target === btn && onpointergone(e)}
 	oncontextmenu={(e) => e.preventDefault()}
 >
 	<!-- Everything around the pad hides while active, so the pad's middle is no longer the screen's:
@@ -456,12 +528,13 @@
 				>
 					{#if pbText}<span class="badge badge-success">PB {pbText}</span>{/if}
 					{#if sessionText}
-						<span class="badge badge-soft badge-info">Session best {sessionText}</span>
+						<span class="badge badge-soft text-info badge-info">Session best {sessionText}</span>
 					{/if}
 				</span>
 			{/if}
 		</span>
-		{#if warning}
+		<!-- Once the time is up, the "+2" says it all. -->
+		{#if warning && secondsLeft > 0}
 			<span class="warning badge badge-lg badge-warning" data-testid="warning">{warning}</span>
 		{/if}
 	</span>

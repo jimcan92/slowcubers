@@ -51,6 +51,14 @@ describe('PracticeState', () => {
 		expect(again.solves).toEqual(p.solves);
 	});
 
+	it('keeps a DNF without a time a DNF', async () => {
+		const p = await started();
+		const { id } = await p.add('oll-1', { timeMs: 0, penalty: 'dnf' }, 'R');
+		await p.setPenalty(id, 'plus2');
+		await p.setPenalty(id, 'none');
+		expect(p.solves[0].penalty).toBe('dnf');
+	});
+
 	it('throws when used before the account is known', async () => {
 		await expect(make().add('oll-1', time(1), 'R')).rejects.toThrow(/setAccount/);
 	});

@@ -71,6 +71,25 @@ export async function drag(page: Page, from: At, to: At) {
 	await cdp.detach();
 }
 
+/** Fingers as real touches. Call the result with where they all are now; without any, all lift. */
+export async function hands(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	let down: (At & { id: number })[] = [];
+	return async (...points: At[]) => {
+		const next = points.map((p, id) => ({ ...p, id }));
+		const more = next.length > down.length;
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: more ? 'touchStart' : 'touchEnd',
+			// The end takes the fingers that lift, or none for all.
+			touchPoints: more ? next : next.length ? down.slice(next.length) : []
+		});
+		down = next;
+	};
+}
+
+/** The timer ignores presses for this long after a stop. With a paused clock, let it pass. */
+export const AFTER_STOP = 200;
+
 /** The stickers of the cube on the page, and whether every face has one colour. */
 export async function cubeState(page: Page) {
 	const state = (await page.getByTestId('cube').getAttribute('data-state')) ?? '';

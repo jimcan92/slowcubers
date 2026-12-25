@@ -3,6 +3,7 @@ import {
 	cubeState,
 	drag,
 	expectNoSideways,
+	hands,
 	isPhone,
 	openScrambleMenu,
 	showSolves
@@ -218,6 +219,27 @@ test('the last solve can be changed, deleted and brought back', async ({ page })
 	await expect(stat(page, 'Count')).toContainText('1');
 	await page.reload();
 	await expect(stat(page, 'Count')).toContainText('1');
+});
+
+test('phones: back during a practice solve stops it and stays on the page', async ({
+	page
+}, info) => {
+	test.skip(info.project.name === 'desktop-chromium', 'back is guarded on touch screens');
+	await page.goto('/algs');
+	await openPractice(page, '?case=pll-t');
+	const box = (await page.locator('[data-phase]').boundingBox())!;
+	const touch = await hands(page);
+	await touch({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+	await expect(label(page)).toHaveText('Release to start');
+	await touch();
+	await expect(label(page)).toHaveText('Solving');
+	await page.waitForTimeout(300);
+	await page.evaluate(() => history.back());
+	await expect(label(page)).toHaveText(/^Done/);
+	await expect(page).toHaveURL(/\/practice\?case=pll-t$/);
+	await expect(stat(page, 'Count')).toContainText('1');
+	await page.evaluate(() => history.back());
+	await expect(page).toHaveURL(/\/algs$/);
 });
 
 test('the picked cases and the last set are kept', async ({ page }) => {

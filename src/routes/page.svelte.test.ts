@@ -6,8 +6,11 @@ import { timer } from '#lib/states/timer.svelte.ts';
 import { toasts } from '#lib/states/toast.svelte.ts';
 import Timer from './+page.svelte';
 
-const { getScramble } = vi.hoisted(() => ({ getScramble: vi.fn<() => Promise<string>>() }));
-vi.mock('$app/navigation', () => ({ pushState: vi.fn() }));
+const { getScramble, pushState } = vi.hoisted(() => ({
+	getScramble: vi.fn<() => Promise<string>>(),
+	pushState: vi.fn()
+}));
+vi.mock('$app/navigation', () => ({ pushState }));
 vi.mock('#lib/timer/scrambler.ts', () => ({
 	getScramble,
 	prefetchScramble: vi.fn(),
@@ -104,6 +107,60 @@ describe('the scramble of the timer', () => {
 		expect(toasts.items.map((t) => t.kind)).toEqual(['error']);
 		await pick('New scramble');
 		await vi.waitFor(() => expect(shown()).toBe('S2'));
+	});
+});
+
+it('back during a solve on a touch screen stops and saves it', async () => {
+	cleanup();
+	pushState.mockReset();
+	const coarse = matchMedia;
+	vi.stubGlobal('matchMedia', (query: string) =>
+		query === '(pointer: coarse)' ? { matches: true } : coarse(query)
+	);
+	render(Timer, { data: {}, params: {}, form: null } as never);
+	vi.unstubAllGlobals();
+	await vi.waitFor(() => expect(document.querySelector('summary')).toBeTruthy());
+	const pad = document.querySelector('[data-phase]')!;
+	const finger = { pointerType: 'touch', pointerId: 1, isPrimary: true };
+	fireEvent.pointerDown(pad, finger);
+	await vi.waitFor(() =>
+		expect(screen.getByTestId('phase-label').textContent).toContain('Release to start')
+	);
+	expect(pushState).not.toHaveBeenCalled();
+	fireEvent.pointerUp(pad, finger);
+	expect(pushState).toHaveBeenCalledOnce();
+	await new Promise((r) => setTimeout(r, 5));
+	fireEvent.popState(window);
+	await tick();
+	expect(pad.getAttribute('data-phase')).toBe('stopped');
+	await vi.waitFor(() => expect(timer.solves).toHaveLength(1));
+});
+
+describe('the shortcuts for penalties', () => {
+	const alt = (digit: number) =>
+		fireEvent.keyDown(window, { code: `Digit${digit}`, key: String(digit), altKey: true });
+	const none = { inspectionMs: null, penalty: 'none' } as const;
+	const settle = () => new Promise((r) => setTimeout(r, 50));
+
+	it('leave a DNF without a time alone', async () => {
+		await timer.addSolve({ ...none, timeMs: 0, penalty: 'dnf' }, 'R');
+		for (const digit of [1, 2]) {
+			alt(digit);
+			await settle();
+			expect(timer.last?.penalty).toBe('dnf');
+		}
+		expect(timer.stats.single.best).toBeNull();
+	});
+
+	it('give FMC no +2', async () => {
+		await timer.selectEvent('333fm');
+		await timer.addSolve({ ...none, timeMs: 2800 }, 'R', 'manual');
+		alt(2);
+		await settle();
+		expect(timer.last?.penalty).toBe('none');
+		alt(3);
+		await vi.waitFor(() => expect(timer.last?.penalty).toBe('dnf'));
+		await timer.remove(timer.last!.clientId);
 	});
 });
 

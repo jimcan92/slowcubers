@@ -160,6 +160,11 @@
 	const awake = $derived(ui.focus || timer.settings.keepAwake);
 	$effect(() => void keepAwake(awake));
 
+	// Solves made in another tab, but nothing may change on screen during a solve.
+	$effect(() => {
+		if (timer.stale && timer.loaded && !ui.focus) untrack(() => timer.refresh()).catch(() => {});
+	});
+
 	// The daily totals of /admin. Never during a solve: what waits is sent after it.
 	onMount(() => void deviceCounts.whenReady((time) => timer.hasSolvesBefore(time)));
 	$effect(() => {

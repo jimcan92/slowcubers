@@ -32,10 +32,15 @@
 	<h1 class="text-xl font-semibold">{message}</h1>
 	<p class="max-w-prose text-base-content/70">{hint ?? defaultHint}</p>
 	<div class="flex flex-wrap justify-center gap-2">
-		<button type="button" class="btn btn-primary" onclick={onretry}>
-			<RotateCwIcon class="size-4" aria-hidden="true" /> Try again
-		</button>
-		<a href={resolve('/')} class="btn btn-ghost">Go to the timer</a>
+		<!-- Again would give the same 404. -->
+		{#if status !== 404}
+			<button type="button" class="btn btn-primary" onclick={onretry}>
+				<RotateCwIcon class="size-4" aria-hidden="true" /> Try again
+			</button>
+		{/if}
+		<a href={resolve('/')} class={['btn', status === 404 ? 'btn-primary' : 'btn-ghost']}>
+			Go to the timer
+		</a>
 	</div>
 	{#if errorId}
 		<p class="text-sm text-base-content/70">

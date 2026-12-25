@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { pushState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
 	import DownloadIcon from '@lucide/svelte/icons/download';
@@ -26,6 +25,7 @@
 	import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
 	import type { Penalty, Phase, SolveResult } from '#lib/timer/machine.ts';
 	import { formatFor, formatSolve, newestMark, type StatKey } from '#lib/timer/stats.ts';
+	import { BackGuard } from '#lib/utils/back-guard.ts';
 
 	const desktop = new MediaQuery('min-width: 1024px');
 	/** Less height for the stats and the drawing, to leave the timer room. */
@@ -103,33 +103,13 @@
 		skipped = skipped.slice(0, -1);
 	}
 
-	/**
-	 * On touch screens an inspection gets its own history entry, so going back cancels it instead of
-	 * leaving the page. `leaving`: we go back ourselves to drop the entry once the solve is over.
-	 */
-	let guard: 'none' | 'on' | 'leaving' = 'none';
-	let phase: Phase = 'idle';
-
-	/** Runs on the finger's release: browsers skip entries made before a real tap. */
-	function guardBack() {
-		if (!touch || phase !== 'inspecting' || guard !== 'none') return;
-		guard = 'on';
-		pushState('', {});
-	}
-
-	function onpopstate() {
-		const back = guard === 'on';
-		guard = 'none';
-		if (back) pad?.cancel();
-		else guardBack();
-	}
+	const guard = new BackGuard(
+		() => touch,
+		() => pad?.back()
+	);
 
 	function onphase(p: Phase) {
-		phase = p;
-		if (guard === 'on' && (p === 'idle' || p === 'stopped')) {
-			guard = 'leaving';
-			history.back();
-		}
+		guard.onphase(p);
 		ui.focus = p === 'inspecting' || p === 'holding' || p === 'ready' || p === 'running';
 		// Make the next scramble while the user solves, so it shows as soon as they stop.
 		if (p === 'running') prefetchScramble(timer.eventId);
@@ -224,9 +204,13 @@
 
 <svelte:window
 	{onkeydown}
-	{onpopstate}
-	onpointerup={guardBack}
-	onpointerdowncapture={() => (pointer = true)}
+	onpopstate={guard.onpopstate}
+	onpointerup={guard.onpointerup}
+	onpointercancel={guard.onpointercancel}
+	onpointerdowncapture={() => {
+		pointer = true;
+		guard.onpointerdown();
+	}}
 	onclickcapture={(e) => (e.target as HTMLElement).closest('button, a, summary') && releaseFocus(e)}
 	onchange={releaseFocus}
 />

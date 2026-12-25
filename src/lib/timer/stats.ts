@@ -1,3 +1,4 @@
+import { isManualEvent } from './events.ts';
 import type { Penalty } from './machine.ts';
 
 /** A solve result in milliseconds (centimoves for FMC); `null` means DNF. */
@@ -12,6 +13,23 @@ export interface Timed {
 export function resultOf(solve: Timed): Result {
 	if (solve.penalty === 'dnf') return null;
 	return solve.penalty === 'plus2' || solve.penalty === '+2' ? solve.timeMs + 2000 : solve.timeMs;
+}
+
+/**
+ * A DNF of which no time is known: the inspection ran out, or it was entered or imported as such.
+ * 1 is what the sync makes of 0, as the server takes only positive times (see sync/client.ts).
+ */
+export function hasNoTime(solve: Pick<Timed, 'timeMs'>): boolean {
+	return solve.timeMs <= 1;
+}
+
+/** Without a time a solve can only be a DNF, and FMC counts moves, so it has no +2. */
+export function canHave(
+	solve: Pick<Timed, 'timeMs'> & { eventId?: string },
+	penalty: Penalty
+): boolean {
+	if (penalty === 'dnf') return true;
+	return !hasNoTime(solve) && !(penalty === 'plus2' && isManualEvent(solve.eventId ?? ''));
 }
 
 /** Old stored penalty names → current ones. */

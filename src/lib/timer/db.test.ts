@@ -76,6 +76,28 @@ describe('solves', () => {
 		expect(await listSolves(db, '333', base.sessionId)).toHaveLength(2);
 	});
 
+	it('keeps a DNF without a time a DNF, until it gets one', async () => {
+		// 1 is what comes back from the server.
+		for (const timeMs of [0, 1]) {
+			const { clientId } = await saveSolve(db, { ...base, timeMs, penalty: 'dnf' });
+			for (const penalty of ['none', 'plus2'] as const) {
+				expect(await updateSolve(db, clientId, { penalty })).toMatchObject({
+					timeMs,
+					penalty: 'dnf'
+				});
+			}
+			await updateSolve(db, clientId, { timeMs: 9000 });
+			expect((await updateSolve(db, clientId, { penalty: 'plus2' }))?.penalty).toBe('plus2');
+		}
+	});
+
+	it('gives FMC no +2, only a DNF', async () => {
+		const { clientId } = await saveSolve(db, { ...base, eventId: '333fm', timeMs: 2800 });
+		expect((await updateSolve(db, clientId, { penalty: 'plus2' }))?.penalty).toBe('none');
+		expect((await updateSolve(db, clientId, { penalty: 'dnf' }))?.penalty).toBe('dnf');
+		expect((await updateSolve(db, clientId, { penalty: 'none' }))?.penalty).toBe('none');
+	});
+
 	it('lists the solves of the other sessions of an event only', async () => {
 		await saveSolve(db, { ...base, timeMs: 1000 });
 		await saveSolve(db, { ...base, eventId: '222', sessionId: 'x', timeMs: 2000 });
