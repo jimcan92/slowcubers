@@ -205,11 +205,23 @@ describe('/two-hand', () => {
 		});
 	});
 
+	it('switches to another event and saves its solves there', async () => {
+		await user.selectOptions(screen.getByRole('combobox', { name: 'Event' }), '444');
+		await vi.waitFor(() => expect(timer.eventId).toBe('444'));
+		await vi.waitFor(() => expect(getScramble).toHaveBeenLastCalledWith('444'));
+		await vi.waitFor(() => expect(shown()).toBe('S2'));
+		await solve();
+		await vi.waitFor(() => expect(timer.last).toMatchObject({ eventId: '444', scramble: 'S2' }));
+		await timer.remove(timer.last!.clientId);
+	});
+
 	it('says that fewest moves does not fit, with a way back', async () => {
 		await timer.selectEvent('333fm');
 		await tick();
 		expect(phase()).toBeUndefined();
 		expect(screen.getByText(/^Fewest moves has no time/)).toBeTruthy();
 		expect(screen.getByRole('link', { name: 'Back to the timer' }).getAttribute('href')).toBe('/');
+		await user.selectOptions(screen.getByRole('combobox', { name: 'Event' }), '333');
+		await vi.waitFor(() => expect(phase()).toBe('idle'));
 	});
 });

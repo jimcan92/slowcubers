@@ -109,6 +109,7 @@ for (const size of SIZES) {
 			page.getByTestId('scramble'),
 			time(page),
 			page.locator('dl'),
+			page.getByRole('combobox', { name: 'Event' }),
 			page.getByRole('link', { name: 'Close two-hand timer' }),
 			...(await last.getByRole('button').all())
 		];
