@@ -1,7 +1,7 @@
 import type { Penalty, Phase, SolveResult } from '#lib/timer/machine.ts';
 import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
 import { formatSolve } from '#lib/timer/stats.ts';
-import { deleteSolve } from './solve-actions.ts';
+import { askDeleteSolve } from './solve-actions.ts';
 import { timer } from './timer.svelte.ts';
 import { toasts } from './toast.svelte.ts';
 import { ui } from './ui.svelte.ts';
@@ -112,7 +112,7 @@ export class Solving {
 			Digit1: () => penalty('none'),
 			Digit2: () => penalty('plus2'),
 			Digit3: () => penalty('dnf'),
-			KeyZ: () => timer.last && deleteSolve(timer.last.clientId)
+			KeyZ: () => timer.last && askDeleteSolve(timer.last)
 		};
 		if (!run[e.code]) return;
 		e.preventDefault();

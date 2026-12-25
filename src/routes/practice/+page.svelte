@@ -11,10 +11,12 @@
 	import CasePicker from '#lib/components/algs/CasePicker.svelte';
 	import { trail } from '#lib/components/page-bar.ts';
 	import PageTitle from '#lib/components/PageTitle.svelte';
+	import DeleteSolveDialog from '#lib/components/timer/DeleteSolveDialog.svelte';
 	import LastSolveActions from '#lib/components/timer/LastSolveActions.svelte';
 	import Moves from '#lib/components/timer/Moves.svelte';
 	import ScrambleBox from '#lib/components/timer/ScrambleBox.svelte';
 	import TimerPad from '#lib/components/timer/TimerPad.svelte';
+	import type { PracticeSolve } from '#lib/algs/practice-db.ts';
 	import { PracticeCases } from '#lib/states/practice-cases.svelte.ts';
 	import { practice } from '#lib/states/practice.svelte.ts';
 	import { timer, type Size } from '#lib/states/timer.svelte.ts';
@@ -120,6 +122,14 @@
 		toasts.show('Could not save the change in this browser.', { kind: 'error' });
 
 	const setPenalty = (id: string, p: Penalty) => practice.setPenalty(id, p).catch(notSaved);
+
+	function askRemove(solve: PracticeSolve) {
+		ui.deleting = {
+			open: true,
+			text: `${formatSolve('333', solve)} will be removed from your practice times.`,
+			run: () => void remove(solve.id)
+		};
+	}
 
 	async function remove(id: string) {
 		try {
@@ -341,7 +351,7 @@
 				<LastSolveActions
 					solve={saved}
 					onpenalty={(p) => setPenalty(saved.id, p)}
-					ondelete={() => remove(saved.id)}
+					ondelete={() => askRemove(saved)}
 				/>
 			{/if}
 		</div>
@@ -379,6 +389,7 @@
 
 <CasePicker bind:open={picking} {set} {picked} ondone={pickCases} />
 <CaseDialog bind:case={opened} />
+<DeleteSolveDialog />
 
 <style>
 	.scramble-room {

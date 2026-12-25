@@ -17,7 +17,7 @@
 	import TimerPad from '#lib/components/timer/TimerPad.svelte';
 	import TypedTime from '#lib/components/timer/TypedTime.svelte';
 	import TrendChart from '#lib/components/timer/TrendChart.svelte';
-	import { deleteSolve } from '#lib/states/solve-actions.ts';
+	import { askDeleteSolve } from '#lib/states/solve-actions.ts';
 	import { Solving } from '#lib/states/solving.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
@@ -291,7 +291,7 @@
 						<LastSolveActions
 							solve={timer.last}
 							onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
-							ondelete={() => deleteSolve(timer.last!.clientId)}
+							ondelete={() => askDeleteSolve(timer.last!)}
 						/>
 					{:else if pwa.offered && !desktop.current}
 						<!-- Phones have no room for it in the header here. -->

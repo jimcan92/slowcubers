@@ -16,6 +16,8 @@ class UiState {
 	dialog = $state<'settings' | 'import' | null>(null);
 	/** Client id of the solve whose details are open. */
 	solve = $state<string>();
+	/** Asks before a solve is deleted; the text stays while the dialog fades out. */
+	deleting = $state({ open: false, text: '', run: () => {} });
 	/** The average whose solves are open; `end` is the index of its last solve. */
 	average = $state.raw<{ key: Exclude<StatKey, 'single'>; end: number }>();
 }

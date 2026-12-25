@@ -6,7 +6,8 @@
 	/** `bare`: the page has no tabs at the bottom to stay clear of. */
 	let { bare = false }: { bare?: boolean } = $props();
 
-	const kindClass = { info: 'alert-info', success: 'alert-success', error: 'alert-error' };
+	/** Plain messages have the colours of the page, as UpdateNotice does. */
+	const kindClass = { info: '', success: 'alert-success', error: 'alert-error' };
 </script>
 
 <!-- The two-hand timer turns this box with the page (see app.css). -->

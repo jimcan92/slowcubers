@@ -267,6 +267,8 @@ describe('/practice', () => {
 		await vi.waitFor(() => expect(practice.solves[0].penalty).toBe('plus2'));
 		await vi.waitFor(() => expect(screen.getByTestId('time').textContent).toContain('+'));
 		await user.click(group.getByRole('button', { name: 'Delete' }));
+		expect(count()).toBe('Count 1');
+		await user.click(screen.getByRole('button', { name: 'Delete solve' }));
 		await vi.waitFor(() => expect(count()).toBe('Count 0'));
 		expect(screen.queryByRole('group', { name: 'Last solve' })).toBeNull();
 		toasts.items[0].action!.run();

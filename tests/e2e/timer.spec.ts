@@ -417,6 +417,7 @@ test('Alt shortcuts edit the last solve, and never the keypress that stops the t
 	await expect(last.getByRole('button', { name: 'DNF' })).toHaveAttribute('aria-pressed', 'false');
 	await page.clock.runFor(AFTER_STOP);
 	await page.keyboard.press('Alt+z');
+	await page.getByRole('button', { name: 'Delete solve', exact: true }).click();
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await showSolves(page);
 	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(2);

@@ -145,6 +145,7 @@ test('an offline solve syncs once back online, and deleting it reaches another d
 			.getByRole('group', { name: 'Last solve' })
 			.getByRole('button', { name: 'Delete' })
 			.click();
+		await page.getByRole('button', { name: 'Delete solve', exact: true }).click();
 		await deleted;
 
 		// Coming back online makes the second device sync at once.

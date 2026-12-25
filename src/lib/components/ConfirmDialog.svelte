@@ -15,6 +15,7 @@
 		onconfirm: () => void;
 	} = $props();
 
+	const id = $props.id();
 	let dialog = $state<HTMLDialogElement>();
 
 	$effect(() => {
@@ -23,14 +24,19 @@
 	});
 </script>
 
-<dialog bind:this={dialog} class="modal" onclose={() => (open = false)}>
+<dialog
+	bind:this={dialog}
+	class="modal"
+	aria-labelledby="{id}-title"
+	onclose={() => (open = false)}
+>
 	<div class="modal-box">
 		<div class="flex gap-4">
 			<div class="grid size-10 shrink-0 place-items-center rounded-full bg-error/15 text-error">
 				<TriangleAlertIcon class="size-5" />
 			</div>
 			<div>
-				<h3 class="text-lg font-bold">{title}</h3>
+				<h3 id="{id}-title" class="text-lg font-bold">{title}</h3>
 				<p class="mt-1 text-base-content/70">{message}</p>
 			</div>
 		</div>
