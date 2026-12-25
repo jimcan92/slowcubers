@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { StoredSolve } from '#lib/timer/db.ts';
 	import type { Penalty } from '#lib/timer/machine.ts';
-	import { parseTimeInput } from '#lib/timer/stats.ts';
+	import { hasNoTime, parseTimeInput } from '#lib/timer/stats.ts';
 
 	let {
 		solve = $bindable(),
@@ -18,7 +18,16 @@
 	let penalty = $state<Penalty>('none');
 	let error = $state('');
 
+	const PENALTIES = [
+		['none', 'None'],
+		['plus2', '+2'],
+		['dnf', 'DNF']
+	] as const;
+	/** FMC has no +2 (see canHave). */
+	const penalties = $derived(PENALTIES.filter(([p]) => !fm || p !== 'plus2'));
+
 	function toText(s: StoredSolve) {
+		if (hasNoTime(s)) return '';
 		if (fm) return String(s.timeMs / 100);
 		return (s.timeMs / 1000).toFixed(2);
 	}
@@ -26,7 +35,7 @@
 	$effect(() => {
 		if (solve && !dialog?.open) {
 			text = toText(solve);
-			penalty = solve.penalty;
+			penalty = fm && solve.penalty === 'plus2' ? 'none' : solve.penalty;
 			error = '';
 			dialog?.showModal();
 		}
@@ -35,7 +44,9 @@
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (!solve) return;
-		const ms = parseTimeInput(text, fm);
+		// A DNF without a time may stay so.
+		const keep = penalty === 'dnf' && hasNoTime(solve) && !text.trim();
+		const ms = keep ? solve.timeMs : parseTimeInput(text, fm);
 		if (ms === null) {
 			error = fm ? 'Enter a move count like 28.' : 'Enter a time like 12.34 or 1:05.43.';
 			return;
@@ -74,7 +85,7 @@
 		<fieldset class="fieldset">
 			<legend class="fieldset-legend">Penalty</legend>
 			<div class="join">
-				{#each [['none', 'None'], ['plus2', '+2'], ['dnf', 'DNF']] as const as [value, label] (value)}
+				{#each penalties as [value, label] (value)}
 					<input
 						class="btn join-item"
 						type="radio"

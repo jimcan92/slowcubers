@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { isPhone, showSolves, tabs } from './helpers.ts';
+import { AFTER_STOP, isPhone, showSolves, tabs } from './helpers.ts';
 
 const time = (page: Page) => page.getByTestId('time');
 const label = (page: Page) => page.getByTestId('phase-label');
@@ -32,6 +32,7 @@ async function solve(page: Page, ms: number) {
 	await page.clock.runFor(ms);
 	await page.keyboard.press('KeyS');
 	await expect(label(page)).toHaveText(/^Done/);
+	await page.clock.runFor(AFTER_STOP);
 }
 
 /** The top of the time, once it no longer glides or pops. */

@@ -128,6 +128,17 @@ describe('TimerPad', () => {
 		expect(announce()).toBe('Time 3.00, including a 2 second penalty');
 	});
 
+	it('drops the last warning once the time is up', () => {
+		setup();
+		space('down');
+		space('up');
+		advance(14_900);
+		expect(screen.getByTestId('warning').textContent).toBe('12 seconds');
+		advance(200);
+		expect(time()).toBe('+2');
+		expect(screen.queryByTestId('warning')).toBeNull();
+	});
+
 	it('ends inspection at 17 s as DNF', () => {
 		const { solves } = setup();
 		space('down');
@@ -184,6 +195,8 @@ describe('TimerPad', () => {
 		expect(clicked).not.toHaveBeenCalled();
 
 		// The next tap works as usual.
+		fireEvent.pointerUp(document.body, { ...finger, pointerId: 2, isPrimary: false });
+		advance(200);
 		fireEvent.pointerDown(best, finger);
 		fireEvent.pointerUp(best, finger);
 		fireEvent.click(best, { detail: 1 });
@@ -253,6 +266,7 @@ describe('TimerPad', () => {
 		expect(time()).toBe('1.00+');
 		expect(announce()).toBe('Time 1.00');
 		space('up');
+		advance(200);
 		space('down');
 		expect(label()).toBe('Hold…');
 		expect(announce()).toBe('');
@@ -283,6 +297,217 @@ describe('TimerPad', () => {
 		flushSync();
 		expect(time()).toBe('1.23');
 		expect(announce()).toBe('Time 1.23');
+	});
+
+	describe('a stop with two hands', () => {
+		type Id = 1 | 2;
+		const finger = (pointerId: Id) => ({
+			pointerType: 'touch',
+			pointerId,
+			isPrimary: pointerId === 1
+		});
+
+		/** A solve is running; the presses that follow are up to the test. */
+		function running(props: Record<string, unknown> = {}) {
+			const pad = setup({ touch: true, ...props });
+			const down = (id: Id, on: Element = pad.button) => {
+				fireEvent.pointerDown(on, finger(id));
+				flushSync();
+			};
+			const up = (id: Id, on: Element = pad.button) => {
+				fireEvent.pointerUp(on, finger(id));
+				flushSync();
+			};
+			if (props.inspection !== false) {
+				down(1);
+				up(1);
+			}
+			down(1);
+			advance(300);
+			up(1);
+			expect(label()).toBe('Solving');
+			advance(1000);
+			return { ...pad, down, up };
+		}
+		const stays = () => {
+			expect(label()).toMatch(/^Done/);
+			expect(time()).toBe('1.00');
+		};
+
+		it.each([true, false])('the second finger does nothing (inspection %s)', (inspection) => {
+			const { down, up, solves } = running({ inspection });
+			down(1);
+			advance(30);
+			down(2);
+			stays();
+			advance(500);
+			up(2);
+			up(1);
+			stays();
+			advance(20_000);
+			expect(solves).toHaveLength(1);
+			down(1);
+			expect(label()).toBe(inspection ? 'Inspecting 15' : 'Hold…');
+		});
+
+		it('every press waits for all fingers of the stop', () => {
+			const { down, up } = running();
+			down(1);
+			advance(30);
+			down(2);
+			advance(1000);
+			up(1);
+			// The first finger again, while the other one rests on the screen.
+			fireEvent.pointerDown(document.body, { ...finger(1), pointerId: 3, isPrimary: false });
+			space('down');
+			stays();
+			space('up');
+			fireEvent.pointerUp(document.body, { ...finger(1), pointerId: 3 });
+			up(2);
+			down(1);
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it('hands that hit apart: the second lands when the first is up', () => {
+			const { down, up } = running();
+			down(1);
+			advance(60);
+			up(1);
+			advance(60);
+			down(1);
+			stays();
+			advance(500);
+			up(1);
+			stays();
+			down(1);
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it('the next solve can start soon after the stop', () => {
+			const { down, up } = running({ inspection: false });
+			down(1);
+			advance(80);
+			up(1);
+			advance(120);
+			down(1);
+			expect(label()).toBe('Hold…');
+			advance(300);
+			up(1);
+			expect(label()).toBe('Solving');
+		});
+
+		it('works for a stop beside the pad', () => {
+			const { down, up } = running();
+			down(1, document.body);
+			advance(300);
+			down(2);
+			stays();
+			up(1, document.body);
+			up(2);
+			down(1);
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it.each(['pointerCancel', 'lostPointerCapture'] as const)('a finger can end by %s', (end) => {
+			const { button, down } = running();
+			down(1);
+			advance(300);
+			fireEvent[end](button, finger(1));
+			fireEvent.pointerDown(button, finger(2));
+			flushSync();
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it('a finger that nobody saw leave does not block the next first finger', () => {
+			const { down } = running();
+			down(1);
+			advance(300);
+			down(1);
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it('the second hand does not click the button under it either', () => {
+			const { down, up } = running();
+			const best = document.body.appendChild(document.createElement('button'));
+			const clicked = vi.fn();
+			best.addEventListener('click', clicked);
+			down(1);
+			up(1);
+			advance(60);
+			down(1, best);
+			up(1, best);
+			fireEvent.click(best, { detail: 1 });
+			expect(clicked).not.toHaveBeenCalled();
+			best.remove();
+		});
+
+		it('two keys: Space after the key that stopped', () => {
+			running();
+			const j = { code: 'KeyJ', key: 'j' };
+			fireEvent.keyDown(window, j);
+			advance(20);
+			space('down');
+			stays();
+			advance(300);
+			space('up');
+			space('down');
+			// J is still down.
+			stays();
+			space('up');
+			fireEvent.keyUp(window, j);
+			space('down');
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it('a key whose release got lost with the focus does not block the timer', () => {
+			running();
+			fireEvent.keyDown(window, { code: 'KeyJ', key: 'j' });
+			advance(300);
+			fireEvent.blur(window);
+			space('down');
+			expect(label()).toBe('Inspecting 15');
+		});
+
+		it('nor does one when the page was hidden, or one a Mac never releases', () => {
+			for (const lose of [
+				() => {
+					fireEvent.keyDown(window, { code: 'KeyJ', key: 'j' });
+					fireEvent(document, new Event('visibilitychange'));
+				},
+				() => fireEvent.keyDown(window, { code: 'KeyJ', key: 'j', metaKey: true }),
+				() => fireEvent.keyDown(window, { code: 'CapsLock', key: 'CapsLock' })
+			]) {
+				running();
+				lose();
+				advance(300);
+				space('down');
+				expect(label()).toBe('Inspecting 15');
+				cleanup();
+			}
+		});
+	});
+
+	it('Back stops a running solve and abandons an inspection', () => {
+		const { component, solves } = setup();
+		space('down');
+		space('up');
+		component.back();
+		flushSync();
+		expect(time()).toBe('0.00');
+		expect(solves).toEqual([]);
+		space('down');
+		space('up');
+		space('down');
+		advance(300);
+		space('up');
+		advance(1000);
+		component.back();
+		flushSync();
+		expect(time()).toBe('1.00');
+		expect(solves).toHaveLength(1);
+		component.back();
+		flushSync();
+		expect(time()).toBe('1.00');
 	});
 
 	describe('yieldPress: a press that becomes a swipe', () => {
@@ -337,6 +562,7 @@ describe('TimerPad', () => {
 			up();
 			expect(time()).toBe('1.50');
 
+			advance(200);
 			down();
 			advance(50);
 			expect(time()).not.toBe('1.50');
@@ -439,6 +665,7 @@ describe('TimerPad', () => {
 			const { pbs, button, component } = stopped();
 			await pbs(['single']);
 			expect(burst()).not.toBeNull();
+			advance(200);
 			fireEvent.pointerDown(button, { pointerType: 'touch', pointerId: 1 });
 			flushSync();
 			expect(label()).toBe('Hold…');

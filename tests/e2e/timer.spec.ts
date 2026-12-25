@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSideways, isPhone, openScrambleMenu, panel, showSolves, tabs } from './helpers.ts';
+import {
+	AFTER_STOP,
+	expectNoSideways,
+	hands,
+	isPhone,
+	openScrambleMenu,
+	panel,
+	showSolves,
+	tabs
+} from './helpers.ts';
 
 const SETTINGS = 'slowcubers:timer-settings';
 
@@ -88,6 +97,7 @@ async function keyboardSolve(page: Page, ms: number) {
 	await page.clock.runFor(ms);
 	await page.keyboard.press('KeyS');
 	await expect(label(page)).toHaveText(/^Done/);
+	await page.clock.runFor(AFTER_STOP);
 }
 
 test('the tap that stops the timer does not open the stat under it', async ({ page }) => {
@@ -206,6 +216,7 @@ test('inspection: 8 and 12 second cues, +2 and DNF at the boundaries', async ({ 
 	await page.keyboard.press('KeyS');
 	await expect(label(page)).toHaveText(/^Done/);
 	await expect(time(page)).toHaveText('3.00+');
+	await page.clock.runFor(AFTER_STOP);
 
 	await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
 	await page.keyboard.down('Space');
@@ -244,6 +255,7 @@ test('touch: tap and hold the timer area', async ({ page }, info) => {
 	await pad.dispatchEvent('pointerdown', touch);
 	await pad.dispatchEvent('pointerup', touch);
 	await expect(time(page)).toHaveText('1.50');
+	await page.clock.runFor(AFTER_STOP);
 	await showSolves(page);
 	await expect(page.getByTestId('recent-solves')).toContainText('1.50');
 });
@@ -403,6 +415,7 @@ test('Alt shortcuts edit the last solve, and never the keypress that stops the t
 
 	const last = page.getByRole('group', { name: 'Last solve' });
 	await expect(last.getByRole('button', { name: 'DNF' })).toHaveAttribute('aria-pressed', 'false');
+	await page.clock.runFor(AFTER_STOP);
 	await page.keyboard.press('Alt+z');
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await showSolves(page);
@@ -755,6 +768,117 @@ test('phones: back during the inspection cancels it and stays on the timer', asy
 			return new URL(page.url()).pathname;
 		})
 		.toBe('/stats');
+});
+
+/** The middle of the timer, and beside it for another hand. */
+async function places(page: Page) {
+	const box = (await page.locator('[data-phase]').boundingBox())!;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	return [
+		{ x, y },
+		{ x: x + 80, y }
+	];
+}
+
+test('phones: back during a solve stops it and stays on the timer', async ({ page }, info) => {
+	test.skip(info.project.name === 'desktop-chromium', 'back is guarded on touch screens');
+	await page.goto('/stats');
+	await open(page, { inspection: false });
+	const touch = await hands(page);
+	const [middle] = await places(page);
+	const start = async () => {
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await touch(middle);
+		await page.clock.runFor(300);
+		await expect(label(page)).toHaveText('Release to start');
+		await touch();
+		await expect(label(page)).toHaveText('Solving');
+		await page.clock.runFor(2000);
+	};
+	await start();
+	await page.evaluate(() => history.back());
+	await expect(label(page)).toHaveText(/^Done/);
+	await expect(time(page)).toHaveText('2.00');
+	expect(new URL(page.url()).pathname).toBe('/');
+	await page.clock.runFor(AFTER_STOP);
+
+	// A solve that ends as usual leaves no extra entry behind.
+	await start();
+	await touch(middle);
+	await touch();
+	await expect(label(page)).toHaveText(/^Done/);
+	await page.waitForTimeout(300);
+	await page.evaluate(() => history.back());
+	await expect
+		.poll(async () => {
+			await page.clock.runFor(50).catch(() => {});
+			return new URL(page.url()).pathname;
+		})
+		.toBe('/stats');
+	// Both solves are there.
+	await expect(page.getByTestId('solve-list').locator('tbody tr')).toHaveCount(2);
+});
+
+for (const inspection of [true, false]) {
+	test(`phones: a stop with two hands is one stop (inspection ${inspection ? 'on' : 'off'})`, async ({
+		page
+	}, info) => {
+		test.skip(info.project.name === 'desktop-chromium', 'touch screens only');
+		await open(page, { inspection });
+		const touch = await hands(page);
+		const [left, right] = await places(page);
+		if (inspection) {
+			await touch(left);
+			await touch();
+			await expect(label(page)).toHaveText(/^Inspecting/);
+		}
+		await touch(left);
+		await page.clock.runFor(300);
+		await expect(label(page)).toHaveText('Release to start');
+		await touch();
+		await page.clock.runFor(2000);
+
+		await touch(left);
+		await page.clock.runFor(30);
+		await touch(left, right);
+		await page.clock.runFor(400);
+		await touch(left);
+		await touch();
+		await expect(label(page)).toHaveText(/^Done/);
+		await expect(time(page)).toHaveText('2.00');
+		// No inspection that runs out unseen.
+		await page.clock.runFor(18_000);
+		await expect(time(page)).toHaveText('2.00');
+
+		await expect(page.getByTestId('scramble')).toBeVisible({ timeout: 30_000 });
+		await touch(left);
+		await expect(label(page)).toHaveText(inspection ? /^Inspecting/ : 'Hold…');
+		await touch();
+	});
+}
+
+test('a DNF without a time stays one', async ({ page }) => {
+	await open(page);
+	await page.keyboard.press('Space');
+	await page.clock.runFor(17_050);
+	await expect(time(page)).toHaveText('DNF');
+	const last = page.getByRole('group', { name: 'Last solve' });
+	for (const name of ['+2', 'DNF']) {
+		await expect(last.getByRole('button', { name, exact: true })).toBeDisabled();
+	}
+	await page.clock.runFor(AFTER_STOP);
+	await page.keyboard.press('Alt+1');
+	await page.clock.runFor(100);
+	await expect(time(page)).toHaveText('DNF');
+});
+
+test('another tab shows a new solve without a reload', async ({ page, context }) => {
+	await open(page, { inspection: false });
+	const other = await context.newPage();
+	await other.goto('/stats');
+	await expect(other.getByRole('heading', { name: /in this session yet$/ })).toBeVisible();
+	await keyboardSolve(page, 2000);
+	await expect(other.getByTestId('solve-list').locator('tbody tr')).toHaveCount(1);
 });
 
 test('a hold taken over by a system gesture does not start the solve', async ({ page }) => {

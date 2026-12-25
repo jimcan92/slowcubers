@@ -92,6 +92,38 @@
 		'JetBrains Mono Variable', ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
 }
 
+/* The colours of success and so on are made for backgrounds: as text they are hard to read in many
+   themes, and gone in some (Lemonade). As text (text-success, pb-best) they are never lighter than
+   this in a light theme, nor darker in a dark one. The limits leave every colour with a contrast of
+   4.5 as it is; see theme-contrast.test.ts. */
+@theme inline {
+	--text-color-info: var(--ink-info, var(--color-info));
+	--text-color-success: var(--ink-success, var(--color-success));
+	--text-color-warning: var(--ink-warning, var(--color-warning));
+	--text-color-error: var(--ink-error, var(--color-error));
+}
+@supports (color: light-dark(oklch(from red min(l, 0.5) c h), red)) {
+	:root,
+	[data-theme] {
+		--ink-info: light-dark(
+			oklch(from var(--color-info) min(l, 0.535) c h),
+			oklch(from var(--color-info) max(l, 0.62) c h)
+		);
+		--ink-success: light-dark(
+			oklch(from var(--color-success) min(l, 0.535) c h),
+			oklch(from var(--color-success) max(l, 0.62) c h)
+		);
+		--ink-warning: light-dark(
+			oklch(from var(--color-warning) min(l, 0.535) c h),
+			oklch(from var(--color-warning) max(l, 0.62) c h)
+		);
+		--ink-error: light-dark(
+			oklch(from var(--color-error) min(l, 0.535) c h),
+			oklch(from var(--color-error) max(l, 0.62) c h)
+		);
+	}
+}
+
 @layer base {
 	:where(a, button, input, select, textarea, summary, [tabindex], [role='button']):focus-visible {
 		outline: 2px solid var(--color-primary);
@@ -138,12 +170,12 @@ button:not(:disabled),
 /* The best of a session: a PB of the event, or only a session best. The lines differ too, so it does
    not depend on colour. */
 @utility pb-best {
-	color: var(--color-success);
+	color: var(--ink-success, var(--color-success));
 	text-decoration: underline 2px;
 	text-underline-offset: 4px;
 }
 @utility session-best {
-	color: var(--color-info);
+	color: var(--ink-info, var(--color-info));
 	text-decoration: underline dotted 2px;
 	text-underline-offset: 4px;
 }

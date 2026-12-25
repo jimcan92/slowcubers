@@ -22,6 +22,7 @@
 	import { ui } from '#lib/states/ui.svelte.ts';
 	import type { Penalty, Phase, SolveResult } from '#lib/timer/machine.ts';
 	import { averageOf, best, formatResult, formatSolve, mean, resultOf } from '#lib/timer/stats.ts';
+	import { BackGuard } from '#lib/utils/back-guard.ts';
 
 	/** A phone on its side, as on the timer page. Matches the CSS in TimerPad. */
 	const sideways = new MediaQuery(
@@ -82,8 +83,14 @@
 	/** What is being solved, from the hold on: going back in the browser may change the pick. */
 	let solving = $state.raw({ caseId: '', scramble: '' });
 
+	const guard = new BackGuard(
+		() => touch,
+		() => pad?.back()
+	);
+
 	function onphase(p: Phase) {
 		phase = p;
+		guard.onphase(p);
 		ui.focus = p === 'holding' || p === 'ready' || p === 'running';
 		if (p === 'holding') solving = { caseId: cases.caseId!, scramble: cases.scramble };
 		if (p === 'running') cases.prepare();
@@ -186,7 +193,13 @@
 
 <svelte:window
 	{onkeydown}
-	onpointerdowncapture={() => (pointer = true)}
+	onpopstate={guard.onpopstate}
+	onpointerup={guard.onpointerup}
+	onpointercancel={guard.onpointercancel}
+	onpointerdowncapture={() => {
+		pointer = true;
+		guard.onpointerdown();
+	}}
 	onclickcapture={(e) => (e.target as HTMLElement).closest('button, a, summary') && releaseFocus(e)}
 	onchange={releaseFocus}
 />

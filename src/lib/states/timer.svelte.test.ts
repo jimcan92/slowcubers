@@ -44,6 +44,91 @@ describe('TimerState', () => {
 		expect(t.solves).toHaveLength(2);
 	});
 
+	describe('two tabs', () => {
+		const five = { timeMs: 5000, penalty: 'none', inspectionMs: null } as const;
+
+		it('sees what the other one did, once asked to', async () => {
+			const [a, b] = [await started('tabs'), await started('tabs')];
+			const { clientId } = await a.addSolve(five, 'R');
+			await vi.waitFor(() => expect(b.stale).toBe(true));
+			// Nothing changes by itself: a solve may be running.
+			expect(b.solves).toEqual([]);
+			await b.refresh();
+			expect(b.stale).toBe(false);
+			expect(b.solves.map((s) => s.clientId)).toEqual([clientId]);
+			expect(a.stale).toBe(false);
+
+			await b.remove(clientId);
+			await vi.waitFor(() => expect(a.stale).toBe(true));
+			await a.refresh();
+			expect(a.solves).toEqual([]);
+
+			await a.newSession('Two');
+			await vi.waitFor(() => expect(b.stale).toBe(true));
+			await b.refresh();
+			expect(b.sessions.map((s) => s.name)).toEqual(['Session 1', 'Two']);
+			expect(b.sessionId).toBe('333:default');
+		});
+
+		it('of another account do not matter', async () => {
+			const [a, b] = [make('mine'), make('theirs')];
+			await Promise.all([a.setAccount(null), b.setAccount('b')]);
+			await a.addSolve(five, 'R');
+			await new Promise((r) => setTimeout(r, 50));
+			expect(b.stale).toBe(false);
+			b['sync']?.stop();
+		});
+
+		/** A state whose database is at hand, with one solve. */
+		async function withDb() {
+			const db = new SlowCubersDb(`state-${++n}`);
+			const t = new TimerState(() => db);
+			await t.setAccount(null);
+			await t.addSolve(five, 'R');
+			return { db, t };
+		}
+
+		it('a solve saved while a refresh reads is not lost', async () => {
+			const { db, t } = await withDb();
+			const where = db.solves.where.bind(db.solves);
+			// Between the read of the solves and showing them.
+			vi.spyOn(db.solves, 'where').mockImplementationOnce(((index: string) => {
+				const query = where(index);
+				const between = query.between.bind(query);
+				query.between = (...range) => {
+					const all = between(...range);
+					const filter = all.filter.bind(all);
+					all.filter = (keep: Parameters<typeof filter>[0]) => {
+						const kept = filter(keep);
+						const toArray = kept.toArray.bind(kept);
+						kept.toArray = (async () => {
+							const read = await toArray();
+							await t.addSolve(five, 'U');
+							return read;
+						}) as never;
+						return kept;
+					};
+					return all;
+				};
+				return query;
+			}) as never);
+			await t.refresh();
+			expect(t.solves.map((s) => s.scramble)).toEqual(['R', 'U']);
+		});
+
+		it('a solve that a refresh reads while it is being saved shows once', async () => {
+			const { db, t } = await withDb();
+			const put = db.solves.put.bind(db.solves);
+			vi.spyOn(db.solves, 'put').mockImplementationOnce((async (solve: never) => {
+				const key = await put(solve);
+				await t.refresh();
+				return key;
+			}) as never);
+			await t.addSolve(five, 'U');
+			expect(t.solves.map((s) => s.scramble)).toEqual(['R', 'U']);
+		});
+	});
+
 	it('switches events and sessions and remembers them', async () => {
 		const t = await started();
 		await t.selectEvent('222');

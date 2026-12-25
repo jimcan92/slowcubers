@@ -111,6 +111,8 @@ export class TimerState {
 	finished = $state(0);
 	/** Server sync state; `off` when logged out. */
 	syncStatus = $state<SyncStatus | 'off'>('off');
+	/** Another tab changed the solves of this account: `refresh()` shows them (see +layout.svelte). */
+	stale = $state(false);
 
 	readonly results = $derived(this.solves.map(resultOf));
 	readonly stats = $derived(sessionStats(this.results));
@@ -152,6 +154,10 @@ export class TimerState {
 
 	private account: Account | undefined;
 	private sync: SyncScheduler | undefined;
+	/** To the other tabs: whose solves or sessions changed. */
+	private tabs: BroadcastChannel | undefined;
+	/** Changes of the lists on screen, to notice those made while reading. */
+	private edits = 0;
 	/** Where each solve was deleted: Undo may come after a switch to another account. */
 	// Never shown, so it needs no reactivity.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -169,6 +175,8 @@ export class TimerState {
 	 */
 	async setAccount(userId: string | null): Promise<void> {
 		if (this.account?.userId === userId) return this.account.loading;
+		this.listen();
+		this.stale = false;
 		this.sync?.stop();
 		this.sync = undefined;
 		this.syncStatus = 'off';
@@ -234,20 +242,46 @@ export class TimerState {
 			fetch: this.syncFetch,
 			storage: localStorage,
 			onStatus: (s) => (this.syncStatus = s),
-			onChange: () => this.reload()
+			onChange: () => {
+				// The tabs share the place up to which was pulled, so the others never get these.
+				this.tellTabs();
+				return this.reload();
+			}
 		});
 		this.syncStatus = client.status;
 		this.sync = new SyncScheduler(client);
 		this.sync.start();
 	}
 
+	/** Not in the constructor: that also runs on the server. */
+	private listen() {
+		if (this.tabs || typeof BroadcastChannel === 'undefined') return;
+		this.tabs = new BroadcastChannel('slowcubers:solves');
+		this.tabs.onmessage = (e: MessageEvent<string | null>) => {
+			if (this.account?.userId === e.data) this.stale = true;
+		};
+	}
+
+	private tellTabs() {
+		this.tabs?.postMessage(this.current.userId);
+	}
+
+	/** Show what another tab changed. */
+	async refresh() {
+		this.stale = false;
+		await this.current.loading;
+		await this.reload();
+	}
+
 	/** Re-read sessions and solves, unless the user went elsewhere meanwhile. */
-	private async reload() {
-		const { current: account, eventId, sessionId } = this;
+	private async reload(): Promise<void> {
+		const { current: account, eventId, sessionId, edits } = this;
 		const sessions = await listSessions(account.db, eventId);
 		const solves = await listSolves(account.db, eventId, sessionId);
 		if (account !== this.account || eventId !== this.eventId || sessionId !== this.sessionId)
 			return;
+		// A solve saved here while reading may be missing in what was read.
+		if (edits !== this.edits) return this.reload();
 		this.sessions = sessions;
 		this.solves = solves;
 		void this.loadOthers();
@@ -274,6 +308,7 @@ export class TimerState {
 
 	/** Show a saved change of one solve, whichever session it is in. */
 	private patch(clientId: string, change: (list: StoredSolve[]) => StoredSolve[]) {
+		this.edits++;
 		if (this.solves.some((s) => s.clientId === clientId)) {
 			this.solves = change(this.solves);
 			return;
@@ -284,6 +319,7 @@ export class TimerState {
 	}
 
 	private changed() {
+		this.tellTabs();
 		this.sync?.schedule();
 	}
 
@@ -335,6 +371,7 @@ export class TimerState {
 		const account = this.current;
 		const s = await createSession(account.db, this.eventId, name);
 		if (account !== this.account) return;
+		this.tellTabs();
 		this.sessions = [...this.sessions, s];
 		await this.selectSession(s.id);
 	}
@@ -343,7 +380,9 @@ export class TimerState {
 		const account = this.current;
 		await renameSession(account.db, id, name);
 		const sessions = await listSessions(account.db, this.eventId);
-		if (account === this.account) this.sessions = sessions;
+		if (account !== this.account) return;
+		this.tellTabs();
+		this.sessions = sessions;
 	}
 
 	async addSolve(result: SolveResult, scramble: string, source: StoredSolve['source'] = 'timer') {
@@ -364,7 +403,10 @@ export class TimerState {
 			await account.loading.catch(() => {});
 			if (account === this.account) await this.reload();
 		} else if (account === this.account && sessionId === this.sessionId) {
-			this.solves = [...this.solves, solve];
+			this.edits++;
+			// A reload may have read it already.
+			if (!this.solves.some((s) => s.clientId === solve.clientId))
+				this.solves = [...this.solves, solve];
 		} else if (account === this.account && eventId === this.eventId) {
 			// Another session was opened while this was saving.
 			void this.loadOthers();
