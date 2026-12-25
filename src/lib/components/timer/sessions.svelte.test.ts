@@ -18,6 +18,9 @@ const toast = () => toasts.items.at(-1);
 
 let n = 0;
 beforeEach(async () => {
+	// Solves and sessions made within one millisecond have no order.
+	let ms = Date.now();
+	vi.spyOn(Date, 'now').mockImplementation(() => ++ms);
 	localStorage.clear();
 	toasts.items = [];
 	// The components use the one timer of the app: give it an empty database each time.
@@ -28,7 +31,10 @@ beforeEach(async () => {
 	await timer.addSolve(five, 'A');
 	await timer.addSolve(five, 'B');
 });
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+});
 
 /** The panel, with the dialog of session "Two", which has one solve, open. */
 async function editTwo() {
