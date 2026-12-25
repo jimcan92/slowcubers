@@ -120,6 +120,10 @@ for (const size of SIZES) {
 			return upright ? box.height > box.width : box.width > box.height;
 		};
 		await last.getByRole('button', { name: 'Delete' }).tap();
+		await expect(page.getByRole('dialog', { name: 'Delete this solve?' })).toBeVisible();
+		await page.waitForTimeout(400);
+		expect(await lies('dialog[open] .modal-box')).toBe(true);
+		await page.getByRole('button', { name: 'Delete solve', exact: true }).tap();
 		await expect(page.getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
 		expect(await lies('.toast .alert')).toBe(true);
 		await page.getByTestId('scramble').tap();
@@ -202,6 +206,7 @@ for (const size of SIZES.slice(0, 2)) {
 		// A deleted solve can come back: the dialog does not stay over the Undo.
 		await rows.first().tap();
 		await details.getByRole('button', { name: 'Delete' }).tap();
+		await page.getByRole('button', { name: 'Delete solve', exact: true }).tap();
 		await expect(dialog).toBeHidden();
 		await page.getByRole('button', { name: 'Undo' }).tap();
 		await button.tap();

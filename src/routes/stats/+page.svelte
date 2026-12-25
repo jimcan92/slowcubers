@@ -3,16 +3,16 @@
 	import { resolve } from '$app/paths';
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
-	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
+	import DeleteSolveDialog from '#lib/components/timer/DeleteSolveDialog.svelte';
 	import EditSolveDialog from '#lib/components/timer/EditSolveDialog.svelte';
 	import EventPicker from '#lib/components/timer/EventPicker.svelte';
 	import PbChart from '#lib/components/timer/PbChart.svelte';
 	import SessionPicker, { ALL } from '#lib/components/timer/SessionPicker.svelte';
 	import SolveDialog from '#lib/components/timer/SolveDialog.svelte';
 	import TrendChart from '#lib/components/timer/TrendChart.svelte';
-	import { deleteSolve } from '#lib/states/solve-actions.ts';
+	import { askDeleteSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
@@ -27,8 +27,6 @@
 	/** Only a view: the timer stays in its session. */
 	let all = $state(false);
 	let editing = $state<StoredSolve>();
-	let deleting = $state<StoredSolve>();
-	let confirmOpen = $state(false);
 
 	const fm = $derived(timer.eventId === '333fm');
 	const fmt = (r: Result | undefined) => formatFor(timer.eventId, r);
@@ -245,10 +243,7 @@
 												<button
 													type="button"
 													class="btn btn-ghost btn-xs"
-													onclick={() => {
-														deleting = s;
-														confirmOpen = true;
-													}}
+													onclick={() => askDeleteSolve(s)}
 												>
 													Delete<span class="sr-only"> solve {n}</span>
 												</button>
@@ -288,12 +283,4 @@
 
 <SolveDialog bind:id={ui.solve} {solves} />
 <EditSolveDialog bind:solve={editing} {fm} onsave={save} />
-<ConfirmDialog
-	bind:open={confirmOpen}
-	title="Delete this solve?"
-	message={deleting
-		? `${formatSolve(timer.eventId, deleting)} will be removed from ${all ? 'its' : 'this'} session.`
-		: ''}
-	confirmLabel="Delete solve"
-	onconfirm={() => deleting && deleteSolve(deleting.clientId)}
-/>
+<DeleteSolveDialog />

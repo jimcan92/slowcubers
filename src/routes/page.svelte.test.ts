@@ -57,6 +57,33 @@ afterEach(async () => {
 	for (const s of timer.solves) await timer.remove(s.clientId);
 });
 
+describe('deleting the last solve', () => {
+	const asking = () => screen.queryByRole('dialog', { name: 'Delete this solve?' });
+	const press = {
+		'the button': () => user.click(item('Delete')),
+		'Alt+Z': async () => {
+			fireEvent.keyDown(window, { code: 'KeyZ', key: 'z', altKey: true });
+			await tick();
+		}
+	};
+
+	it.each(Object.entries(press))('asks first, with %s', async (_, ask) => {
+		await timer.addSolve({ timeMs: 10_000, penalty: 'none', inspectionMs: null }, 'R');
+		await tick();
+		await ask();
+		expect(text(asking()!)).toContain('10.00 will be removed');
+		await user.click(item('Cancel'));
+		expect(asking()).toBeNull();
+		expect(timer.solves).toHaveLength(1);
+
+		await ask();
+		await user.click(item('Delete solve'));
+		await vi.waitFor(() => expect(timer.solves).toHaveLength(0));
+		expect(asking()).toBeNull();
+		expect(toasts.items.at(-1)?.action?.label).toBe('Undo');
+	});
+});
+
 describe('the scramble of the timer', () => {
 	it('goes back through the skipped ones, however they were skipped', async () => {
 		expect(item('Previous scramble').disabled).toBe(true);
@@ -242,6 +269,7 @@ describe('typing times', () => {
 		await user.click(last().getByRole('button', { name: '+2' }));
 		await vi.waitFor(() => expect(typed()).toBe('12.00+'));
 		await user.click(last().getByRole('button', { name: 'Delete' }));
+		await user.click(screen.getByRole('button', { name: 'Delete solve' }));
 		await vi.waitFor(() => expect(typed()).toBe(''));
 		expect(timer.solves).toHaveLength(1);
 	});

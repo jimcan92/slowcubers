@@ -95,6 +95,7 @@ describe('/two-hand', () => {
 		await user.click(last.getByRole('button', { name: '+2' }));
 		await vi.waitFor(() => expect(timer.last?.penalty).toBe('plus2'));
 		await user.click(last.getByRole('button', { name: 'Delete' }));
+		await user.click(screen.getByRole('button', { name: 'Delete solve' }));
 		await vi.waitFor(() => expect(timer.solves).toHaveLength(0));
 		expect(toasts.items.at(-1)?.action?.label).toBe('Undo');
 	});
@@ -172,6 +173,10 @@ describe('/two-hand', () => {
 			await open();
 			await user.click(screen.getByRole('button', { name: /^Solve 1:/ }));
 			await user.click(within(dialog('Solve 1')!).getByRole('button', { name: 'Delete' }));
+			await user.click(screen.getByRole('button', { name: 'Cancel' }));
+			expect(dialog('Solve 1')).not.toBeNull();
+			await user.click(within(dialog('Solve 1')!).getByRole('button', { name: 'Delete' }));
+			await user.click(screen.getByRole('button', { name: 'Delete solve' }));
 			await vi.waitFor(() => expect(toasts.items.at(-1)?.action?.label).toBe('Undo'));
 			await vi.waitFor(() => expect(dialog()).toBeNull());
 			// Open again while that toast is still there.

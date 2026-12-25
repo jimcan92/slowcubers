@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import Modal from '#lib/components/Modal.svelte';
-	import { copyText, deleteSolve, moveSolve } from '#lib/states/solve-actions.ts';
+	import { askDeleteSolve, copyText, moveSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import type { StoredSolve } from '#lib/timer/db.ts';
 	import { solveText } from '#lib/timer/share.ts';
@@ -66,11 +66,7 @@
 				{solve}
 				label="This solve"
 				onpenalty={(p) => timer.setPenalty(solve.clientId, p)}
-				ondelete={() => {
-					const target = solve.clientId;
-					id = undefined;
-					deleteSolve(target);
-				}}
+				ondelete={() => askDeleteSolve(solve, () => (id = undefined))}
 			/>
 			{#if solve.scramble}
 				<button

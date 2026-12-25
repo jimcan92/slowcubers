@@ -1,9 +1,23 @@
 import type { StoredSession, StoredSolve } from '#lib/timer/db.ts';
 import { exportName } from '#lib/timer/export.ts';
+import { formatSolve } from '#lib/timer/stats.ts';
 import { timer, UNDO_MS, type Undo } from './timer.svelte.ts';
 import { toasts } from './toast.svelte.ts';
+import { ui } from './ui.svelte.ts';
 
-export async function deleteSolve(clientId: string) {
+/** Asks first, in DeleteSolveDialog. `before` runs once the answer is yes. */
+export function askDeleteSolve(solve: StoredSolve, before?: () => void) {
+	ui.deleting = {
+		open: true,
+		text: `${formatSolve(solve.eventId, solve)} will be removed from its session.`,
+		run: () => {
+			before?.();
+			void deleteSolve(solve.clientId);
+		}
+	};
+}
+
+async function deleteSolve(clientId: string) {
 	await timer.remove(clientId);
 	toasts.show('Solve deleted', {
 		action: { label: 'Undo', run: () => timer.restore(clientId) },

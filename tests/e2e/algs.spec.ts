@@ -214,6 +214,7 @@ test('the last solve can be changed, deleted and brought back', async ({ page })
 	await lastSolve(page).getByRole('button', { name: '+2' }).click();
 	await expect(page.getByTestId('time')).toHaveText(/\+$/);
 	await lastSolve(page).getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('button', { name: 'Delete solve', exact: true }).click();
 	await expect(stat(page, 'Count')).toContainText('0');
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(stat(page, 'Count')).toContainText('1');

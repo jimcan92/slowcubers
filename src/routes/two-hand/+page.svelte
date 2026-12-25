@@ -11,7 +11,7 @@
 	import SessionPanel from '#lib/components/timer/SessionPanel.svelte';
 	import TimerDialogs from '#lib/components/timer/TimerDialogs.svelte';
 	import TwoHandPad from '#lib/components/timer/TwoHandPad.svelte';
-	import { deleteSolve } from '#lib/states/solve-actions.ts';
+	import { askDeleteSolve } from '#lib/states/solve-actions.ts';
 	import { Solving } from '#lib/states/solving.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
@@ -173,7 +173,7 @@
 						<LastSolveActions
 							solve={timer.last}
 							onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
-							ondelete={() => deleteSolve(timer.last!.clientId)}
+							ondelete={() => askDeleteSolve(timer.last!)}
 						/>
 					{/if}
 				</div>

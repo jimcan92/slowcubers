@@ -86,6 +86,7 @@ test('a solve can be penalised and deleted from its details', async ({ page }) =
 	await solve.getByRole('button', { name: '+2' }).click();
 	await expect(solve.getByTestId('solve-time')).toHaveText('16.00+');
 	await solve.getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('button', { name: 'Delete solve', exact: true }).click();
 	await expect(solve).toBeHidden();
 	await expect(page.getByTestId('recent-solves').locator('li')).toHaveCount(4);
 });
