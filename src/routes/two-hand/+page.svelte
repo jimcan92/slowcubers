@@ -6,6 +6,7 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goBack } from '#lib/components/page-bar.ts';
+	import EventPicker from '#lib/components/timer/EventPicker.svelte';
 	import LastSolveActions from '#lib/components/timer/LastSolveActions.svelte';
 	import ScrambleBox from '#lib/components/timer/ScrambleBox.svelte';
 	import SessionPanel from '#lib/components/timer/SessionPanel.svelte';
@@ -79,6 +80,10 @@
 />
 <svelte:document {onfullscreenchange} />
 
+{#snippet event()}
+	<EventPicker value={timer.eventId} onchange={(id) => timer.selectEvent(id)} />
+{/snippet}
+
 {#snippet average(label: string, key: 'ao5' | 'ao12')}
 	{@const record = newestMark(timer.stats, timer.pbs, key)}
 	<div class="flex items-baseline gap-1.5">
@@ -110,6 +115,7 @@
 			<p class="text-balance">
 				Fewest moves has no time to measure, so the two-hand timer does not work for it.
 			</p>
+			{@render event()}
 			<a
 				bind:this={close}
 				href={resolve('/')}
@@ -134,6 +140,7 @@
 			onsolve={(r) => solving.save(r)}
 		>
 			{#snippet top()}
+				{@render event()}
 				<ScrambleBox
 					eventId={timer.eventId}
 					scramble={solving.scramble}
