@@ -4,6 +4,7 @@ import {
 	SHARED_DB,
 	SlowCubersDb,
 	defaultSessionId,
+	showSessions,
 	type StoredSession,
 	type StoredSolve
 } from './db.ts';
@@ -97,7 +98,10 @@ export async function claimSolves(
 		await Dexie.waitFor(
 			member.transaction('rw', member.solves, member.sessions, async () => {
 				await addMissing(member.sessions, [...sessions.values()], (s) => s.id);
-				await addMissing(member.solves, solves, (s) => s.clientId);
+				const added = await addMissing(member.solves, solves, (s) => s.clientId);
+				await showSessions(member, [
+					...new Set(added.filter((s) => !s.deleted).map((s) => s.sessionId))
+				]);
 			})
 		);
 
@@ -124,4 +128,5 @@ async function addMissing<T extends { guest?: true }>(
 			return copy;
 		})
 	);
+	return missing;
 }

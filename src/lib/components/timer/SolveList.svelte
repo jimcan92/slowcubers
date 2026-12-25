@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 	import type { StoredSolve } from '#lib/timer/db.ts';
 	import {
 		formatFor,
@@ -78,10 +79,15 @@
 					grid,
 					'min-h-9 cursor-pointer rounded-field font-mono text-sm tabular-nums hover:bg-base-300'
 				]}
-				aria-label="Solve {index + 1}: {formatSolve(eventId, solve)}{recordText(index)}"
+				aria-label="Solve {index + 1}: {formatSolve(eventId, solve)}{recordText(
+					index
+				)}{solve.comment ? ', has a comment' : ''}"
 				onclick={() => onpick(solve)}
 			>
-				<span class="text-left text-xs text-base-content/70">{index + 1}</span>
+				<span class="flex items-center gap-0.5 text-xs text-base-content/70">
+					{index + 1}
+					{#if solve.comment}<MessageSquareIcon class="size-3 shrink-0" aria-hidden="true" />{/if}
+				</span>
 				{@render cell('single', index, formatSolve(eventId, solve))}
 				{@render cell('ao5', index, formatFor(eventId, stats.series.ao5[index]))}
 				{@render cell('ao12', index, formatFor(eventId, stats.series.ao12[index]))}

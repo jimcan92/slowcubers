@@ -24,7 +24,6 @@
 		value={timer.sessionId}
 		onselect={(id) => timer.selectSession(id)}
 		oncreate={(name) => timer.newSession(name)}
-		onrename={(id, name) => timer.renameSession(id, name)}
 	/>
 	<StatTable stats={timer.stats} pbs={timer.pbs} eventId={timer.eventId} onpick={pickStat} />
 	<div class={['flex flex-col border-t border-base-300 pt-3', scroll && 'min-h-40 flex-1']}>

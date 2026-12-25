@@ -1,15 +1,22 @@
 import {
+	cleanComment,
+	clearSession,
 	createSession,
 	defaultSessionId,
+	deleteSession,
 	deleteSolve,
 	ensureDefaultSession,
 	listOtherSolves,
 	listSessions,
 	listSolves,
+	mergeSession,
 	migrateLegacy,
+	moveSolves,
 	renameSession,
 	restoreSolve,
+	restoreSolves,
 	saveSolve,
+	showSessions,
 	updateSolve,
 	type SlowCubersDb,
 	type StoredSession,
@@ -17,6 +24,7 @@ import {
 } from '#lib/timer/db.ts';
 import { SyncClient, SyncScheduler, type SyncStatus } from '#lib/sync/client.ts';
 import { claimSolves, openMemberDb, openSharedDb } from '#lib/timer/accounts.ts';
+import { csTimerFile } from '#lib/timer/export.ts';
 import { importSolves, type ParsedImport } from '#lib/timer/import.ts';
 import { isEventId, type EventId } from '#lib/timer/events.ts';
 import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
@@ -38,6 +46,8 @@ export interface TimerSettings {
 	preview: boolean;
 	/** Show a placeholder instead of the running time. */
 	hideTime: boolean;
+	/** Times come from another timer: a field to type them in takes the place of this one. */
+	typing: boolean;
 	/** Keep the screen on in the whole app, not only during a solve. */
 	keepAwake: boolean;
 	timerSize: Size;
@@ -56,6 +66,7 @@ export const DEFAULT_SETTINGS: TimerSettings = {
 	sound: true,
 	preview: true,
 	hideTime: false,
+	typing: false,
 	keepAwake: false,
 	timerSize: 'm',
 	scrambleSize: 'm',
@@ -73,12 +84,24 @@ export function readSettings(saved: Partial<TimerSettings>): TimerSettings {
 		sound: flag(saved.sound, d.sound),
 		preview: flag(saved.preview, d.preview),
 		hideTime: flag(saved.hideTime, d.hideTime),
+		typing: flag(saved.typing, d.typing),
 		keepAwake: flag(saved.keepAwake, d.keepAwake),
 		timerSize: size(saved.timerSize, d.timerSize),
 		scrambleSize: size(saved.scrambleSize, d.scrambleSize),
 		holdMs: HOLD_CHOICES.find((h) => h === saved.holdMs) ?? d.holdMs
 	};
 }
+
+/** How long Undo is offered after a change of many solves. */
+export const UNDO_MS = 10_000;
+/**
+ * A deleted session is sent after that: the server takes only so many new solves an hour, so a large
+ * one would need long to get back there.
+ */
+const AFTER_UNDO = UNDO_MS + 1000;
+
+/** Takes a change back, also after a switch to another account. */
+export type Undo = () => Promise<void>;
 
 const SETTINGS_KEY = 'slowcubers:timer-settings';
 const CURRENT_KEY = 'slowcubers:timer-current';
@@ -147,9 +170,14 @@ export class TimerState {
 		return this.others ? beaten : { pbs: [], session: [...beaten.pbs, ...beaten.session] };
 	});
 	/** Every session of the event together, in the order made. Only worked out where it is shown. */
-	readonly allSolves = $derived(
-		[...(this.others ?? []), ...this.solves].sort((a, b) => a.createdAt - b.createdAt)
-	);
+	readonly allSolves = $derived.by(() => {
+		// A solve that just moved may be in both lists until `others` is read again.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const here = new Set(this.solves.map((s) => s.clientId));
+		return [...(this.others ?? []).filter((s) => !here.has(s.clientId)), ...this.solves].sort(
+			(a, b) => a.createdAt - b.createdAt
+		);
+	});
 	readonly allStats = $derived(eventStats(this.allSolves));
 
 	private account: Account | undefined;
@@ -282,6 +310,9 @@ export class TimerState {
 			return;
 		// A solve saved here while reading may be missing in what was read.
 		if (edits !== this.edits) return this.reload();
+		// Another tab deleted it or merged it away: the newest one that is left.
+		if (sessions.length && !sessions.some((s) => s.id === sessionId))
+			return this.selectEvent(eventId, sessions.at(-1)?.id);
 		this.sessions = sessions;
 		this.solves = solves;
 		void this.loadOthers();
@@ -318,9 +349,9 @@ export class TimerState {
 		if (this.othersSettled !== this.othersRun) void this.loadOthers();
 	}
 
-	private changed() {
+	private changed(syncIn?: number) {
 		this.tellTabs();
-		this.sync?.schedule();
+		this.sync?.schedule(syncIn);
 	}
 
 	/**
@@ -385,6 +416,80 @@ export class TimerState {
 		this.sessions = sessions;
 	}
 
+	/** Deletes the solves of the session. */
+	async clearSession(id: string): Promise<Undo> {
+		const { current: account, eventId } = this;
+		const ids = await clearSession(account.db, { id, eventId });
+		await this.showBulk(account, eventId, id, id, AFTER_UNDO);
+		return this.undo(account, eventId, id, id, (db) => restoreSolves(db, ids));
+	}
+
+	/** Deletes the session with its solves, then opens the newest other one. */
+	async deleteSession(id: string): Promise<Undo> {
+		const { current: account, eventId } = this;
+		const next = this.sessions.findLast((s) => s.id !== id)?.id ?? defaultSessionId(eventId);
+		const ids = await deleteSession(account.db, { id, eventId });
+		await this.showBulk(account, eventId, id, next, AFTER_UNDO);
+		return this.undo(
+			account,
+			eventId,
+			id,
+			next,
+			async (db) => (await restoreSolves(db, ids)) + (await showSessions(db, [id]))
+		);
+	}
+
+	/** Moves all solves to session `into` and opens that. The default session stays, empty. */
+	async mergeSession(id: string, into: string): Promise<Undo> {
+		const { current: account, eventId } = this;
+		const ids = await mergeSession(account.db, { id, eventId }, into);
+		await this.showBulk(account, eventId, id, into);
+		return this.undo(account, eventId, id, into, (db) => moveSolves(db, ids, into, id));
+	}
+
+	/** Moves one solve; the open session stays open. */
+	async moveSolve({ clientId, sessionId: from }: StoredSolve, to: string): Promise<Undo> {
+		const { current: account, eventId, sessionId: open } = this;
+		await moveSolves(account.db, [clientId], from, to);
+		await this.showBulk(account, eventId, open, open);
+		return this.undo(account, eventId, open, open, (db) => moveSolves(db, [clientId], to, from));
+	}
+
+	/** Shows a change of many solves; who is in session `from` goes to `to`. */
+	private async showBulk(
+		account: Account,
+		eventId: EventId,
+		from: string,
+		to: string,
+		syncIn?: number
+	) {
+		if (account !== this.account) return;
+		this.edits++;
+		if (from !== to && eventId === this.eventId && from === this.sessionId)
+			await this.selectEvent(eventId, to);
+		else await this.reload();
+		if (account === this.account) this.changed(syncIn);
+	}
+
+	/** `back` returns how much it found to restore. */
+	private undo(
+		account: Account,
+		eventId: EventId,
+		from: string,
+		to: string,
+		back: (db: SlowCubersDb) => Promise<number>
+	): Undo {
+		return async () => {
+			const now = this.current;
+			// Not there any more: a login moved it to the member's database.
+			if (!(await back(account.db)) && now !== account) {
+				await now.loading;
+				await back(now.db);
+			}
+			await this.showBulk(now, eventId, to, from);
+		};
+	}
+
 	async addSolve(result: SolveResult, scramble: string, source: StoredSolve['source'] = 'timer') {
 		const { current: account, eventId, sessionId, loaded } = this;
 		if (!loaded) await ensureDefaultSession(account.db, eventId);
@@ -432,6 +537,11 @@ export class TimerState {
 		await this.update(clientId, { timeMs: Math.round(timeMs), source: 'manual' });
 	}
 
+	/** An empty text removes it. */
+	async setComment(clientId: string, text: string) {
+		await this.update(clientId, { comment: cleanComment(text) });
+	}
+
 	/** Add solves from a csTimer or Twisty Timer export, then show where they went. */
 	async importFile(parsed: ParsedImport) {
 		const account = this.current;
@@ -448,6 +558,26 @@ export class TimerState {
 		return result;
 	}
 
+	/** Every solve of the current account as a csTimer file, and how many those are. */
+	async exportFile(): Promise<{ text: string; count: number }> {
+		const account = this.current;
+		const { db, loading } = account;
+		// A login moves solves to another database meanwhile.
+		await loading.catch(() => {});
+		const [solves, sessions] = await db.transaction('r', db.solves, db.sessions, () =>
+			Promise.all([db.solves.toArray(), db.sessions.toArray()])
+		);
+		if (account !== this.account) return this.exportFile();
+		const shown = solves.filter((s) => !s.deleted && db.shows(s) && isEventId(s.eventId));
+		return {
+			text: csTimerFile(
+				shown,
+				sessions.filter((s) => db.shows(s))
+			),
+			count: shown.length
+		};
+	}
+
 	async remove(clientId: string) {
 		const account = this.current;
 		this.deletedIn.set(clientId, account);
@@ -461,8 +591,7 @@ export class TimerState {
 		const account = this.current;
 		const { db } = this.deletedIn.get(clientId) ?? account;
 		// Not there any more: a login moved it to the member's database.
-		if (!(await updateSolve(db, clientId, { deleted: false })))
-			await restoreSolve(account.db, clientId);
+		if (!(await restoreSolve(db, clientId))) await restoreSolve(account.db, clientId);
 		if (account !== this.account) return;
 		await this.reload();
 		this.changed();

@@ -1,11 +1,12 @@
 <script lang="ts">
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import Modal from '#lib/components/Modal.svelte';
-	import { copyText, deleteSolve } from '#lib/states/solve-actions.ts';
+	import { copyText, deleteSolve, moveSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import type { StoredSolve } from '#lib/timer/db.ts';
 	import { solveText } from '#lib/timer/share.ts';
 	import { formatSolve } from '#lib/timer/stats.ts';
+	import CommentField from './CommentField.svelte';
 	import LastSolveActions from './LastSolveActions.svelte';
 	import Moves from './Moves.svelte';
 	import ScrambleModal from './ScrambleModal.svelte';
@@ -20,12 +21,31 @@
 		solves?: StoredSolve[];
 	} = $props();
 
+	const uid = $props.id();
 	let zoomed = $state(false);
 
 	// Read live, so a penalty change shows at once.
 	const index = $derived(id ? solves.findIndex((s) => s.clientId === id) : -1);
 	const solve = $derived(solves[index]);
 	const SOURCE = { manual: 'Typed in', import: 'Imported', offline: 'Offline', timer: '' };
+
+	const elsewhere = $derived(timer.sessions.filter((s) => s.id !== solve?.sessionId));
+	let target = $state('');
+	$effect(() => {
+		// Nothing chosen for the last solve counts for this one.
+		void id;
+		target = '';
+	});
+
+	function move(e: SubmitEvent) {
+		e.preventDefault();
+		const to = elsewhere.find((s) => s.id === target);
+		if (!solve || !to) return;
+		const moved = solve;
+		// Undo is in a toast, which an open dialog covers.
+		id = undefined;
+		void moveSolve(moved, to);
+	}
 
 	const when = (t: number) =>
 		new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -67,6 +87,21 @@
 					scramble={solve.scramble}
 					onclick={() => (zoomed = true)}
 				/>
+			{/if}
+			{#key solve.clientId}
+				<CommentField {solve} />
+			{/key}
+			{#if elsewhere.length}
+				<form class="fieldset" onsubmit={move}>
+					<label class="fieldset-legend" for="{uid}-move">Move to session</label>
+					<div class="flex gap-2">
+						<select id="{uid}-move" class="select min-w-0 flex-1" bind:value={target} required>
+							<option value="" disabled>Choose a session</option>
+							{#each elsewhere as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+						</select>
+						<button type="submit" class="btn">Move</button>
+					</div>
+				</form>
 			{/if}
 		</div>
 	{/if}

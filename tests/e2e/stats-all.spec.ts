@@ -44,7 +44,7 @@ test('Stats shows all sessions together, and the timer stays in its session', as
 	const rows = page.getByTestId('solve-list').locator('tbody tr');
 	await expect(rows).toHaveCount(1);
 	await expect(page.locator('[data-stat="Count"]')).toContainText('1');
-	await expect(page.getByRole('button', { name: 'Rename session' })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Edit session' })).toBeDisabled();
 
 	// The solve is in Session 1, while Two is the session of the timer.
 	await page.getByRole('button', { name: 'Edit solve 1', exact: true }).click();

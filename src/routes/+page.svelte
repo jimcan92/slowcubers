@@ -15,16 +15,18 @@
 	import SessionPicker from '#lib/components/timer/SessionPicker.svelte';
 	import TimerDialogs from '#lib/components/timer/TimerDialogs.svelte';
 	import TimerPad from '#lib/components/timer/TimerPad.svelte';
+	import TypedTime from '#lib/components/timer/TypedTime.svelte';
 	import TrendChart from '#lib/components/timer/TrendChart.svelte';
 	import { deleteSolve } from '#lib/states/solve-actions.ts';
+	import { Solving } from '#lib/states/solving.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { pwa } from '#lib/states/pwa.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
 	import { isManualEvent, usesInspection, type EventId } from '#lib/timer/events.ts';
-	import { getScramble, prefetchScramble } from '#lib/timer/scrambler.ts';
-	import type { Penalty, Phase, SolveResult } from '#lib/timer/machine.ts';
-	import { formatFor, formatSolve, newestMark, type StatKey } from '#lib/timer/stats.ts';
+	import { prefetchScramble } from '#lib/timer/scrambler.ts';
+	import type { Phase } from '#lib/timer/machine.ts';
+	import { formatFor, newestMark, type StatKey } from '#lib/timer/stats.ts';
 	import { BackGuard } from '#lib/utils/back-guard.ts';
 
 	const desktop = new MediaQuery('min-width: 1024px');
@@ -39,69 +41,25 @@
 	/** Phones show the solves in place of the timer, which stays mounted but must not react. */
 	const panelOnly = $derived(!desktop.current && ui.panel);
 
-	let scramble = $state('');
-	let scrambling = $state(false);
-	/** Scrambles skipped since the last solve, to go back to. */
-	let skipped = $state.raw<string[]>([]);
+	const solving = new Solving();
+	const { scramble, stoppedText, records } = $derived(solving);
 	let zoomed = $state(false);
 	let touch = $state(false);
-	let padSolveId = $state<string>();
-	let scrambleRun = 0;
 	let pad = $state<TimerPad>();
 	/** The last input was a mouse or touch, not the keyboard. */
 	let pointer = false;
 
 	const manual = $derived(isManualEvent(timer.eventId));
+	const typing = $derived(timer.settings.typing && !manual);
 	const drawing = $derived(timer.settings.preview && !manual);
 	/** Phones: a column beside the drawing, two by two beside a thumbnail, or a row without it. */
 	const statsLayout = $derived(
 		sideways.current || (drawing && low.current) ? 'square' : drawing ? 'column' : 'row'
 	);
-	const padSolve = $derived(
-		padSolveId && timer.last?.clientId === padSolveId ? timer.last : undefined
-	);
-	const stoppedText = $derived(padSolve && formatSolve(timer.eventId, padSolve));
-	/** Records the solve on the pad beat; undefined until it is saved and they are known. */
-	const records = $derived.by(() => {
-		if (!padSolveId || !timer.beaten) return undefined;
-		return padSolve ? timer.beaten : { pbs: [], session: [] };
-	});
 	/** Whether the newest solve set it, for the stats. */
 	const mark = (key: StatKey) =>
 		key === 'ao100' ? timer.ao100Mark : newestMark(timer.stats, timer.pbs, key);
 	const fmt = (r: Parameters<typeof formatFor>[1]) => formatFor(timer.eventId, r);
-
-	async function nextScramble() {
-		const run = ++scrambleRun;
-		const eventId = timer.eventId;
-		scramble = '';
-		scrambling = true;
-		try {
-			const s = await getScramble(eventId);
-			if (run === scrambleRun) scramble = s;
-		} catch {
-			if (run === scrambleRun)
-				toasts.show('Could not generate a scramble. Try again.', { kind: 'error' });
-		} finally {
-			if (run === scrambleRun) scrambling = false;
-		}
-	}
-
-	/** Another one instead of this one, which was not solved. */
-	function skipScramble() {
-		if (scramble) skipped = [...skipped, scramble];
-		void nextScramble();
-	}
-
-	function previousScramble() {
-		const before = skipped.at(-1);
-		if (!before) return;
-		// Drops the one that may still be on its way.
-		scrambleRun++;
-		scrambling = false;
-		scramble = before;
-		skipped = skipped.slice(0, -1);
-	}
 
 	const guard = new BackGuard(
 		() => touch,
@@ -110,27 +68,16 @@
 
 	function onphase(p: Phase) {
 		guard.onphase(p);
-		ui.focus = p === 'inspecting' || p === 'holding' || p === 'ready' || p === 'running';
-		// Make the next scramble while the user solves, so it shows as soon as they stop.
-		if (p === 'running') prefetchScramble(timer.eventId);
+		solving.onphase(p);
 	}
 
-	async function onsolve(result: SolveResult, source: 'timer' | 'manual' = 'timer') {
-		const used = scramble;
-		padSolveId = undefined;
-		// A solved scramble never comes back.
-		skipped = [];
-		nextScramble();
-		try {
-			const solve = await timer.addSolve(result, used, source);
-			padSolveId = solve.clientId;
-		} catch {
-			toasts.show('Could not save the solve in this browser.', { kind: 'error' });
-		}
-	}
+	// While typing, nobody sees the solve start (see onphase): make the next scramble right away.
+	$effect(() => {
+		if (typing && scramble) prefetchScramble(timer.eventId);
+	});
 
 	function onmanual(moves: number | null) {
-		onsolve(
+		void solving.save(
 			moves === null
 				? { timeMs: 0, penalty: 'dnf', inspectionMs: null }
 				: { timeMs: moves * 100, penalty: 'none', inspectionMs: null },
@@ -142,38 +89,14 @@
 		await timer.selectEvent(id);
 	}
 
-	// Whatever changed the event (the picker, an import): a new scramble, and no old result.
-	let scrambledFor = '';
-	$effect(() => {
-		if (!timer.loaded || timer.eventId === scrambledFor) return;
-		scrambledFor = timer.eventId;
-		padSolveId = undefined;
-		skipped = [];
-		void nextScramble();
-	});
-
 	// Turning a tablet mid-solve must not bring back a phone panel opened earlier.
 	$effect(() => {
 		if (desktop.current) ui.panel = false;
 	});
 
-	/** Alt shortcuts only, so a key slammed to stop the timer never edits a solve. */
 	function onkeydown(e: KeyboardEvent) {
 		pointer = false;
-		if (!e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.defaultPrevented) return;
-		if (panelOnly || ui.focus || !timer.loaded || document.querySelector('dialog[open]')) return;
-		if ((e.target as HTMLElement | null)?.closest?.('input, textarea')) return;
-		const penalty = (p: Penalty) => timer.last && void timer.setPenalty(timer.last.clientId, p);
-		const run: Record<string, () => unknown> = {
-			KeyN: () => !scrambling && skipScramble(),
-			Digit1: () => penalty('none'),
-			Digit2: () => penalty('plus2'),
-			Digit3: () => penalty('dnf'),
-			KeyZ: () => timer.last && deleteSolve(timer.last.clientId)
-		};
-		if (!run[e.code]) return;
-		e.preventDefault();
-		run[e.code]();
+		if (!panelOnly) solving.shortcut(e);
 	}
 
 	/** After a mouse or touch, give Space back to the timer instead of the clicked control. */
@@ -315,11 +238,11 @@
 						bind:zoomed
 						eventId={timer.eventId}
 						{scramble}
-						loading={scrambling}
+						loading={solving.loading}
 						size={timer.settings.scrambleSize}
-						hasPrevious={skipped.length > 0}
-						onnext={skipScramble}
-						onprevious={previousScramble}
+						hasPrevious={solving.hasPrevious}
+						onnext={solving.skip}
+						onprevious={solving.previous}
 					/>
 				</div>
 				{#if desktop.current}{@render settingsButton()}{/if}
@@ -330,6 +253,16 @@
 			{:else if manual}
 				<div class="grid flex-1 place-items-center">
 					<ManualEntry disabled={!scramble} onsubmit={onmanual} />
+				</div>
+			{:else if typing}
+				<div class="grid flex-1 place-items-center">
+					<TypedTime
+						disabled={!scramble}
+						{stoppedText}
+						{records}
+						onsave={(timeMs, penalty) =>
+							solving.save({ timeMs, penalty, inspectionMs: null }, 'manual')}
+					/>
 				</div>
 			{:else}
 				<TimerPad
@@ -344,7 +277,7 @@
 					{stoppedText}
 					{records}
 					{onphase}
-					onsolve={(r) => onsolve(r)}
+					onsolve={(r) => solving.save(r)}
 				/>
 			{/if}
 		</div>

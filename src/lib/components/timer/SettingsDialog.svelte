@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
+	import { resolve } from '$app/paths';
 	import DownloadIcon from '@lucide/svelte/icons/download';
+	import UploadIcon from '@lucide/svelte/icons/upload';
 	import InstallApp from '#lib/components/InstallApp.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import Modal from '#lib/components/Modal.svelte';
@@ -11,17 +14,23 @@
 		type Size,
 		type TimerSettings
 	} from '#lib/states/timer.svelte.ts';
+	import { exportSolves } from '#lib/states/solve-actions.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
+	import { goSidewaysOnTap } from '#lib/utils/sideways.ts';
 	import { canKeepAwake } from '#lib/utils/wake-lock.ts';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 
-	type Flag = 'inspection' | 'sound' | 'hideTime' | 'preview' | 'keepAwake';
+	/** The two-hand timer needs a touch screen, also when that is not the main input. */
+	const coarse = new MediaQuery('any-pointer: coarse', false);
+
+	type Flag = 'inspection' | 'sound' | 'hideTime' | 'preview' | 'typing' | 'keepAwake';
 	const FLAGS: { key: Flag; label: string }[] = [
 		{ key: 'inspection', label: 'WCA inspection (15 s)' },
 		{ key: 'sound', label: 'Sound cues' },
 		{ key: 'hideTime', label: 'Hide time while solving' },
 		{ key: 'preview', label: 'Show scramble drawing' },
+		{ key: 'typing', label: 'Type times instead of timing' },
 		...(canKeepAwake()
 			? [{ key: 'keepAwake' as const, label: 'Keep screen on (uses more battery)' }]
 			: [])
@@ -89,13 +98,42 @@
 				{/each}
 			</select>
 		</label>
+		{#if coarse.current}
+			<div class="flex items-center justify-between gap-4 py-3">
+				<div>
+					Two-hand timer
+					<p class="text-sm text-base-content/70">Lay the phone flat. Both hands start and stop.</p>
+				</div>
+				<a
+					href={resolve('/two-hand')}
+					class="btn btn-soft btn-sm"
+					aria-label="Open two-hand timer"
+					onclick={(e) => {
+						goSidewaysOnTap(e);
+						open = false;
+					}}
+				>
+					Open
+				</a>
+			</div>
+		{/if}
 		{@render sizes('timerSize', 'Timer size')}
 		{@render sizes('scrambleSize', 'Scramble size')}
 		<div class="flex items-center justify-between gap-4 py-3">
-			<span>csTimer or Twisty Timer solves</span>
-			<button type="button" class="btn btn-soft btn-sm" onclick={() => (ui.dialog = 'import')}>
-				<DownloadIcon class="size-4" aria-hidden="true" />Import
-			</button>
+			<div>
+				Solves
+				<p class="text-sm text-base-content/70">
+					Import from csTimer or Twisty Timer. Export all to a csTimer file.
+				</p>
+			</div>
+			<div class="flex shrink-0 gap-2 max-sm:flex-col">
+				<button type="button" class="btn btn-soft btn-sm" onclick={() => (ui.dialog = 'import')}>
+					<DownloadIcon class="size-4" aria-hidden="true" />Import
+				</button>
+				<button type="button" class="btn btn-soft btn-sm" onclick={exportSolves}>
+					<UploadIcon class="size-4" aria-hidden="true" />Export
+				</button>
+			</div>
 		</div>
 		{#if pwa.install}
 			<div class="py-3"><InstallApp /></div>

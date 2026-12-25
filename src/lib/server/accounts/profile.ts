@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { countryName } from '#lib/geo/countries.ts';
+import { initials } from '#lib/utils/initials.ts';
 import { schema, type Db } from '../db/index.ts';
 import { placeChain, publicPlaceLabel } from '../places.ts';
 import { currentPbs } from '../solves.ts';
@@ -54,16 +55,7 @@ async function publicWca(db: Db, userId: string, hidden: boolean): Promise<Publi
 	};
 }
 
-export function initials(name: string): string {
-	const parts = name.trim().split(/\s+/).filter(Boolean);
-	const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
-	return (
-		letters
-			.map((p) => Array.from(p)[0] ?? '')
-			.join('')
-			.toUpperCase() || '?'
-	);
-}
+export { initials };
 
 const HIDDEN = new Set(['banned', 'deleted']);
 

@@ -15,6 +15,7 @@
 		],
 		['School (optional)', 'School rankings', 'Only if you turn it on'],
 		['Solves and personal bests', 'Your timer history and the rankings', 'Ranked PBs only'],
+		['Comments on your solves (optional)', 'Your own notes, on all your devices', 'No'],
 		['Friends, requests and blocks', 'To show friends what you choose to share', 'No'],
 		['WCA ID (if you claim one)', 'Verified badge and official results', 'Yes, unless you hide it'],
 		['Hashed IP address and browser type', 'Security and abuse prevention', 'No']

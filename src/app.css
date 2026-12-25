@@ -167,6 +167,44 @@ button:not(:disabled),
 	}
 }
 
+/* The two-hand timer covers the screen, clear of a notch and of the bar at its lower edge. */
+.two-hand {
+	padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+		max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+/* It is always on its side. Where the screen stays upright, everything makes a quarter turn: its left
+   side is at the top, as when the phone turns itself. TwoHandPad.svelte has the same rule. */
+@media (orientation: portrait) {
+	:root:has(.two-hand) :is(.two-hand, .toaster, dialog.modal) {
+		position: fixed;
+		inset: 0 auto auto 100%;
+		width: 100dvh;
+		height: 100dvw;
+		transform: rotate(90deg);
+		transform-origin: 0 0;
+	}
+	.two-hand {
+		padding: max(0.5rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom))
+			max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-top));
+	}
+	:root:has(.two-hand) .toaster {
+		z-index: 50;
+		pointer-events: none;
+	}
+	:root:has(.two-hand) .toaster .alert {
+		pointer-events: auto;
+	}
+	/* These measure the screen. */
+	:root:has(.two-hand) .modal-box {
+		max-height: 88dvw;
+	}
+	:root:has(.two-hand) .modal-box img {
+		height: 45dvw;
+	}
+}
+
 /* The best of a session: a PB of the event, or only a session best. The lines differ too, so it does
    not depend on colour. */
 @utility pb-best {

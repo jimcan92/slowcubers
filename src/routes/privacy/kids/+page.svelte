@@ -19,6 +19,7 @@
 		<li>That you are 13 to 17. We never ask for your birthday.</li>
 		<li>Your city or province, or your country if you live abroad, for local rankings.</li>
 		<li>Your solves and best times.</li>
+		<li>The comments you write on your solves. Nobody else sees them.</li>
 		<li>Your friends, friend requests and who you blocked.</li>
 		<li>
 			How many devices use the app each day and which of our links they came from. These are only

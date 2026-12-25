@@ -4,7 +4,7 @@ import SessionPicker, { ALL } from './SessionPicker.svelte';
 
 const sessions = [{ id: 'a', eventId: '333', name: 'Session 1', createdAt: 1 }];
 const options = () => screen.getAllByRole('option').map((o) => o.textContent);
-const rename = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Rename session' });
+const edit = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Edit session' });
 
 describe('SessionPicker', () => {
 	afterEach(cleanup);
@@ -15,13 +15,13 @@ describe('SessionPicker', () => {
 		unmount();
 		render(SessionPicker, { sessions, value: 'a', all: true, onselect: () => {} });
 		expect(options()).toEqual(['All sessions', 'Session 1']);
-		expect(rename().disabled).toBe(false);
+		expect(edit().disabled).toBe(false);
 	});
 
-	it('cannot rename all sessions', () => {
+	it('cannot edit all sessions', () => {
 		render(SessionPicker, { sessions, value: ALL, all: true, onselect: () => {} });
 		expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe(ALL);
-		expect(rename().disabled).toBe(true);
+		expect(edit().disabled).toBe(true);
 	});
 
 	it('reports the choice', async () => {

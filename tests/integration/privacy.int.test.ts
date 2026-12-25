@@ -98,6 +98,31 @@ describe('export', () => {
 		expect(lines).toHaveLength(5);
 	});
 
+	it('has the comments, safe for spreadsheets', async () => {
+		const me = await login({ email: 'ex2@test.invalid', handle: 'exporter_two' });
+		const solves = [
+			solve({ comment: '=1+1, "nice"' }),
+			solve({ comment: 'Two\nlines' }),
+			solve({ comment: '' })
+		];
+		await syncPOST(event(jsonRequest('http://x/api/solves/sync', { solves }), me.locals) as never);
+		const get = async (handler: typeof csvGET | typeof exportGET, file: string) => {
+			const request = new Request(`http://x/me/data/${file}`);
+			return ((await handler(event(request, me.locals) as never)) as Response).text();
+		};
+		const data = JSON.parse(await get(exportGET, 'export.json'));
+		expect(data.solves.map((s: { comment: unknown }) => s.comment)).toEqual([
+			'=1+1, "nice"',
+			'Two\nlines',
+			null
+		]);
+		const csv = await get(csvGET, 'solves.csv');
+		expect(csv.split('\n')[0]).toMatch(/,client_id,comment$/);
+		expect(csv).toContain(`,${solves[0].clientId},"'=1+1, ""nice"""\n`);
+		expect(csv).toContain(`,${solves[1].clientId},"Two\nlines"\n`);
+		expect(csv).toContain(`,${solves[2].clientId},\n`);
+	});
+
 	it('refuses anonymous downloads', async () => {
 		const out = await run(exportGET, event(new Request('http://x/me/data/export.json')));
 		expect(out).toEqual({ kind: 'error', status: 401 });

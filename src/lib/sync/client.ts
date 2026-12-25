@@ -1,8 +1,15 @@
-import { defaultSessionId, type SlowCubersDb, type StoredSolve } from '#lib/timer/db.ts';
+import {
+	cleanComment,
+	defaultSessionId,
+	showSessions,
+	type SlowCubersDb,
+	type StoredSolve
+} from '#lib/timer/db.ts';
 
 /** Solve sync with the server. Logged-in only; never throws into the UI. */
 
 export const BATCH = 100;
+export const UPDATE_BATCH = 250;
 export const MIN_BACKOFF_MS = 5_000;
 export const MAX_BACKOFF_MS = 5 * 60_000;
 export const DEBOUNCE_MS = 2_000;
@@ -37,7 +44,10 @@ export interface PulledSolve {
 	inspectionMs: number | null;
 	scramble: string;
 	source: StoredSolve['source'];
+	/** '' = removed; null = the server never got one; missing = a server without comments. */
+	comment?: string | null;
 	createdAt: number;
+	/** When the server got the solve or its last change. */
 	syncedAt: number;
 }
 
@@ -58,26 +68,37 @@ export interface SyncOptions {
 }
 
 export function cursorKey(userId: string): string {
-	// Not the older `slowcubers:pull-cursor:`: those cursors belong to the shared database.
-	return `slowcubers:solves-cursor:${userId}`;
+	// Not the older `slowcubers:pull-cursor:`: those cursors belong to the shared database. Nor
+	// `slowcubers:solves-cursor:`: versions with that one passed over moves and comments, so
+	// everything is read once more.
+	return `slowcubers:solves-cursor-2:${userId}`;
 }
 
 export function deletionCursorKey(userId: string): string {
 	return `slowcubers:deletions-cursor:${userId}`;
 }
 
-/** The server wants a positive time; a DNF's raw time does not matter. */
-function payload(s: StoredSolve) {
+/** What an edit can change. */
+function editOf(s: StoredSolve) {
 	return {
 		clientId: s.clientId,
-		eventId: s.eventId,
 		sessionId: s.sessionId,
+		// The server wants a positive time; a DNF's raw time does not matter.
 		timeMs: s.penalty === 'dnf' ? Math.max(1, s.timeMs) : s.timeMs,
 		penalty: s.penalty,
-		inspectionMs: s.inspectionMs,
-		scramble: s.scramble,
 		// Imported times count as typed in: they can never be ranked.
 		source: s.source === 'import' ? 'manual' : s.source,
+		// Not sent when not known here, so it cannot wipe one that another device wrote.
+		comment: s.comment === undefined ? undefined : cleanComment(s.comment)
+	};
+}
+
+function payload(s: StoredSolve) {
+	return {
+		...editOf(s),
+		eventId: s.eventId,
+		inspectionMs: s.inspectionMs,
+		scramble: s.scramble,
 		createdAt: s.createdAt
 	};
 }
@@ -86,6 +107,13 @@ const sameResult = (
 	a: Pick<StoredSolve, 'penalty' | 'timeMs'>,
 	b: Pick<StoredSolve, 'penalty' | 'timeMs'>
 ) => a.penalty === b.penalty && (a.penalty === 'dnf' || a.timeMs === b.timeMs);
+
+/** Nothing changed that the server must hear of. */
+const unchanged = (row: StoredSolve, was: StoredSolve) =>
+	row.deleted === was.deleted &&
+	row.sessionId === was.sessionId &&
+	row.comment === was.comment &&
+	sameResult(row, was);
 
 export class SyncClient {
 	status: SyncStatus = 'idle';
@@ -210,8 +238,13 @@ export class SyncClient {
 		if (invalid.length) await this.mark(invalid, { syncedAt: -1 });
 		const valid = pending.filter((s) => UUID.test(s.clientId));
 
-		// Deletes, and edits of solves the server already has (delete + re-push = update).
-		const toServerDelete = valid.filter((s) => s.serverKnown);
+		const known = valid.filter((s) => s.serverKnown);
+		const edited = known.filter((s) => !s.deleted);
+		const { updated, refused } = await this.pushUpdates(edited);
+		const settled = new Set([...updated, ...refused]);
+
+		// Edits that a server without updates could not take become delete + send again.
+		const toServerDelete = known.filter((s) => !settled.has(s));
 		for (let i = 0; i < toServerDelete.length; i += 500) {
 			const chunk = toServerDelete.slice(i, i + 500);
 			await this.post('/api/solves/delete', { clientIds: chunk.map((s) => s.clientId) });
@@ -220,7 +253,7 @@ export class SyncClient {
 		const deleted = valid.filter((s) => s.deleted);
 		if (deleted.length) await this.mark(deleted, { syncedAt: this.now() });
 
-		let queue = valid.filter((s) => !s.deleted);
+		let queue = valid.filter((s) => !s.deleted && !settled.has(s));
 		let size = BATCH;
 		while (queue.length) {
 			const batch = queue.slice(0, size);
@@ -242,22 +275,52 @@ export class SyncClient {
 					size = Math.max(1, Math.floor(batch.length / 2));
 					continue;
 				}
-				if (e.status === 400 && e.body.fields) {
-					const bad = new Set(
-						Object.keys(e.body.fields)
-							.map((k) => /^solves\.(\d+)\./.exec(k)?.[1])
-							.filter((x): x is string => x !== undefined)
-							.map(Number)
-					);
-					if (bad.size === 0) throw e;
-					const refused = batch.filter((_, i) => bad.has(i));
-					await this.mark(refused, { syncedAt: -1 });
-					queue = queue.filter((s) => !refused.includes(s));
-					continue;
-				}
-				throw e;
+				const refused = await this.refuse(e, batch);
+				queue = queue.filter((s) => !refused.includes(s));
 			}
 		}
+	}
+
+	/** Solves that the server named in a 400 stay local. Any other error goes on. */
+	private async refuse(e: HttpError, batch: StoredSolve[]): Promise<StoredSolve[]> {
+		const bad = new Set(
+			Object.keys((e.status === 400 && e.body.fields) || {})
+				.map((k) => /^solves\.(\d+)\./.exec(k)?.[1])
+				.filter((x): x is string => x !== undefined)
+				.map(Number)
+		);
+		if (bad.size === 0) throw e;
+		const refused = batch.filter((_, i) => bad.has(i));
+		await this.mark(refused, { syncedAt: -1 });
+		return refused;
+	}
+
+	/** Sends edits. What is in neither answer must be sent as new: the server does not have it. */
+	private async pushUpdates(edited: StoredSolve[]) {
+		const updated: StoredSolve[] = [];
+		const refused: StoredSolve[] = [];
+		let queue = edited;
+		while (queue.length) {
+			const batch = queue.slice(0, UPDATE_BATCH);
+			try {
+				const res = (await this.post('/api/solves/update', { solves: batch.map(editOf) })) as {
+					updated: string[];
+				};
+				const done = new Set(res.updated);
+				const taken = batch.filter((s) => done.has(s.clientId));
+				await this.mark(taken, { syncedAt: this.now(), serverKnown: true });
+				updated.push(...taken);
+				queue = queue.slice(batch.length);
+			} catch (e) {
+				if (!(e instanceof HttpError)) throw e;
+				// An older server does not have this endpoint.
+				if (e.status === 404) break;
+				const bad = await this.refuse(e, batch);
+				refused.push(...bad);
+				queue = queue.filter((s) => !bad.includes(s));
+			}
+		}
+		return { updated, refused };
 	}
 
 	/** Update rows only if the user did not change them while the request ran. */
@@ -270,7 +333,7 @@ export class SyncClient {
 			.modify((row) => {
 				const was = byId.get(row.clientId);
 				if (!was || row.syncedAt !== null) return;
-				if (row.deleted !== was.deleted || !sameResult(row, was)) {
+				if (!unchanged(row, was)) {
 					// The server has the old version, so the new edit or delete must reach it.
 					if (changes.serverKnown) row.serverKnown = true;
 					return;
@@ -362,6 +425,7 @@ export class SyncClient {
 		let changed = 0;
 		await db.transaction('rw', db.solves, db.sessions, async () => {
 			for (const s of solves) {
+				const sessionId = s.sessionId ?? defaultSessionId(s.eventId);
 				const local = await db.solves.get(s.clientId);
 				if (local) {
 					if (local.syncedAt === null) continue;
@@ -370,15 +434,28 @@ export class SyncClient {
 						await db.solves.update(s.clientId, { syncedAt: null, serverKnown: true });
 						continue;
 					}
+					if (s.comment === null && local.comment) {
+						// An older version on another device sent the solve again without its comment.
+						await db.solves.update(s.clientId, { syncedAt: null, serverKnown: true });
+						continue;
+					}
+					const comment = s.comment ?? local.comment;
+					const same =
+						sameResult(local, s) &&
+						local.sessionId === sessionId &&
+						cleanComment(local.comment) === cleanComment(comment);
 					// Still marked deleted here: our delete reached the server, then another device
 					// restored the solve.
-					if (!local.deleted && sameResult(local, s)) {
+					if (!local.deleted && same) {
 						if (!local.serverKnown) await db.solves.update(s.clientId, { serverKnown: true });
 						continue;
 					}
+					await this.openSession(sessionId, s);
 					await db.solves.update(s.clientId, {
+						sessionId,
 						timeMs: s.timeMs,
 						penalty: s.penalty,
+						...(comment !== undefined && { comment }),
 						syncedAt: s.syncedAt,
 						deleted: false,
 						serverKnown: true
@@ -386,16 +463,7 @@ export class SyncClient {
 					changed++;
 					continue;
 				}
-				const sessionId = s.sessionId ?? defaultSessionId(s.eventId);
-				if (!(await db.sessions.get(sessionId))) {
-					const isDefault = sessionId === defaultSessionId(s.eventId);
-					await db.sessions.put({
-						id: sessionId,
-						eventId: s.eventId,
-						name: isDefault ? 'Session 1' : 'Synced session',
-						createdAt: s.createdAt
-					});
-				}
+				await this.openSession(sessionId, s);
 				await db.solves.put({
 					clientId: s.clientId,
 					eventId: s.eventId,
@@ -405,6 +473,7 @@ export class SyncClient {
 					inspectionMs: s.inspectionMs,
 					scramble: s.scramble,
 					source: s.source,
+					...(s.comment && { comment: s.comment }),
 					createdAt: s.createdAt,
 					syncedAt: s.syncedAt,
 					deleted: false,
@@ -414,6 +483,17 @@ export class SyncClient {
 			}
 		});
 		return changed;
+	}
+
+	/** The session of a pulled solve; one deleted here only comes back for a solve that lives. */
+	private async openSession(id: string, { eventId, createdAt }: PulledSolve) {
+		const { db } = this.opts;
+		if (await db.sessions.get(id)) {
+			await showSessions(db, [id]);
+			return;
+		}
+		const name = id === defaultSessionId(eventId) ? 'Session 1' : 'Synced session';
+		await db.sessions.put({ id, eventId, name, createdAt });
 	}
 }
 
@@ -444,9 +524,9 @@ export class SyncScheduler {
 	}
 
 	/** Call after a local change. */
-	schedule() {
+	schedule(wait = DEBOUNCE_MS) {
 		clearTimeout(this.debounce);
-		this.debounce = setTimeout(() => this.run(), DEBOUNCE_MS);
+		this.debounce = setTimeout(() => this.run(), wait);
 	}
 
 	stop() {
