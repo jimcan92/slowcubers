@@ -107,8 +107,9 @@
 	</li>
 {/snippet}
 
-<!-- Above the timer, which comes later in the page, for the menu to lie over it. -->
-<div class={['relative z-20 flex min-w-0 flex-1 items-start', fill && 'fill']}>
+<!-- Above the timer, which comes later in the page, for the menu to lie over it. Below the bars (z-20),
+     whose own menus lie over this. -->
+<div class={['relative z-10 flex min-w-0 flex-1 items-start', fill && 'fill']}>
 	<div class="space min-w-0 flex-1 self-center">
 		<div class="relative min-w-0">
 			<details

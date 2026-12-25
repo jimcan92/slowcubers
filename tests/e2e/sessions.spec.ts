@@ -98,10 +98,11 @@ test('a comment is saved on Escape, and a solve moves to another session', async
 	const details = page.getByRole('dialog', { name: 'Solve 1', exact: true });
 	await rows(page).getByRole('button').click();
 	await details.getByLabel('Comment').fill('Lucky last layer');
-	// Browsers ignore Escape until the dialog has been painted.
-	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 100))));
-	await page.keyboard.press('Escape');
-	await expect(details).toBeHidden();
+	// Browsers ignore Escape until the dialog has been painted, which takes a while on a busy machine.
+	await expect(async () => {
+		await page.keyboard.press('Escape');
+		await expect(details).toBeHidden({ timeout: 500 });
+	}).toPass();
 	await expect(rows(page).getByRole('button', { name: /, has a comment$/ })).toBeVisible();
 	await page.reload();
 	await showSolves(page);

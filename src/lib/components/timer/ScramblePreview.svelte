@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { eventLabel } from '#lib/timer/events.ts';
 	import { drawScramble } from '#lib/timer/scrambler.ts';
+	import { roundStickers } from '#lib/timer/stickers.ts';
 
 	let {
 		eventId,
@@ -27,7 +28,8 @@
 		failed = false;
 		drawScramble(id, alg)
 			.then((svg) => {
-				if (alive) src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+				if (alive)
+					src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(roundStickers(svg));
 			})
 			.catch(() => {
 				if (alive) failed = true;

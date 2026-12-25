@@ -112,10 +112,12 @@
 		if (!side) return;
 		e.preventDefault();
 		const before = bothDown();
+		// One hand is enough to begin the inspection.
+		const inspects = inspection && !active;
 		fingers.set(e.pointerId, side);
-		if (before || !bothDown()) return;
+		if (before || !(inspects || bothDown())) return;
 		clock.press(t);
-		// One more time both, for the solve.
+		// Both must come down anew, for the solve.
 		if (phase === 'inspecting') fingers.clear();
 	}
 
@@ -149,7 +151,7 @@
 		if (clock.label) return clock.label;
 		if (disabled) return 'Waiting for the scramble…';
 		if (isDown('left') !== isDown('right')) return 'Now the other hand';
-		const how = inspection ? 'Both hands down and up to inspect' : 'Hold both hands down to start';
+		const how = inspection ? 'Tap a pad to inspect' : 'Hold both hands down to start';
 		return phase === 'stopped' ? `Done. ${how}` : how;
 	});
 </script>
@@ -176,8 +178,7 @@
 					? 'border-success bg-success/20 text-success'
 					: isDown(side)
 						? 'border-primary bg-primary/20 text-primary'
-						: 'border-base-content/40 bg-base-200',
-			running && 'invisible'
+						: 'border-base-content/40 bg-base-200'
 		]}
 		data-hand={side}
 		data-down={isDown(side)}
@@ -203,18 +204,10 @@
 	<div class="grid min-h-0 flex-1 grid-cols-[1fr_minmax(14.5rem,1fr)_1fr] gap-2">
 		{@render pad('left')}
 		<div class="flex min-w-0 flex-col items-center justify-center gap-1.5">
-			<div
-				class={[
-					'digits w-full text-center',
-					// The time alone, as large as it can be.
-					running ? 'absolute inset-0 grid place-items-center' : 'relative',
-					celebrating && 'pop'
-				]}
-			>
+			<div class={['digits relative w-full text-center', celebrating && 'pop']}>
 				<span
 					class={[
 						'time font-mono leading-none font-bold whitespace-nowrap tabular-nums',
-						running && 'large',
 						phase === 'holding' && 'text-error',
 						phase === 'ready' && 'text-success',
 						phase === 'inspecting' && 'text-warning',
@@ -287,9 +280,6 @@
 	/* A digit in the mono font is 0.6em wide: long results shrink to fit. */
 	.time {
 		font-size: min(20cqh, calc(100cqw / (var(--chars) * 0.62)));
-	}
-	.time.large {
-		font-size: min(50cqh, calc(100cqw / (var(--chars) * 0.62)));
 	}
 	.two-hand-pad :global(.hand) {
 		width: min(60%, 9rem);

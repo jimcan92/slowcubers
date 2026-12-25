@@ -8,29 +8,35 @@
 	let { placement = 'dropdown-end' }: { placement?: string } = $props();
 	let dropdown = $state<HTMLDetailsElement>();
 	let trigger = $state<HTMLElement>();
+	let menu = $state<HTMLElement>();
 
 	onMount(() => theme.load());
 
 	function choose(id: string, e: MouseEvent) {
 		theme.set(id);
-		close(e.detail > 0);
+		// After a tap the focus goes to nothing: Space belongs to the timer.
+		if (e.detail > 0) (document.activeElement as HTMLElement | null)?.blur();
+		close();
 	}
 
-	function close(pointer = false) {
-		if (dropdown) dropdown.open = false;
-		if (pointer) (document.activeElement as HTMLElement | null)?.blur();
-		else trigger?.focus();
+	function close() {
+		if (!dropdown?.open) return;
+		const focused = dropdown.contains(document.activeElement);
+		dropdown.open = false;
+		if (focused) trigger?.focus();
 	}
 
-	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape' && dropdown?.open) {
-			e.stopPropagation();
-			close();
-		}
+	/** Scrolls the menu, not the page, to the chosen theme when that is not among the first ones. */
+	function showChosen() {
+		const row = menu?.querySelector('[aria-current]')?.closest('li');
+		if (!menu || !row || !dropdown?.open) return;
+		const below = row.offsetTop + row.offsetHeight > menu.clientHeight;
+		menu.scrollTop = below ? row.offsetTop - 2 * row.offsetHeight : 0;
 	}
 </script>
 
 <svelte:window
+	onkeydown={(e) => e.key === 'Escape' && close()}
 	onpointerdown={(e) => {
 		if (dropdown?.open && !dropdown.contains(e.target as Node)) dropdown.open = false;
 	}}
@@ -39,28 +45,26 @@
 <details
 	bind:this={dropdown}
 	class={['dropdown', placement]}
+	ontoggle={showChosen}
 	onfocusout={(e) => {
-		if (dropdown && !dropdown.contains(e.relatedTarget as Node | null)) dropdown.open = false;
+		// To nothing: a tap. Closing here would make the click on the trigger open the menu again.
+		const to = e.relatedTarget as Node | null;
+		if (to && dropdown && !dropdown.contains(to)) dropdown.open = false;
 	}}
 >
-	<summary
-		bind:this={trigger}
-		class="btn btn-ghost btn-square"
-		{onkeydown}
-		aria-label="Theme"
-		title="Theme"
-	>
+	<summary bind:this={trigger} class="btn btn-ghost btn-square" aria-label="Theme" title="Theme">
 		<PaletteIcon class="size-5" />
 	</summary>
+	<!-- As high as five themes and a part of the sixth, to show that it scrolls. -->
 	<ul
+		bind:this={menu}
 		tabindex="-1"
-		class="dropdown-content menu z-40 my-2 max-h-[70dvh] w-56 flex-nowrap overflow-y-auto border border-base-300 rounded-box bg-base-200 p-2 shadow-lg"
+		class="dropdown-content menu z-40 my-2 max-h-[min(13.5rem,70dvh)] w-56 flex-nowrap overflow-y-auto overscroll-contain border border-base-300 rounded-box bg-base-200 p-2 shadow-lg"
 	>
 		<li>
 			<button
 				class={[theme.current === SYSTEM && 'menu-active']}
 				aria-current={theme.current === SYSTEM ? 'true' : undefined}
-				{onkeydown}
 				onclick={(e) => choose(SYSTEM, e)}
 			>
 				<MonitorIcon class="size-4" />
@@ -73,7 +77,6 @@
 				<button
 					class={[theme.current === t.id && 'menu-active']}
 					aria-current={theme.current === t.id ? 'true' : undefined}
-					{onkeydown}
 					onclick={(e) => choose(t.id, e)}
 				>
 					<span

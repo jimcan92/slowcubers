@@ -147,6 +147,59 @@ describe('/two-hand', () => {
 		expect(closed).toHaveBeenCalledOnce();
 	});
 
+	describe('the session', () => {
+		const dialog = (name = 'Session') => screen.queryByRole('dialog', { name });
+		const add = (timeMs: number) =>
+			timer.addSolve({ timeMs, penalty: 'none', inspectionMs: null }, 'R');
+		const open = () => user.click(screen.getByRole('button', { name: 'Session and solves' }));
+
+		it('shows the solves, newest first, and leads to the stats', async () => {
+			await add(10_000);
+			await add(11_000);
+			await open();
+			const names = [...screen.getByTestId('recent-solves').querySelectorAll('button')].map((b) =>
+				b.getAttribute('aria-label')
+			);
+			expect(names).toEqual([
+				expect.stringMatching(/^Solve 2: 11\.00/),
+				expect.stringMatching(/^Solve 1: 10\.00/)
+			]);
+			expect(screen.getByRole('link', { name: 'View stats' }).getAttribute('href')).toBe('/stats');
+		});
+
+		it('gives way to the Undo of a solve deleted in it', async () => {
+			await add(10_000);
+			await open();
+			await user.click(screen.getByRole('button', { name: /^Solve 1:/ }));
+			await user.click(within(dialog('Solve 1')!).getByRole('button', { name: 'Delete' }));
+			await vi.waitFor(() => expect(toasts.items.at(-1)?.action?.label).toBe('Undo'));
+			await vi.waitFor(() => expect(dialog()).toBeNull());
+			// Open again while that toast is still there.
+			await open();
+			expect(dialog()).not.toBeNull();
+		});
+
+		it('Back out of full screen closes one dialog at a time, and then the page', async () => {
+			const closed = vi.fn((e: Event) => e.preventDefault());
+			screen.getByRole('link', { name: 'Close two-hand timer' }).addEventListener('click', closed);
+			const back = async () => {
+				fireEvent(document, new Event('fullscreenchange'));
+				await wait(0);
+			};
+			await add(10_000);
+			await open();
+			await user.click(screen.getByRole('button', { name: /^Solve 1:/ }));
+			await back();
+			expect(dialog('Solve 1')).toBeNull();
+			expect(dialog()).not.toBeNull();
+			await back();
+			expect(dialog()).toBeNull();
+			expect(closed).not.toHaveBeenCalled();
+			await back();
+			expect(closed).toHaveBeenCalledOnce();
+		});
+	});
+
 	it('says that fewest moves does not fit, with a way back', async () => {
 		await timer.selectEvent('333fm');
 		await tick();
