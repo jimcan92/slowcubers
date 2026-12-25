@@ -16,7 +16,13 @@ async function started(name?: string) {
 	return t;
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+	localStorage.clear();
+	// Tests are quicker than people: without this, solves share a millisecond and have no order.
+	let ms = Date.now();
+	vi.spyOn(Date, 'now').mockImplementation(() => ++ms);
+});
+afterEach(() => void vi.restoreAllMocks());
 
 describe('TimerState', () => {
 	it('migrates, loads, records, edits and deletes solves', async () => {
@@ -234,13 +240,6 @@ describe('TimerState', () => {
 });
 
 describe('records over all sessions', () => {
-	// Tests are quicker than people: without this, solves share a millisecond and have no order.
-	beforeEach(() => {
-		let ms = Date.now();
-		vi.spyOn(Date, 'now').mockImplementation(() => ++ms);
-	});
-	afterEach(() => void vi.restoreAllMocks());
-
 	const add = (t: TimerState, ms: number) =>
 		t.addSolve({ timeMs: ms, penalty: 'none', inspectionMs: null }, 'R');
 	const known = (t: TimerState) => vi.waitFor(() => expect(t.others).toBeDefined());
@@ -336,13 +335,6 @@ describe('records over all sessions', () => {
 });
 
 describe('sessions', () => {
-	// Solves in one millisecond have no order.
-	beforeEach(() => {
-		let ms = Date.now();
-		vi.spyOn(Date, 'now').mockImplementation(() => ++ms);
-	});
-	afterEach(() => void vi.restoreAllMocks());
-
 	const five = { timeMs: 5000, penalty: 'none', inspectionMs: null } as const;
 	const names = (t: TimerState) => t.sessions.map((s) => s.name);
 	const here = (t: TimerState) => t.sessions.find((s) => s.id === t.sessionId)?.name;
