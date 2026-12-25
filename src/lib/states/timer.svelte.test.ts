@@ -189,6 +189,37 @@ describe('TimerState', () => {
 		expect(again.settings.panel).toBe(false);
 	});
 
+	it('types times only when asked to', () => {
+		expect(readSettings({}).typing).toBe(false);
+		expect(readSettings({ typing: true }).typing).toBe(true);
+		expect(readSettings({ typing: 'yes' } as never).typing).toBe(false);
+	});
+
+	it('exports the solves of every event and session, without deleted ones', async () => {
+		const t = await started();
+		expect((await t.exportFile()).count).toBe(0);
+		const five = { timeMs: 5000, penalty: 'none', inspectionMs: null } as const;
+		await t.addSolve(five, 'R');
+		await t.newSession('Two');
+		await t.addSolve(five, 'U');
+		const gone = await t.addSolve(five, 'F');
+		await t.remove(gone.clientId);
+		await t.selectEvent('222');
+		await t.addSolve(five, 'L');
+
+		const { text, count } = await t.exportFile();
+		expect(count).toBe(3);
+		const parsed = parseImport(text, '333');
+		expect(
+			parsed.sessions.map((s) => [s.eventId, s.name, s.solves.map((x) => x.scramble)])
+		).toEqual([
+			['333', 'Session 1 (3x3)', ['R']],
+			['333', 'Two', ['U']],
+			['222', 'Session 1 (2x2)', ['L']]
+		]);
+		expect(await t.importFile(parsed)).toEqual({ added: 0, duplicates: 3 });
+	});
+
 	it('imports a file and opens the session it went to', async () => {
 		const t = await started();
 		const file = JSON.stringify({
@@ -509,6 +540,32 @@ describe('accounts', () => {
 		await Promise.all([t.setAccount(b), t.setAccount(null), t.setAccount(a)]);
 		expect(times(t)).toEqual([9000]);
 		expect(t.loaded).toBe(true);
+	});
+
+	it('exports the solves of the account shown at the end, never of two', async () => {
+		const dbs = new Map<string | null, SlowCubersDb>();
+		const t = new TimerState((id) => {
+			const db = new SlowCubersDb(`export-${n}-${id}`);
+			dbs.set(id, db);
+			return db;
+		});
+		n++;
+		const five = { timeMs: 5000, penalty: 'none', inspectionMs: null } as const;
+		await t.setAccount(null);
+		await t.addSolve(five, 'mine');
+		const before = dbs.get(null)!;
+		const wait = before.transaction.bind(before) as (...args: unknown[]) => unknown;
+		// The switch comes while the file is being read.
+		vi.spyOn(before, 'transaction').mockImplementationOnce((async (...args: unknown[]) => {
+			const rows = await wait(...args);
+			t['account'] = {
+				userId: 'b',
+				db: new SlowCubersDb(`other-${n}`),
+				loading: Promise.resolve()
+			};
+			return rows;
+		}) as never);
+		expect((await t.exportFile()).count).toBe(0);
 	});
 
 	it('saves a solve for the account shown when it finished', async () => {

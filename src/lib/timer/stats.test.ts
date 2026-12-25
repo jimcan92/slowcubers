@@ -12,6 +12,7 @@ import {
 	meanOf,
 	normalizePenalty,
 	parseTimeInput,
+	parseTypedTime,
 	pbHistory,
 	resultOf,
 	sessionStats,
@@ -158,5 +159,35 @@ describe('stats (P1)', () => {
 		expect(parseTimeInput('28', true)).toBe(2800);
 		expect(parseTimeInput('0', true)).toBeNull();
 		expect(parseTimeInput('28.5', true)).toBeNull();
+	});
+});
+
+describe('parseTypedTime', () => {
+	it.each([
+		['12.34', 12_340],
+		['12,34', 12_340],
+		[' 1:05.43 ', 65_430],
+		['1:05,43', 65_430],
+		['9', 9000],
+		['12', 12_000],
+		['123', 1230],
+		['054', 540],
+		['1234', 12_340],
+		['7543', 75_430],
+		['10543', 65_430],
+		['110543', 665_430]
+	])('reads %j', (text, ms) => {
+		expect(parseTypedTime(text)).toBe(ms);
+	});
+
+	it.each(['', ' ', '0', '000', 'abc', '12.', '1.2.3', '1,2,3', '-5', '99999999999'])(
+		'refuses %j',
+		(text) => expect(parseTypedTime(text)).toBeNull()
+	);
+
+	it('leaves whole numbers as seconds where solves are edited', () => {
+		expect(parseTimeInput('100')).toBe(100_000);
+		expect(parseTimeInput('12,34')).toBe(12_340);
+		expect(parseTimeInput('28,5', true)).toBeNull();
 	});
 });

@@ -24,6 +24,7 @@ import {
 } from '#lib/timer/db.ts';
 import { SyncClient, SyncScheduler, type SyncStatus } from '#lib/sync/client.ts';
 import { claimSolves, openMemberDb, openSharedDb } from '#lib/timer/accounts.ts';
+import { csTimerFile } from '#lib/timer/export.ts';
 import { importSolves, type ParsedImport } from '#lib/timer/import.ts';
 import { isEventId, type EventId } from '#lib/timer/events.ts';
 import type { Penalty, SolveResult } from '#lib/timer/machine.ts';
@@ -45,6 +46,8 @@ export interface TimerSettings {
 	preview: boolean;
 	/** Show a placeholder instead of the running time. */
 	hideTime: boolean;
+	/** Times come from another timer: a field to type them in takes the place of this one. */
+	typing: boolean;
 	/** Keep the screen on in the whole app, not only during a solve. */
 	keepAwake: boolean;
 	timerSize: Size;
@@ -63,6 +66,7 @@ export const DEFAULT_SETTINGS: TimerSettings = {
 	sound: true,
 	preview: true,
 	hideTime: false,
+	typing: false,
 	keepAwake: false,
 	timerSize: 'm',
 	scrambleSize: 'm',
@@ -80,6 +84,7 @@ export function readSettings(saved: Partial<TimerSettings>): TimerSettings {
 		sound: flag(saved.sound, d.sound),
 		preview: flag(saved.preview, d.preview),
 		hideTime: flag(saved.hideTime, d.hideTime),
+		typing: flag(saved.typing, d.typing),
 		keepAwake: flag(saved.keepAwake, d.keepAwake),
 		timerSize: size(saved.timerSize, d.timerSize),
 		scrambleSize: size(saved.scrambleSize, d.scrambleSize),
@@ -551,6 +556,26 @@ export class TimerState {
 			this.changed();
 		}
 		return result;
+	}
+
+	/** Every solve of the current account as a csTimer file, and how many those are. */
+	async exportFile(): Promise<{ text: string; count: number }> {
+		const account = this.current;
+		const { db, loading } = account;
+		// A login moves solves to another database meanwhile.
+		await loading.catch(() => {});
+		const [solves, sessions] = await db.transaction('r', db.solves, db.sessions, () =>
+			Promise.all([db.solves.toArray(), db.sessions.toArray()])
+		);
+		if (account !== this.account) return this.exportFile();
+		const shown = solves.filter((s) => !s.deleted && db.shows(s) && isEventId(s.eventId));
+		return {
+			text: csTimerFile(
+				shown,
+				sessions.filter((s) => db.shows(s))
+			),
+			count: shown.length
+		};
 	}
 
 	async remove(clientId: string) {

@@ -393,10 +393,21 @@ export function formatSolve(eventId: string, s: Timed): string {
 
 /** Parse "12.34", "1:05.43" (ms) or, for FMC, a move count (centimoves). Null when invalid. */
 export function parseTimeInput(value: string, moves = false): number | null {
-	const v = value.trim();
+	// Phone keypads have a comma where that is the decimal sign.
+	const v = value.trim().replace(',', '.');
 	if (moves) return /^\d{1,2}$/.test(v) && +v > 0 ? +v * 100 : null;
 	const m = /^(?:(\d+):)?(\d+(?:\.\d{1,3})?)$/.exec(v);
 	if (!m) return null;
 	const ms = Math.round((Number(m[1] ?? 0) * 60 + Number(m[2])) * 1000);
 	return ms > 0 && ms < 24 * 3600 * 1000 ? ms : null;
+}
+
+/**
+ * The same for a time typed on the timer page, where keypads may have no colon: three digits or more
+ * end in the hundredths, so "1234" is 12.34 and "10543" is 1:05.43.
+ */
+export function parseTypedTime(value: string): number | null {
+	const v = value.trim();
+	if (!/^\d{3,}$/.test(v)) return parseTimeInput(v);
+	return parseTimeInput(`${v.slice(0, -4) || 0}:${v.slice(-4, -2)}.${v.slice(-2)}`);
 }

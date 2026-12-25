@@ -75,6 +75,73 @@ describe('parseImport: csTimer', () => {
 	});
 });
 
+describe('parseImport: FMC results csTimer has and SlowCubers does not', () => {
+	const fm = (rows: unknown[]) =>
+		parseImport(
+			JSON.stringify({
+				session1: rows,
+				properties: { sessionData: { 1: { name: 'FM', opt: { scrType: '333fm' } } } }
+			}),
+			'333'
+		).sessions[0].solves;
+
+	it('drops the +2', () => {
+		const solves = fm([
+			[[2000, 28_000], 'R', '', 1_700_000_000],
+			[[4000, 30_000], 'R', '', 1_700_000_001]
+		]);
+		expect(solves.map((s) => [s.timeMs, s.penalty])).toEqual([
+			[2800, 'none'],
+			[3000, 'none']
+		]);
+	});
+
+	it('reads the moves of a DNF, under the id it always had', () => {
+		const [dnf, noTime] = fm([
+			[[-1, 28_000], 'R', '', 1_700_000_000],
+			[[-1, 0], 'R', '', 1_700_000_001]
+		]);
+		expect(dnf).toMatchObject({ timeMs: 2800, penalty: 'dnf' });
+		expect(dnf.clientId).toBe('9a29a7ff-07b4-4c23-88ee-43c28e2bf165');
+		expect(noTime).toMatchObject({ timeMs: 0, penalty: 'dnf' });
+	});
+});
+
+describe('parseImport: comments', () => {
+	it('keeps those of csTimer, cut to 200 characters', () => {
+		const row = (comment: unknown, i: number) => [[0, 5000], 'R', comment, 1_700_000_000 + i];
+		const rows = [' nice ', '', null, 'x'.repeat(300), `${'x'.repeat(199)}😀`].map(row);
+		const [session] = parseImport(JSON.stringify({ session1: rows }), '333').sessions;
+		expect(session.solves.map((s) => s.comment)).toEqual([
+			'nice',
+			undefined,
+			undefined,
+			'x'.repeat(200),
+			'x'.repeat(199)
+		]);
+		expect(session.solves[1]).not.toHaveProperty('comment');
+	});
+
+	it('keeps those of a Twisty Timer backup', () => {
+		const p = parseImport(
+			HEAD +
+				'"333";"Normal";"12340";"1700000000000";"R U";"0";"said "hi"; ok"\n' +
+				'"333";"Normal";"12000";"1700000001000";"F2";"0";""\n',
+			'333'
+		);
+		expect(p.sessions[0].solves.map((s) => s.comment)).toEqual(['said "hi"; ok', undefined]);
+	});
+
+	it('are stored, and do not change the id', async () => {
+		const file = (comment: string) =>
+			parseImport(JSON.stringify({ session1: [[[0, 5000], 'R', comment, 1_700_000_000]] }), '333');
+		const d = db();
+		await importSolves(d, file('nice'));
+		expect((await d.solves.toArray()).map((s) => s.comment)).toEqual(['nice']);
+		expect(await importSolves(d, file('other'))).toEqual({ added: 0, duplicates: 1 });
+	});
+});
+
 describe('parseImport: Twisty Timer', () => {
 	it('reads a backup and takes the +2 out of the time', () => {
 		const p = parseImport(

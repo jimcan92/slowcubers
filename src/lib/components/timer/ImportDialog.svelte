@@ -61,6 +61,7 @@
 				<strong>Twisty Timer:</strong> Export/Import, then “Export”, then “For backup”. A one-puzzle
 				export also works: it goes into {eventLabel(timer.eventId)}, the event you have open.
 			</li>
+			<li><strong>SlowCubers:</strong> Export, in the timer settings.</li>
 		</ul>
 		<label class="flex flex-col gap-2 font-medium">
 			Export file

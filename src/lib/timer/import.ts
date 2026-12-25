@@ -1,6 +1,7 @@
-import { showSessions, type SlowCubersDb, type StoredSolve } from './db.ts';
+import { cleanComment, showSessions, type SlowCubersDb, type StoredSolve } from './db.ts';
 import type { EventId } from './events.ts';
 import type { Penalty } from './machine.ts';
+import { canHave, hasNoTime } from './stats.ts';
 
 /** Reads the export files of csTimer and Twisty Timer. */
 
@@ -10,6 +11,7 @@ export interface ImportedSolve {
 	timeMs: number;
 	penalty: Penalty;
 	scramble: string;
+	comment?: string;
 	createdAt: number;
 }
 
@@ -37,8 +39,11 @@ interface RawSolve {
 	timeMs: number;
 	penalty: Penalty;
 	scramble: string;
+	comment: string;
 	/** 0 when the file has no date. */
 	at: number;
+	/** The time the id is made of, when it is not `timeMs`. */
+	idTime?: number;
 }
 
 interface RawSession {
@@ -48,6 +53,8 @@ interface RawSession {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** As many as a move count here can have (see parseTimeInput). */
+const MAX_MOVES = 99;
 const NOT_AN_EXPORT =
 	'This does not look like a csTimer or Twisty Timer export. Export to a file there, then choose that file here.';
 
@@ -147,6 +154,29 @@ function asArray(value: unknown): unknown[] {
 	return Array.isArray(value) ? value : [];
 }
 
+type Result = Pick<StoredSolve, 'timeMs' | 'penalty' | 'eventId'>;
+
+/** 0 for a DNF without a time, and for a move count that cannot be, as older imports made of DNFs. */
+export function knownTime(s: Result): number {
+	return hasNoTime(s) || (s.eventId === '333fm' && s.timeMs > MAX_MOVES * 100) ? 0 : s.timeMs;
+}
+
+/** FMC has no +2, but older versions could give it one. */
+export function possiblePenalty(s: Result): Penalty {
+	return canHave(s, s.penalty) ? s.penalty : 'none';
+}
+
+/**
+ * The same for a solve and its copy in a file, which has only the second it was made in. Not the
+ * penalty: that may have been changed since the file was made.
+ */
+function contentKey(s: Result & Pick<StoredSolve, 'scramble' | 'createdAt'>): string {
+	const second = Math.floor(s.createdAt / 1000);
+	return [second, knownTime(s), s.scramble.trim()].join('|');
+}
+
+const commentOf = (text: unknown) => cleanComment(typeof text === 'string' ? text : '');
+
 class Skipped {
 	private counts = new Map<string, number>();
 	add(name: string, count = 1) {
@@ -189,19 +219,23 @@ function parseCsTimer(text: string): ParsedImport {
 		}
 		const solves: RawSolve[] = [];
 		for (const row of rows) {
-			const [result, scramble, , seconds] = Array.isArray(row) ? row : [];
+			const [result, scramble, comment, seconds] = Array.isArray(row) ? row : [];
 			const [flag, raw] = Array.isArray(result) ? result : [];
 			let timeMs = Math.round(Number(raw));
-			if (eventId === '333fm' && flag !== -1) {
+			let idTime: number | undefined;
+			const fm = eventId === '333fm';
+			if (fm) {
+				// Older versions kept the seconds of a DNF: its id must stay the same.
+				if (flag === -1) idTime = validTime(timeMs) ? timeMs : 0;
 				// FMC is typed as "28" and stored as 28 seconds.
 				const moves = timeMs / 1000;
-				timeMs = Number.isInteger(moves) && moves <= 80 ? moves * 100 : NaN;
+				timeMs = Number.isInteger(moves) && moves <= MAX_MOVES ? moves * 100 : NaN;
 			}
 			if (typeof flag !== 'number' || (flag !== -1 && !validTime(timeMs))) {
 				unreadable++;
 				continue;
 			}
-			if (flag > 0 && flag !== 2000) {
+			if (flag > 0 && flag !== 2000 && !fm) {
 				// Several +2s on one solve: keep the total, as there is only one +2 here.
 				timeMs += flag - 2000;
 			}
@@ -209,6 +243,8 @@ function parseCsTimer(text: string): ParsedImport {
 				timeMs: validTime(timeMs) ? timeMs : 0,
 				penalty: flag === -1 ? 'dnf' : flag > 0 ? 'plus2' : 'none',
 				scramble: typeof scramble === 'string' ? scramble.trim() : '',
+				comment: commentOf(comment),
+				idTime,
 				at: typeof seconds === 'number' && seconds > 0 ? Math.round(seconds * 1000) : 0
 			});
 		}
@@ -264,7 +300,7 @@ function parseTwistyBackup(body: string): ParsedImport {
 	const sessions = new Map<string, RawSession>();
 	let unreadable = 0;
 	for (const row of quotedRows(body)) {
-		const [puzzle, category = '', time, date, scramble = '', flag] = row;
+		const [puzzle, category = '', time, date, scramble = '', flag, comment] = row;
 		const penalty: Penalty = flag === '1' ? 'plus2' : flag === '2' ? 'dnf' : 'none';
 		// The +2 is already inside the stored time.
 		const timeMs = Number(time) - (penalty === 'plus2' ? 2000 : 0);
@@ -286,6 +322,7 @@ function parseTwistyBackup(body: string): ParsedImport {
 			timeMs: validTime(timeMs) ? Math.round(timeMs) : 0,
 			penalty,
 			scramble: scramble === 'null' ? '' : scramble.trim(),
+			comment: comment === 'null' ? '' : commentOf(comment),
 			at: Number(date) > 0 ? Number(date) : 0
 		});
 	}
@@ -306,6 +343,7 @@ function parseTwistyPuzzle(text: string, eventId: EventId): ParsedImport {
 			timeMs: validTime(timeMs) ? timeMs : 0,
 			penalty: dnf ? 'dnf' : 'none',
 			scramble: scramble.trim(),
+			comment: '',
 			at: Date.parse(date) || 0
 		});
 	}
@@ -348,11 +386,16 @@ function finish(
 					previous = Math.max(previous + 1, solve.at);
 					return {
 						clientId: stableId(
-							nth([source, s.eventId, solve.at, solve.timeMs, solve.scramble].join('|'))
+							nth(
+								[source, s.eventId, solve.at, solve.idTime ?? solve.timeMs, solve.scramble].join(
+									'|'
+								)
+							)
 						),
 						timeMs: solve.timeMs,
-						penalty: solve.penalty,
+						penalty: possiblePenalty({ ...solve, eventId: s.eventId }),
 						scramble: solve.scramble,
+						...(solve.comment && { comment: solve.comment }),
 						createdAt: previous
 					};
 				})
@@ -373,6 +416,30 @@ export function parseImport(text: string, currentEvent: EventId): ParsedImport {
 	throw new ImportError(NOT_AN_EXPORT);
 }
 
+/**
+ * Finds the solves of a file that an event does not have. One that came from a file has the id made
+ * of its content. One made here has another id, so it is known by what it is; each counts for one
+ * solve of the file, so real twins stay apart.
+ */
+async function finder(db: SlowCubersDb, eventId: EventId, sessions: ImportedSession[]) {
+	const rows = await db.solves.where('eventId').equals(eventId).toArray();
+	const here = new Set(rows.map((s) => s.clientId));
+	const inFile = new Set(sessions.flatMap((s) => s.solves.map((x) => x.clientId)));
+	const others = new Map<string, number>();
+	for (const s of rows) {
+		if (inFile.has(s.clientId) || !db.shows(s)) continue;
+		const key = contentKey(s);
+		others.set(key, (others.get(key) ?? 0) + 1);
+	}
+	return (solve: ImportedSolve) => {
+		if (here.has(solve.clientId)) return false;
+		const key = contentKey({ ...solve, eventId });
+		const same = others.get(key) ?? 0;
+		if (same) others.set(key, same - 1);
+		return !same;
+	};
+}
+
 /** Store the solves that are not here yet. Solves the user deleted stay deleted. */
 export async function importSolves(
 	db: SlowCubersDb,
@@ -381,9 +448,14 @@ export async function importSolves(
 	let added = 0;
 	let duplicates = 0;
 	await db.transaction('rw', db.solves, db.sessions, async () => {
+		const finders = new Map<EventId, (solve: ImportedSolve) => boolean>();
 		for (const s of parsed.sessions) {
-			const existing = await db.solves.bulkGet(s.solves.map((x) => x.clientId));
-			const fresh = s.solves.filter((_, i) => !existing[i]);
+			let isNew = finders.get(s.eventId);
+			if (!isNew) {
+				const sessions = parsed.sessions.filter((x) => x.eventId === s.eventId);
+				finders.set(s.eventId, (isNew = await finder(db, s.eventId, sessions)));
+			}
+			const fresh = s.solves.filter(isNew);
 			duplicates += s.solves.length - fresh.length;
 			if (!fresh.length) continue;
 			if (!(await db.sessions.get(s.id))) {

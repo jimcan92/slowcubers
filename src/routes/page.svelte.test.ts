@@ -189,3 +189,126 @@ it('phones show the best, Ao5, Ao12 and Ao100, which opens its solves', async ()
 	timer.solves = kept;
 	await tick();
 });
+
+describe('typing times', () => {
+	const form = () => within(screen.getByRole('form', { name: 'Type your time' }));
+	const field = () => form().getByLabelText<HTMLInputElement>('Time');
+	const hint = () => text(screen.getByTestId('typed-hint'));
+	const typed = () => text(screen.getByTestId('typed-time'));
+	const last = () => within(screen.getByRole('group', { name: 'Last solve' }));
+
+	beforeEach(async () => {
+		timer.settings = { ...timer.settings, typing: true };
+		await tick();
+	});
+	afterEach(() => {
+		timer.settings = { ...timer.settings, typing: false };
+	});
+
+	it('saves many in a row with Enter, each with its own scramble', async () => {
+		await user.click(field());
+		await user.keyboard('1234');
+		expect(hint()).toBe('Time: 12.34');
+		await user.keyboard('{Enter}');
+		await vi.waitFor(() => expect(timer.solves).toHaveLength(1));
+		expect(timer.last).toMatchObject({
+			timeMs: 12_340,
+			penalty: 'none',
+			source: 'manual',
+			scramble: 'S1',
+			inspectionMs: null
+		});
+		expect(field().value).toBe('');
+		expect(document.activeElement).toBe(field());
+		await vi.waitFor(() => expect(shown()).toBe('S2'));
+
+		await user.keyboard('1:05,43{Enter}');
+		await vi.waitFor(() => expect(timer.last).toMatchObject({ timeMs: 65_430, scramble: 'S2' }));
+		await vi.waitFor(() => expect(shown()).toBe('S3'));
+		expect(typed()).toBe('1:05.43');
+	});
+
+	it('shows PBs and penalties as after a timed solve', async () => {
+		for (const time of ['20', '10']) {
+			await user.type(field(), time);
+			await user.click(form().getByRole('button', { name: 'Save' }));
+			await vi.waitFor(() => expect(typed()).toBe(`${time}.00`));
+			await vi.waitFor(() =>
+				expect(form().getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(false)
+			);
+		}
+		await vi.waitFor(() => expect(hint()).toBe('PB single'));
+		expect(document.activeElement).toBe(field());
+		await user.click(last().getByRole('button', { name: '+2' }));
+		await vi.waitFor(() => expect(typed()).toBe('12.00+'));
+		await user.click(last().getByRole('button', { name: 'Delete' }));
+		await vi.waitFor(() => expect(typed()).toBe(''));
+		expect(timer.solves).toHaveLength(1);
+	});
+
+	it('says what is wrong, until the text changes', async () => {
+		await user.type(field(), 'abc{Enter}');
+		expect(form().getByRole('alert').textContent).toContain('Enter a time like');
+		expect(field().getAttribute('aria-invalid')).toBe('true');
+		expect(timer.solves).toHaveLength(0);
+		await user.clear(field());
+		expect(form().queryByRole('alert')).toBeNull();
+	});
+
+	it('saves a DNF, with the time if there is one', async () => {
+		await user.click(form().getByRole('button', { name: 'DNF' }));
+		await vi.waitFor(() => expect(timer.last).toMatchObject({ timeMs: 0, penalty: 'dnf' }));
+		await vi.waitFor(() => expect(shown()).toBe('S2'));
+		await user.type(field(), '1234');
+		await user.click(form().getByRole('button', { name: 'DNF' }));
+		await vi.waitFor(() => expect(timer.last).toMatchObject({ timeMs: 12_340, penalty: 'dnf' }));
+		expect(field().value).toBe('');
+	});
+
+	it('gives the time back when it could not be saved', async () => {
+		const failed = vi.spyOn(timer, 'addSolve').mockRejectedValueOnce(new Error('full'));
+		await user.type(field(), '1234{Enter}');
+		await vi.waitFor(() => expect(field().value).toBe('1234'));
+		expect(toasts.items.map((t) => t.kind)).toEqual(['error']);
+		failed.mockRestore();
+	});
+
+	it('waits for the scramble', async () => {
+		let made = (_: string) => {};
+		getScramble.mockImplementationOnce(() => new Promise((r) => (made = r)));
+		await pick('New scramble');
+		await user.type(field(), '1234{Enter}');
+		expect(hint()).toContain('waiting for the scramble');
+		expect(timer.solves).toHaveLength(0);
+		made('late');
+		await vi.waitFor(() => expect(hint()).toBe('Time: 12.34'));
+		await user.keyboard('{Enter}');
+		await vi.waitFor(() => expect(timer.last?.scramble).toBe('late'));
+	});
+
+	it('keys outside the field start no timer, but the shortcuts work', async () => {
+		expect(document.querySelector('[data-phase]')).toBeNull();
+		await user.type(field(), '12{Enter}');
+		await vi.waitFor(() => expect(timer.solves).toHaveLength(1));
+		field().blur();
+		const space = { code: 'Space', key: ' ' };
+		fireEvent.keyDown(window, space);
+		await new Promise((r) => setTimeout(r, 30));
+		fireEvent.keyUp(window, space);
+		fireEvent.keyDown(window, { code: 'Digit3', key: '3', altKey: true });
+		await vi.waitFor(() => expect(timer.last?.penalty).toBe('dnf'));
+		expect(timer.solves).toHaveLength(1);
+	});
+
+	it('leaves FMC its own form, and gives the timer back', async () => {
+		await timer.selectEvent('333fm');
+		await tick();
+		expect(screen.queryByRole('form', { name: 'Type your time' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Save result' })).toBeTruthy();
+		await timer.selectEvent('333');
+		timer.settings = { ...timer.settings, typing: false };
+		await tick();
+		expect(screen.queryByRole('form', { name: 'Type your time' })).toBeNull();
+		expect(document.querySelector('[data-phase]')).toBeTruthy();
+	});
+});
