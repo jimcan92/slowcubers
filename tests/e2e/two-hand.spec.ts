@@ -135,7 +135,8 @@ test('inspection: both hands down and up, then the same again', async ({ page })
 	await touch(left, right);
 	await expect(label(page)).toHaveText(/^Inspecting/);
 	await touch();
-	await page.clock.runFor(8000);
+	// A little over: the clock of the page is only read once a frame.
+	await page.clock.runFor(8100);
 	await expect(page.getByTestId('warning')).toHaveText('8 seconds');
 	await touch(left, right);
 	await page.clock.runFor(300);
@@ -168,7 +169,8 @@ test('opens from the timer settings and from More, and closes to where it was', 
 	await expect(page).toHaveURL(/\/two-hand$/);
 	await close.tap();
 	await expect(page).toHaveURL(/\/more$/);
-	expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+	// Browsers take a moment to leave it.
+	await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
 });
 
 test('works offline after one online visit', async ({ page, context }) => {
