@@ -200,6 +200,10 @@ button:not(:disabled),
 	:root:has(.two-hand) .modal-box {
 		max-height: 88dvw;
 	}
+	/* Those as wide as the screen: clear of the notch and of the bar, now at their sides. */
+	:root:has(.two-hand) .modal-box.p-0 {
+		padding: 0 env(safe-area-inset-bottom) 0 env(safe-area-inset-top);
+	}
 	:root:has(.two-hand) .modal-box img {
 		height: 45dvw;
 	}

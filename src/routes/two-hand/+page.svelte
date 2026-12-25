@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import ListIcon from '@lucide/svelte/icons/list';
 	import XIcon from '@lucide/svelte/icons/x';
+	import Modal from '#lib/components/Modal.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { goBack } from '#lib/components/page-bar.ts';
 	import LastSolveActions from '#lib/components/timer/LastSolveActions.svelte';
 	import ScrambleBox from '#lib/components/timer/ScrambleBox.svelte';
+	import SessionPanel from '#lib/components/timer/SessionPanel.svelte';
+	import TimerDialogs from '#lib/components/timer/TimerDialogs.svelte';
 	import TwoHandPad from '#lib/components/timer/TwoHandPad.svelte';
 	import { deleteSolve } from '#lib/states/solve-actions.ts';
 	import { Solving } from '#lib/states/solving.svelte.ts';
@@ -22,6 +26,14 @@
 	const manual = $derived(isManualEvent(timer.eventId));
 	let pad = $state<TwoHandPad>();
 	let close = $state<HTMLAnchorElement>();
+	/** The dialog with the session, its averages and solves. */
+	let session = $state(false);
+
+	/** Undo is in a toast, which an open dialog covers. */
+	const undo = $derived(toasts.items.findLast((t) => t.action)?.id);
+	$effect(() => {
+		if (undo !== undefined) session = false;
+	});
 
 	const guard = new BackGuard(
 		() => true,
@@ -36,7 +48,10 @@
 	/** In full screen, going back on Android only ends that: do here what it should have done. */
 	function onfullscreenchange() {
 		if (document.fullscreenElement || document.visibilityState !== 'visible') return;
+		// The last one opened comes last in the page.
+		const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
 		if (ui.focus) pad?.back();
+		else if (dialog) dialog.close();
 		else close?.click();
 	}
 
@@ -45,7 +60,11 @@
 		// The tap that opened the page has asked already. Without one, the installed app may still turn.
 		// The layout ends it, as it sees every way out.
 		void goSideways();
-		return () => (ui.focus = false);
+		return () => {
+			ui.solve = undefined;
+			ui.average = undefined;
+			ui.focus = false;
+		};
 	});
 </script>
 
@@ -125,6 +144,17 @@
 					onnext={solving.skip}
 					onprevious={solving.previous}
 				/>
+				<button
+					type="button"
+					class="btn btn-square btn-ghost"
+					aria-label="Session and solves"
+					title="Session and solves"
+					aria-haspopup="dialog"
+					disabled={!timer.loaded}
+					onclick={() => (session = true)}
+				>
+					<ListIcon class="size-5" aria-hidden="true" />
+				</button>
 				<a
 					bind:this={close}
 					href={resolve('/')}
@@ -157,3 +187,24 @@
 		</TwoHandPad>
 	{/if}
 </div>
+
+<!-- Not in the page above, where nothing scrolls by touch. -->
+<Modal bind:open={session} title="Session" wide>
+	<div class="session">
+		<SessionPanel scroll beside />
+	</div>
+</Modal>
+<TimerDialogs />
+
+<style>
+	/* What the dialog has left below its title, so that only the columns scroll. */
+	.session {
+		height: min(26rem, calc(88dvh - 5.25rem - env(safe-area-inset-bottom)));
+	}
+	/* Turned with the page, by the same rule as in app.css. */
+	@media (orientation: portrait) {
+		.session {
+			height: min(26rem, calc(88dvw - 5.25rem));
+		}
+	}
+</style>

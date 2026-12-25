@@ -211,18 +211,19 @@ describe('TwoHandPad: start', () => {
 });
 
 describe('TwoHandPad: inspection', () => {
-	it('both down and up inspects, and the same again starts', () => {
+	it.each(['left', 'right'] as const)('the %s hand begins it, and both start the solve', (side) => {
 		const { solves } = setup({ inspection: true });
-		down(1, 'left');
-		down(2, 'right');
+		expect(text('phase-label')).toBe('Tap a pad to inspect');
+		down(1, side);
 		expect(phase()).toBe('inspecting');
 		advance(500);
 		up(1);
-		// One hand that bounces is not the same again.
-		down(3, 'left');
+		// One hand again is not enough for the solve.
+		down(1, side);
+		advance(500);
 		expect(phase()).toBe('inspecting');
-		up(3, 2);
-		advance(8000);
+		up(1);
+		advance(7500);
 		expect(text('warning')).toBe('8 seconds');
 		down(1, 'left');
 		down(2, 'right');
@@ -234,6 +235,17 @@ describe('TwoHandPad: inspection', () => {
 		down(1, LEFT);
 		down(2, RIGHT);
 		expect(solves).toEqual([{ timeMs: 2000, penalty: 'none', inspectionMs: 8800 }]);
+	});
+
+	it('the hand that began it must lift before it is half of the start', () => {
+		setup({ inspection: true });
+		down(1, 'left');
+		down(2, 'right');
+		advance(1000);
+		expect(phase()).toBe('inspecting');
+		up(1);
+		down(3, 'left');
+		expect(phase()).toBe('holding');
 	});
 
 	it('hands that lie there when the time runs out start nothing', () => {
@@ -257,7 +269,7 @@ describe('TwoHandPad: inspection', () => {
 		expect(phase()).toBe('inspecting');
 	});
 
-	it('Escape and Back end it, and both hands must come down anew', () => {
+	it('Escape and Back end it, and the hands that lie there do not begin another', () => {
 		const { component } = setup({ inspection: true });
 		down(1, 'left');
 		down(2, 'right');
@@ -269,10 +281,11 @@ describe('TwoHandPad: inspection', () => {
 		down(2, 'right');
 		component.back();
 		flushSync();
+		advance(1000);
+		up(1, 2);
 		expect(phase()).toBe('idle');
-		up(1);
-		down(3, 'left');
-		expect(phase()).toBe('idle');
+		down(1, 'left');
+		expect(phase()).toBe('inspecting');
 	});
 });
 
@@ -391,6 +404,14 @@ describe('TwoHandPad: stop', () => {
 });
 
 describe('TwoHandPad: what it shows', () => {
+	it('keeps the pads while solving, and lights the first hand of the stop', () => {
+		setup();
+		start();
+		for (const side of ['left', 'right']) expect(pad(side).className).not.toContain('invisible');
+		down(1, LEFT);
+		expect(lit()).toEqual(['left']);
+	});
+
 	it('hides the time while solving, but not the result', () => {
 		setup({ hideTime: true });
 		start();

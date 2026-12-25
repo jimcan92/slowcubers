@@ -141,13 +141,16 @@
 	</div>
 	<p class="mt-2 text-sm text-base-content/70">Blindfolded events skip inspection.</p>
 
-	<h3 class="mt-5 mb-2 font-semibold">Keyboard shortcuts</h3>
-	<dl class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
-		{#each SHORTCUTS as [keys, what] (keys)}
-			<dt><kbd class="kbd kbd-sm">{keys}</kbd></dt>
-			<dd>{what}</dd>
-		{/each}
-	</dl>
+	<!-- Phones and tablets have no keyboard, as a rule. -->
+	<div class="mt-5 max-lg:hidden">
+		<h3 class="mb-2 font-semibold">Keyboard shortcuts</h3>
+		<dl class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+			{#each SHORTCUTS as [keys, what] (keys)}
+				<dt><kbd class="kbd kbd-sm">{keys}</kbd></dt>
+				<dd>{what}</dd>
+			{/each}
+		</dl>
+	</div>
 	<div class="mt-5 border-t border-base-300 pt-4"><LegalLinks /></div>
 	{#snippet actions()}
 		<button type="button" class="btn btn-primary" onclick={() => (open = false)}>Done</button>
