@@ -15,6 +15,8 @@ export interface StoredSolve {
 	scramble: string;
 	source: SolveSource;
 	createdAt: number;
+	/** At most 200 characters. */
+	comment?: string;
 	/** Last sync time; `null` = needs a push; `-1` = the server refused it (stays local). */
 	syncedAt: number | null;
 	deleted: boolean;

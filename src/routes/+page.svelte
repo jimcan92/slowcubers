@@ -15,6 +15,7 @@
 	import SessionPicker from '#lib/components/timer/SessionPicker.svelte';
 	import TimerDialogs from '#lib/components/timer/TimerDialogs.svelte';
 	import TimerPad from '#lib/components/timer/TimerPad.svelte';
+	import TypedTime from '#lib/components/timer/TypedTime.svelte';
 	import TrendChart from '#lib/components/timer/TrendChart.svelte';
 	import { deleteSolve } from '#lib/states/solve-actions.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
@@ -52,6 +53,7 @@
 	let pointer = false;
 
 	const manual = $derived(isManualEvent(timer.eventId));
+	const typing = $derived(timer.settings.typing && !manual);
 	const drawing = $derived(timer.settings.preview && !manual);
 	/** Phones: a column beside the drawing, two by two beside a thumbnail, or a row without it. */
 	const statsLayout = $derived(
@@ -115,6 +117,12 @@
 		if (p === 'running') prefetchScramble(timer.eventId);
 	}
 
+	// While typing, nobody sees the solve start (see onphase): make the next scramble right away.
+	$effect(() => {
+		if (typing && scramble) prefetchScramble(timer.eventId);
+	});
+
+	/** Whether the solve was saved. */
 	async function onsolve(result: SolveResult, source: 'timer' | 'manual' = 'timer') {
 		const used = scramble;
 		padSolveId = undefined;
@@ -124,8 +132,10 @@
 		try {
 			const solve = await timer.addSolve(result, used, source);
 			padSolveId = solve.clientId;
+			return true;
 		} catch {
 			toasts.show('Could not save the solve in this browser.', { kind: 'error' });
+			return false;
 		}
 	}
 
@@ -330,6 +340,15 @@
 			{:else if manual}
 				<div class="grid flex-1 place-items-center">
 					<ManualEntry disabled={!scramble} onsubmit={onmanual} />
+				</div>
+			{:else if typing}
+				<div class="grid flex-1 place-items-center">
+					<TypedTime
+						disabled={!scramble}
+						{stoppedText}
+						{records}
+						onsave={(timeMs, penalty) => onsolve({ timeMs, penalty, inspectionMs: null }, 'manual')}
+					/>
 				</div>
 			{:else}
 				<TimerPad
