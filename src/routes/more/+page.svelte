@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import PageTitle from '#lib/components/PageTitle.svelte';
@@ -7,12 +8,23 @@
 	import { friendRequests } from '#lib/states/friends.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { initials } from '#lib/utils/initials.ts';
+	import { goSidewaysOnTap } from '#lib/utils/sideways.ts';
 
 	let { data } = $props();
 	const uid = $props.id();
 
 	/** `detail`: empty while it is not known yet, which keeps its line. */
-	type Card = { href: string; label: string; detail: string; drawing: Drawing; requests?: number };
+	type Card = {
+		href: string;
+		label: string;
+		detail: string;
+		drawing: Drawing;
+		requests?: number;
+		onclick?: (e: MouseEvent) => void;
+	};
+
+	/** The two-hand timer needs a touch screen. Known at once: this page only renders in the browser. */
+	const coarse = new MediaQuery('any-pointer: coarse');
 
 	const member = $derived(data.profile && data.user ? data.user.id : null);
 	/** The 3x3 best of a member; null without one. */
@@ -104,6 +116,17 @@
 			detail: 'Turn it, scramble it, watch it solve',
 			drawing: 'cube'
 		},
+		...(coarse.current
+			? [
+					{
+						href: resolve('/two-hand'),
+						label: 'Two-hand timer',
+						detail: 'Use the phone like a Stackmat',
+						drawing: 'two-hand' as const,
+						onclick: goSidewaysOnTap
+					}
+				]
+			: []),
 		...account
 	]);
 </script>
@@ -116,9 +139,9 @@
 	     of three where there is room. -->
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- hrefs are resolve()d above -->
 	<ul
-		class="grid grid-cols-2 gap-3 *:first:col-span-2 *:last:even:col-span-2 min-[30rem]:grid-cols-3 min-[30rem]:*:last:even:col-span-1 min-[30rem]:*:last:nth-3:col-span-3"
+		class="grid grid-cols-2 gap-3 *:first:col-span-2 max-[30rem]:*:last:even:col-span-2 min-[30rem]:grid-cols-3 min-[30rem]:*:last:nth-[3n]:col-span-3 min-[30rem]:*:last:nth-[3n+4]:col-span-2"
 	>
-		{#each cards as { href, label, detail, drawing, requests }, i (href)}
+		{#each cards as { href, label, detail, drawing, requests, onclick }, i (href)}
 			<li
 				class="group @container relative grid rounded-box border border-base-300 bg-base-200 p-3 transition-[scale,border-color] duration-200 hover:border-base-content/40 active:border-base-content/40 motion-safe:active:scale-98 sm:p-4"
 			>
@@ -139,6 +162,7 @@
 							<!-- Its ::after covers the card, so all of it is the link, named by its label only. -->
 							<a
 								{href}
+								{onclick}
 								class="outline-none after:absolute after:inset-0 after:rounded-box after:outline-offset-2 after:outline-primary focus-visible:after:outline-2"
 								aria-describedby={requests ? undefined : `${uid}-${i}`}
 							>

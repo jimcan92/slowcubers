@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
+	import { resolve } from '$app/paths';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import InstallApp from '#lib/components/InstallApp.svelte';
@@ -14,9 +16,13 @@
 	} from '#lib/states/timer.svelte.ts';
 	import { exportSolves } from '#lib/states/solve-actions.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
+	import { goSidewaysOnTap } from '#lib/utils/sideways.ts';
 	import { canKeepAwake } from '#lib/utils/wake-lock.ts';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
+
+	/** The two-hand timer needs a touch screen, also when that is not the main input. */
+	const coarse = new MediaQuery('any-pointer: coarse', false);
 
 	type Flag = 'inspection' | 'sound' | 'hideTime' | 'preview' | 'typing' | 'keepAwake';
 	const FLAGS: { key: Flag; label: string }[] = [
@@ -92,6 +98,25 @@
 				{/each}
 			</select>
 		</label>
+		{#if coarse.current}
+			<div class="flex items-center justify-between gap-4 py-3">
+				<div>
+					Two-hand timer
+					<p class="text-sm text-base-content/70">Lay the phone flat. Both hands start and stop.</p>
+				</div>
+				<a
+					href={resolve('/two-hand')}
+					class="btn btn-soft btn-sm"
+					aria-label="Open two-hand timer"
+					onclick={(e) => {
+						goSidewaysOnTap(e);
+						open = false;
+					}}
+				>
+					Open
+				</a>
+			</div>
+		{/if}
 		{@render sizes('timerSize', 'Timer size')}
 		{@render sizes('scrambleSize', 'Scramble size')}
 		<div class="flex items-center justify-between gap-4 py-3">

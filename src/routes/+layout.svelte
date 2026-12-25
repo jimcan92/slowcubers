@@ -8,7 +8,7 @@
 	import { navigating, page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import { navItems, tabIndex } from '#lib/components/nav.ts';
-	import { pageBar, trail } from '#lib/components/page-bar.ts';
+	import { goBack, pageBar, trail } from '#lib/components/page-bar.ts';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import InstallDialog from '#lib/components/InstallDialog.svelte';
@@ -25,6 +25,7 @@
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 	import { ui } from '#lib/states/ui.svelte.ts';
+	import { leaveSideways } from '#lib/utils/sideways.ts';
 	import { keepAwake } from '#lib/utils/wake-lock.ts';
 	import { keepsTouch, Swipe, type Step } from '#lib/utils/swipe.ts';
 
@@ -41,7 +42,11 @@
 	const canLogin = $derived(data.features.providers.length > 0);
 	const isTimer = $derived(page.url.pathname === '/');
 	/** These fill the screen exactly, also on phones. */
-	const isFull = $derived(isTimer || ['/practice', '/cube'].includes(page.url.pathname));
+	const isFull = $derived(
+		isTimer || ['/practice', '/cube', '/two-hand'].includes(page.url.pathname)
+	);
+	/** Covers the screen itself: no header, no tabs. */
+	const isTwoHand = $derived(page.url.pathname === '/two-hand');
 	const isStats = $derived(page.url.pathname === '/stats');
 	/** On desktop these fill the screen exactly, and their long tables scroll inside. */
 	const fits = $derived(isStats || page.url.pathname === resolve('/leaderboards/official'));
@@ -49,14 +54,6 @@
 
 	/** What the phone header shows in place of the brand. */
 	const bar = $derived(pageBar(page));
-
-	/** To the page before this one in the app. The link itself goes to the parent, in place of this page. */
-	function goBack(e: MouseEvent) {
-		if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-		if (!trail.steps) return trail.replace();
-		e.preventDefault();
-		history.go(-trail.steps);
-	}
 
 	/** Marks the tapped item at once: a page that waits for the server would seem to ignore the tap. */
 	const navPath = $derived(navigating.to?.url.pathname ?? page.url.pathname);
@@ -156,8 +153,9 @@
 
 	$effect(() => void friendRequests.check(member));
 
-	// During inspection and the solve, and on every page when the user turned it on.
-	const awake = $derived(ui.focus || timer.settings.keepAwake);
+	// During inspection and the solve, all the time on the two-hand timer, where hardly anything is
+	// touched, and on every page when the user turned it on.
+	const awake = $derived(ui.focus || isTwoHand || timer.settings.keepAwake);
 	$effect(() => void keepAwake(awake));
 
 	// Solves made in another tab, but nothing may change on screen during a solve.
@@ -180,6 +178,7 @@
 		if (!to?.url) return;
 		trail.visit(to.url.href, nav.type === 'popstate' ? nav.delta : 0);
 		if (to.url.pathname !== '/') ui.panel = false;
+		if (to.url.pathname !== '/two-hand') void leaveSideways();
 		const source = takeSource(to.url);
 		if (source) deviceCounts.add(source.metric);
 		const notice = takeNotice(source?.clean ?? to.url);
@@ -221,7 +220,7 @@
 			fits && 'lg:h-dvh lg:overflow-hidden'
 		]}
 	>
-		{#if desktop.current}
+		{#if desktop.current && !isTwoHand}
 			<!-- Hidden, not removed, while solving: nothing may move when the timer starts. -->
 			<header
 				class={[
@@ -266,7 +265,7 @@
 			</header>
 		{/if}
 		<div class="flex min-w-0 flex-1 flex-col">
-			{#if !desktop.current}
+			{#if !desktop.current && !isTwoHand}
 				<header
 					class={[
 						'phone-bar sticky top-0 z-20 box-content flex h-13 shrink-0 items-center gap-1 bg-base-100 px-safe-1 pt-[env(safe-area-inset-top)]',
@@ -342,7 +341,7 @@
 					<LegalLinks />
 				</footer>
 			{/if}
-			{#if !desktop.current}
+			{#if !desktop.current && !isTwoHand}
 				<div
 					class={[
 						'px-safe-0 sticky bottom-0 z-20 shrink-0 border-t border-base-300 bg-base-200 pb-[env(safe-area-inset-bottom)]',
@@ -367,4 +366,4 @@
 </div>
 
 <InstallDialog {loggedIn} />
-<Toaster />
+<Toaster bare={isTwoHand} />

@@ -5,6 +5,7 @@ import { friendRequests } from '#lib/states/friends.svelte.ts';
 import { timer } from '#lib/states/timer.svelte.ts';
 import { openMemberDb } from '#lib/timer/accounts.ts';
 import { saveSolve, type NewSolve } from '#lib/timer/db.ts';
+import { leaveSideways } from '#lib/utils/sideways.ts';
 import More from './+page.svelte';
 
 vi.mock('$app/state', () => ({ page: { route: { id: '/more' }, data: {} } }));
@@ -88,6 +89,52 @@ describe('/more', () => {
 			['Rankings', '/leaderboards/official'],
 			['3D cube', '/cube']
 		]);
+	});
+
+	describe('on a touch screen', () => {
+		beforeEach(() => {
+			const real = matchMedia;
+			vi.stubGlobal('matchMedia', (query: string) =>
+				query === '(any-pointer: coarse)'
+					? Object.assign(new EventTarget(), { matches: true })
+					: real(query)
+			);
+		});
+		afterEach(() => vi.unstubAllGlobals());
+
+		it('has the two-hand timer after the cube, for everyone', () => {
+			for (const who of [{}, { user: ANA.user }, ANA]) {
+				open(who, []);
+				// At once, so nothing jumps.
+				expect(rows().slice(0, 3)).toEqual([
+					['Rankings', '/leaderboards/official'],
+					['3D cube', '/cube'],
+					['Two-hand timer', '/two-hand']
+				]);
+				expect(detail('Two-hand timer')).toBe('Use the phone like a Stackmat');
+				const card = screen.getByRole('link', { name: 'Two-hand timer' }).closest('li')!;
+				expect(card.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
+				cleanup();
+			}
+		});
+
+		it('its tap asks for full screen, that of another card does not', async () => {
+			const ask = vi.fn(async () => {});
+			Object.assign(document.documentElement, { requestFullscreen: ask });
+			open({});
+			const stay = (e: Event) => e.preventDefault();
+			for (const [name, times] of [
+				['3D cube', 0],
+				['Two-hand timer', 1]
+			] as const) {
+				const link = screen.getByRole('link', { name });
+				link.addEventListener('click', stay);
+				link.click();
+				expect(ask).toHaveBeenCalledTimes(times);
+			}
+			await leaveSideways();
+			Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+		});
 	});
 
 	it('says what each page is for', () => {

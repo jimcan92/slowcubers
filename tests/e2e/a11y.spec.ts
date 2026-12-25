@@ -9,6 +9,7 @@ const PAGES = [
 	'/practice',
 	'/more',
 	'/cube',
+	'/two-hand',
 	'/login',
 	'/store',
 	'/privacy'

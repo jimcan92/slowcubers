@@ -100,3 +100,14 @@ export class Trail {
 
 /** Of this visit. Only the browser fills it (+layout.svelte); a page that replaces its own entry says so. */
 export const trail = new Trail();
+
+/**
+ * For a click on a link back, with `data-sveltekit-replacestate`: to the page before this one in the
+ * app. Without one the link itself goes to the parent, in place of this page.
+ */
+export function goBack(e: MouseEvent) {
+	if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+	if (!trail.steps) return trail.replace();
+	e.preventDefault();
+	history.go(-trail.steps);
+}

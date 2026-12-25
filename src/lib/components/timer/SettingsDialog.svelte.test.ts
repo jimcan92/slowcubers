@@ -4,6 +4,7 @@ import { pwa, type InstallWay } from '#lib/states/pwa.svelte.ts';
 import { timer } from '#lib/states/timer.svelte.ts';
 import { toasts } from '#lib/states/toast.svelte.ts';
 import { parseImport } from '#lib/timer/import.ts';
+import { leaveSideways } from '#lib/utils/sideways.ts';
 import SettingsDialog from './SettingsDialog.svelte';
 
 function open(way: InstallWay | undefined) {
@@ -45,6 +46,44 @@ describe('SettingsDialog: keep screen on', () => {
 		Object.defineProperty(navigator, 'wakeLock', { value: {}, configurable: true });
 		open(undefined);
 		expect(screen.getByLabelText<HTMLInputElement>(/Keep screen on/).checked).toBe(false);
+	});
+});
+
+describe('SettingsDialog: two-hand timer', () => {
+	afterEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	function screens(coarse: boolean) {
+		const real = matchMedia;
+		vi.stubGlobal('matchMedia', (query: string) =>
+			query === '(any-pointer: coarse)'
+				? Object.assign(new EventTarget(), { matches: coarse })
+				: real(query)
+		);
+	}
+
+	it('is offered only on touch screens', () => {
+		screens(false);
+		open(undefined);
+		expect(screen.queryByText('Two-hand timer')).toBeNull();
+	});
+
+	it('opens in full screen, and closes the settings', async () => {
+		screens(true);
+		open(undefined);
+		const ask = vi.fn(async () => {});
+		Object.assign(document.documentElement, { requestFullscreen: ask });
+		const link = screen.getByRole('link', { name: 'Open two-hand timer' });
+		expect(link.getAttribute('href')).toBe('/two-hand');
+		link.addEventListener('click', (e) => e.preventDefault());
+		link.click();
+		expect(ask).toHaveBeenCalledOnce();
+		await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull());
+		await leaveSideways();
+		Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
 	});
 });
 

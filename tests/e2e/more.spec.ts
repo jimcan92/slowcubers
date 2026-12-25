@@ -64,7 +64,7 @@ test('My profile has the 3x3 best of this device', async ({ page }) => {
 	expect((await card(page, 'My profile').boundingBox())!.height).toBe(height);
 });
 
-test('the cards fit small screens', async ({ page }) => {
+test('the cards fit small screens', async ({ page, hasTouch }) => {
 	await login(page);
 	for (const [width, height] of [
 		[320, 568],
@@ -79,10 +79,46 @@ test('the cards fit small screens', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 640 });
 	await expect(card(page, 'Settings')).toBeInViewport({ ratio: 1 });
 	const rankings = (await card(page, 'Rankings').boundingBox())!;
-	const [cube, profile] = [
+	// The two-hand timer is only offered on touch screens.
+	const [cube, beside] = [
 		(await card(page, '3D cube').boundingBox())!,
-		(await card(page, 'My profile').boundingBox())!
+		(await card(page, hasTouch ? 'Two-hand timer' : 'My profile').boundingBox())!
 	];
-	expect(cube.y).toBe(profile.y);
-	expect(rankings.width).toBeCloseTo(profile.x + profile.width - cube.x, 0);
+	expect(cube.y).toBe(beside.y);
+	expect(rankings.width).toBeCloseTo(beside.x + beside.width - cube.x, 0);
+});
+
+test('the two-hand timer has a card on touch screens, and no row of cards has a gap', async ({
+	page,
+	hasTouch
+}) => {
+	await page.goto('/more');
+	await expect(card(page, '3D cube')).toBeVisible({ timeout: 30_000 });
+	await expect(card(page, 'Two-hand timer')).toHaveCount(hasTouch ? 1 : 0);
+	for (const member of [false, true]) {
+		if (member) await login(page);
+		for (const [width, height] of [
+			[320, 568],
+			[640, 360],
+			[1280, 800]
+		]) {
+			await page.setViewportSize({ width, height });
+			await page.goto('/more');
+			await expect(card(page, '3D cube')).toBeVisible({ timeout: 30_000 });
+			await expectNoSideways(page);
+			const ends = await page
+				.locator('main ul')
+				.first()
+				.evaluate((ul) => {
+					const right = new Map<number, number>();
+					for (const li of ul.children) {
+						const r = li.getBoundingClientRect();
+						right.set(r.top, Math.max(right.get(r.top) ?? 0, r.right));
+					}
+					const end = ul.getBoundingClientRect().right;
+					return [...right.values()].map((r) => Math.round(end - r));
+				});
+			expect(ends.every((gap) => gap === 0)).toBe(true);
+		}
+	}
 });

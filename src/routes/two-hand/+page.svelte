@@ -1,0 +1,159 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import XIcon from '@lucide/svelte/icons/x';
+	import Skeleton from '#lib/components/Skeleton.svelte';
+	import { goBack } from '#lib/components/page-bar.ts';
+	import LastSolveActions from '#lib/components/timer/LastSolveActions.svelte';
+	import ScrambleBox from '#lib/components/timer/ScrambleBox.svelte';
+	import TwoHandPad from '#lib/components/timer/TwoHandPad.svelte';
+	import { deleteSolve } from '#lib/states/solve-actions.ts';
+	import { Solving } from '#lib/states/solving.svelte.ts';
+	import { timer } from '#lib/states/timer.svelte.ts';
+	import { toasts } from '#lib/states/toast.svelte.ts';
+	import { ui } from '#lib/states/ui.svelte.ts';
+	import { isManualEvent, usesInspection } from '#lib/timer/events.ts';
+	import type { Phase } from '#lib/timer/machine.ts';
+	import { formatFor, newestMark } from '#lib/timer/stats.ts';
+	import { BackGuard } from '#lib/utils/back-guard.ts';
+	import { goSideways } from '#lib/utils/sideways.ts';
+
+	const solving = new Solving();
+	const manual = $derived(isManualEvent(timer.eventId));
+	let pad = $state<TwoHandPad>();
+	let close = $state<HTMLAnchorElement>();
+
+	const guard = new BackGuard(
+		() => true,
+		() => pad?.back()
+	);
+
+	function onphase(p: Phase) {
+		guard.onphase(p);
+		solving.onphase(p);
+	}
+
+	/** In full screen, going back on Android only ends that: do here what it should have done. */
+	function onfullscreenchange() {
+		if (document.fullscreenElement || document.visibilityState !== 'visible') return;
+		if (ui.focus) pad?.back();
+		else close?.click();
+	}
+
+	onMount(() => {
+		timer.init().catch(() => toasts.show('Could not open saved solves.', { kind: 'error' }));
+		// The tap that opened the page has asked already. Without one, the installed app may still turn.
+		// The layout ends it, as it sees every way out.
+		void goSideways();
+		return () => (ui.focus = false);
+	});
+</script>
+
+<svelte:head><title>Two-hand timer · SlowCubers</title></svelte:head>
+
+<svelte:window
+	onkeydown={(e) => solving.shortcut(e)}
+	onpopstate={guard.onpopstate}
+	onpointerup={guard.onpointerup}
+	onpointercancel={guard.onpointercancel}
+	onpointerdowncapture={guard.onpointerdown}
+/>
+<svelte:document {onfullscreenchange} />
+
+{#snippet average(label: string, key: 'ao5' | 'ao12')}
+	{@const record = newestMark(timer.stats, timer.pbs, key)}
+	<div class="flex items-baseline gap-1.5">
+		<dt class="text-xs text-base-content/70">{label}</dt>
+		<dd
+			class={[
+				'font-mono text-sm font-semibold tabular-nums',
+				record === 'pb' && 'pb-best',
+				record === 'session' && 'session-best'
+			]}
+		>
+			{formatFor(timer.eventId, timer.stats[key].current)}
+			{#if record}
+				<span class="sr-only">{record === 'pb' ? 'new PB' : 'new session best'}</span>
+			{/if}
+		</dd>
+	</div>
+{/snippet}
+
+<!-- The whole screen, always on its side: see app.css. -->
+<div
+	class="two-hand fixed inset-0 z-30 touch-none bg-base-100 select-none"
+	role="presentation"
+	oncontextmenu={(e) => e.preventDefault()}
+>
+	<h1 class="sr-only">Two-hand timer</h1>
+	{#if manual}
+		<div class="flex h-full flex-col items-center justify-center gap-4 text-center">
+			<p class="text-balance">
+				Fewest moves has no time to measure, so the two-hand timer does not work for it.
+			</p>
+			<a
+				bind:this={close}
+				href={resolve('/')}
+				class="btn btn-primary"
+				data-sveltekit-replacestate
+				onclick={goBack}
+			>
+				Back to the timer
+			</a>
+		</div>
+	{:else}
+		<TwoHandPad
+			bind:this={pad}
+			inspection={usesInspection(timer.eventId, timer.settings.inspection)}
+			disabled={!timer.loaded || !solving.scramble}
+			sound={timer.settings.sound}
+			hideTime={timer.settings.hideTime}
+			holdMs={timer.settings.holdMs}
+			stoppedText={solving.stoppedText}
+			records={solving.records}
+			{onphase}
+			onsolve={(r) => solving.save(r)}
+		>
+			{#snippet top()}
+				<ScrambleBox
+					eventId={timer.eventId}
+					scramble={solving.scramble}
+					loading={solving.loading}
+					size={timer.settings.scrambleSize}
+					fill
+					hasPrevious={solving.hasPrevious}
+					onnext={solving.skip}
+					onprevious={solving.previous}
+				/>
+				<a
+					bind:this={close}
+					href={resolve('/')}
+					class="btn btn-square btn-ghost"
+					aria-label="Close two-hand timer"
+					data-sveltekit-replacestate
+					onclick={goBack}
+				>
+					<XIcon class="size-5" aria-hidden="true" />
+				</a>
+			{/snippet}
+			{#if timer.loaded}
+				<!-- The row keeps its height without a solve, so the time stays put after the first one. -->
+				<div class="min-h-10">
+					{#if timer.last}
+						<LastSolveActions
+							solve={timer.last}
+							onpenalty={(p) => timer.setPenalty(timer.last!.clientId, p)}
+							ondelete={() => deleteSolve(timer.last!.clientId)}
+						/>
+					{/if}
+				</div>
+				<dl class="mt-1.5 flex justify-center gap-4 whitespace-nowrap">
+					{@render average('Ao5', 'ao5')}
+					{@render average('Ao12', 'ao12')}
+				</dl>
+			{:else}
+				<Skeleton rows={1} label="Loading timer" />
+			{/if}
+		</TwoHandPad>
+	{/if}
+</div>
