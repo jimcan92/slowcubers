@@ -732,6 +732,7 @@ describe('what a friend sees', () => {
 			.where(eq(schema.profiles.userId, ben.userId));
 		await share(ben, 'bests', 'activity', 'solves');
 		await share(ana, 'bests');
+		await db.update(schema.solves).set({ comment: 'Only mine' });
 		const board = await run(
 			boardLoad,
 			event(new Request('http://x/leaderboards/friends'), ana.locals)
@@ -741,6 +742,7 @@ describe('what a friend sees', () => {
 		for (const secret of [ben.userId, 'ben@test.invalid', 'Real ben', '18_plus', 'Cebu', '0722']) {
 			expect(text, secret).not.toContain(secret);
 		}
+		expect(text).not.toMatch(/Only mine|comment/i);
 		expect(text).not.toMatch(/psgc|school|ageBracket|updatedAt|syncedAt|createdAt/i);
 	});
 

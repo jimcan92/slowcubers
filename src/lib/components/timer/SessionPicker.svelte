@@ -7,6 +7,7 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import type { StoredSession } from '#lib/timer/db.ts';
+	import SessionDialog from './SessionDialog.svelte';
 
 	let {
 		sessions,
@@ -14,8 +15,7 @@
 		compact = false,
 		all = false,
 		onselect,
-		oncreate = () => {},
-		onrename = () => {}
+		oncreate = () => {}
 	}: {
 		sessions: StoredSession[];
 		value: string;
@@ -25,18 +25,16 @@
 		all?: boolean;
 		onselect: (id: string) => void;
 		oncreate?: (name: string) => void;
-		onrename?: (id: string, name: string) => void;
 	} = $props();
 
 	let dialog = $state<HTMLDialogElement>();
-	let mode = $state<'create' | 'rename'>('create');
 	let name = $state('');
+	let editing = $state(false);
 
 	const current = $derived(sessions.find((s) => s.id === value));
 
-	function open(m: 'create' | 'rename') {
-		mode = m;
-		name = m === 'rename' ? (current?.name ?? '') : `Session ${sessions.length + 1}`;
+	function create() {
+		name = `Session ${sessions.length + 1}`;
 		dialog?.showModal();
 	}
 
@@ -44,8 +42,7 @@
 		e.preventDefault();
 		const trimmed = name.trim();
 		if (!trimmed) return;
-		if (mode === 'create') oncreate(trimmed);
-		else onrename(value, trimmed);
+		oncreate(trimmed);
 		dialog?.close();
 	}
 </script>
@@ -68,16 +65,17 @@
 			class="btn btn-square btn-ghost"
 			aria-label="New session"
 			title="New session"
-			onclick={() => open('create')}
+			onclick={create}
 		>
 			<PlusIcon class="size-5" />
 		</button>
 		<button
 			type="button"
 			class="btn btn-square btn-ghost"
-			aria-label="Rename session"
-			title="Rename session"
-			onclick={() => open('rename')}
+			aria-label="Edit session"
+			title="Edit session"
+			aria-haspopup="dialog"
+			onclick={() => (editing = true)}
 			disabled={!current}
 		>
 			<PencilIcon class="size-5" />
@@ -87,9 +85,7 @@
 
 <dialog bind:this={dialog} class="modal" aria-labelledby="session-dialog-title">
 	<form class="modal-box" onsubmit={submit}>
-		<h2 id="session-dialog-title" class="text-lg font-bold">
-			{mode === 'create' ? 'New session' : 'Rename session'}
-		</h2>
+		<h2 id="session-dialog-title" class="text-lg font-bold">New session</h2>
 		<label class="floating-label mt-4 block">
 			<span>Session name</span>
 			<input
@@ -102,8 +98,12 @@
 		</label>
 		<div class="modal-action">
 			<button type="button" class="btn" onclick={() => dialog?.close()}>Cancel</button>
-			<button type="submit" class="btn btn-primary">{mode === 'create' ? 'Create' : 'Save'}</button>
+			<button type="submit" class="btn btn-primary">Create</button>
 		</div>
 	</form>
 	<form method="dialog" class="modal-backdrop"><button tabindex="-1">close</button></form>
 </dialog>
+
+{#if !compact}
+	<SessionDialog bind:open={editing} session={current} {sessions} />
+{/if}

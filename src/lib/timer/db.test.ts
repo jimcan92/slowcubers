@@ -3,16 +3,22 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
 	LEGACY_KEY,
 	SlowCubersDb,
+	cleanComment,
+	clearSession,
 	createSession,
 	defaultSessionId,
+	deleteSession,
 	deleteSolve,
 	ensureDefaultSession,
 	listOtherSolves,
 	listSessions,
 	listSolves,
+	mergeSession,
 	migrateLegacy,
+	moveSolves,
 	renameSession,
 	restoreSolve,
+	restoreSolves,
 	saveSolve,
 	updateSolve
 } from './db.ts';
@@ -139,6 +145,101 @@ describe('sessions', () => {
 		const list = await listSessions(db, '333');
 		expect(list.map((x) => x.name).sort()).toEqual(['Renamed', 'Session', 'Session 1']);
 	});
+});
+
+describe('changes of a whole session', () => {
+	const DEFAULT = { id: base.sessionId, eventId: '333' };
+	const names = async () => (await listSessions(db, '333')).map((s) => s.name);
+	const times = async (id: string) => (await listSolves(db, '333', id)).map((s) => s.timeMs);
+
+	/** Synced solves of 1, 2 and 3 s in the default session, the last one deleted; "Two" is empty. */
+	async function setup() {
+		await ensureDefaultSession(db, '333');
+		const two = await createSession(db, '333', 'Two');
+		const solves = [];
+		for (const s of [1, 2, 3])
+			solves.push(await saveSolve(db, { ...base, timeMs: s * 1000, createdAt: s }));
+		await db.solves.toCollection().modify({ syncedAt: 5, serverKnown: true });
+		await db.solves.update(solves[2].clientId, { deleted: true, serverKnown: false });
+		return { two, solves, ids: solves.map((s) => s.clientId) };
+	}
+
+	it('clears a session for the sync too, and Undo brings only those solves back', async () => {
+		const { ids } = await setup();
+		const cleared = await clearSession(db, DEFAULT);
+		expect(cleared).toEqual(ids.slice(0, 2));
+		expect(await times(DEFAULT.id)).toEqual([]);
+		expect(await db.solves.get(ids[0])).toMatchObject({
+			deleted: true,
+			syncedAt: null,
+			serverKnown: true
+		});
+		expect((await db.solves.get(ids[2]))?.syncedAt).toBe(5);
+		expect(await restoreSolves(db, cleared)).toBe(2);
+		expect(await times(DEFAULT.id)).toEqual([1000, 2000]);
+	});
+
+	it('merges a session away, and moves back what is still there', async () => {
+		const { two, ids } = await setup();
+		await saveSolve(db, { ...base, sessionId: two.id, timeMs: 9000, createdAt: 9 });
+		const three = await createSession(db, '333', 'Three');
+		const moved = await mergeSession(db, two, DEFAULT.id);
+		expect(moved).toHaveLength(1);
+		expect(await names()).toEqual(['Session 1', 'Three']);
+		expect(await times(DEFAULT.id)).toEqual([1000, 2000, 9000]);
+		expect((await db.solves.get(moved[0]))?.syncedAt).toBeNull();
+		expect((await db.solves.get(ids[0]))?.syncedAt).toBe(5);
+
+		expect(await moveSolves(db, moved, DEFAULT.id, two.id)).toBe(1);
+		expect(await names()).toEqual(['Session 1', 'Two', 'Three']);
+		expect(await times(two.id)).toEqual([9000]);
+
+		await mergeSession(db, two, DEFAULT.id);
+		await moveSolves(db, moved, DEFAULT.id, three.id);
+		await moveSolves(db, moved, DEFAULT.id, two.id);
+		expect(await times(three.id)).toEqual([9000]);
+	});
+
+	it('takes deleted solves along, so their own Undo still works, without telling the server', async () => {
+		const { two, ids } = await setup();
+		await mergeSession(db, DEFAULT, two.id);
+		expect(await names()).toEqual(['Session 1', 'Two']);
+		expect(await db.solves.get(ids[2])).toMatchObject({ sessionId: two.id, syncedAt: 5 });
+		await restoreSolve(db, ids[2]);
+		expect(await times(two.id)).toEqual([1000, 2000, 3000]);
+	});
+
+	it('deletes a session, never the default one', async () => {
+		const { two } = await setup();
+		await expect(deleteSession(db, DEFAULT)).rejects.toThrow(/default/);
+		const { clientId } = await saveSolve(db, { ...base, sessionId: two.id, timeMs: 9000 });
+		expect(await deleteSession(db, two)).toEqual([clientId]);
+		expect(await names()).toEqual(['Session 1']);
+		await restoreSolve(db, clientId);
+		expect(await names()).toEqual(['Session 1', 'Two']);
+	});
+
+	it('a solve saved into a session that another tab deleted brings it back', async () => {
+		const { two } = await setup();
+		await deleteSession(db, two);
+		await saveSolve(db, { ...base, sessionId: two.id, timeMs: 9000 });
+		expect(await names()).toEqual(['Session 1', 'Two']);
+		expect(await times(two.id)).toEqual([9000]);
+	});
+
+	it('leaves hidden solves of another account alone', async () => {
+		const { two, ids } = await setup();
+		db.shows = (row) => !('clientId' in row) || row.clientId !== ids[0];
+		await mergeSession(db, DEFAULT, two.id);
+		expect((await db.solves.get(ids[0]))?.sessionId).toBe(DEFAULT.id);
+		expect(await times(two.id)).toEqual([2000]);
+	});
+});
+
+it('comments are trimmed, cut and free of what the database cannot take', () => {
+	expect(cleanComment(undefined)).toBe('');
+	expect(cleanComment('  +2 on a\0 J perm \n')).toBe('+2 on a J perm');
+	expect(cleanComment('x'.repeat(199) + ' yz')).toBe('x'.repeat(199));
 });
 
 describe('legacy migration', () => {

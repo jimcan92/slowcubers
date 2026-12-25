@@ -2,10 +2,15 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	SlowCubersDb,
+	createSession,
 	defaultSessionId,
+	deleteSession,
 	deleteSolve,
+	listSessions,
+	mergeSession,
 	saveSolve,
-	updateSolve
+	updateSolve,
+	type StoredSolve
 } from '#lib/timer/db.ts';
 import {
 	BATCH,
@@ -13,6 +18,7 @@ import {
 	MIN_BACKOFF_MS,
 	SyncClient,
 	SyncScheduler,
+	UPDATE_BATCH,
 	USER_HEADER,
 	cursorKey,
 	deletionCursorKey,
@@ -171,7 +177,7 @@ describe('push', () => {
 		expect((await db.solves.get(a.clientId))?.syncedAt).toBe(t);
 	});
 
-	it('deletes synced solves on the server and re-sends edited ones', async () => {
+	it('deletes synced solves on the server and, if that has no updates, re-sends edited ones', async () => {
 		const [a, b] = await addSolves(2);
 		const { c, calls } = client(happyServer());
 		await c.run();
@@ -180,7 +186,8 @@ describe('push', () => {
 		await updateSolve(db, b.clientId, { penalty: 'plus2' });
 		calls.length = 0;
 		await c.run();
-		expect(calls[0]).toEqual({
+		expect(calls[0].path).toBe('/api/solves/update');
+		expect(calls[1]).toEqual({
 			path: '/api/solves/delete',
 			body: { clientIds: [a.clientId, b.clientId] }
 		});
@@ -247,6 +254,190 @@ describe('push', () => {
 		await c.run();
 		await new Promise((r) => setTimeout(r, 10));
 		expect((await db.solves.get(a.clientId))?.syncedAt).toBeNull();
+	});
+});
+
+describe('edits', () => {
+	type Sent = { clientId: string; sessionId: string; comment?: string }[];
+
+	/** A server with updates that has the solves in `has`. */
+	function newServer(has: Set<string>, pulled: PulledSolve[] = []) {
+		const happy = happyServer(pulled);
+		return (path: string, body: unknown): ReturnType<Handler> => {
+			if (path !== '/api/solves/update') return happy(path, body);
+			const ids = (body as { solves: Sent }).solves.map((s) => s.clientId);
+			return { json: { updated: ids.filter((id) => has.has(id)) } };
+		};
+	}
+
+	/** Solves that this device and the server have. */
+	async function synced(count: number) {
+		const solves = await addSolves(count);
+		await client(happyServer()).c.run();
+		return { solves, has: new Set(solves.map((s) => s.clientId)) };
+	}
+	const posts = (calls: { path: string; body: unknown }[]) =>
+		calls.filter((x) => x.body !== undefined);
+
+	it('go in place: a moved solve is never deleted and sent again', async () => {
+		const { solves, has } = await synced(UPDATE_BATCH + 1);
+		const session = await createSession(db, '333', 'Two');
+		await mergeSession(db, { id: sessionId, eventId: '333' }, session.id);
+		const { c, calls } = client(newServer(has));
+		await c.run();
+		expect(posts(calls).map((x) => x.path)).toEqual(['/api/solves/update', '/api/solves/update']);
+		const sent = posts(calls).flatMap((x) => (x.body as { solves: Sent }).solves);
+		expect(sent).toHaveLength(solves.length);
+		expect(sent.every((s) => s.sessionId === session.id && !('comment' in s))).toBe(true);
+		expect(await db.solves.filter((s) => s.syncedAt === null).count()).toBe(0);
+	});
+
+	it('of a solve that another device deleted send it as new', async () => {
+		const { solves } = await synced(1);
+		await updateSolve(db, solves[0].clientId, { comment: 'Nice cross' });
+		const { c, calls } = client(newServer(new Set()));
+		await c.run();
+		expect(posts(calls).map((x) => x.path)).toEqual([
+			'/api/solves/update',
+			'/api/solves/delete',
+			'/api/solves/sync'
+		]);
+		expect((posts(calls)[2].body as { solves: Sent }).solves[0].comment).toBe('Nice cross');
+		expect(await db.solves.get(solves[0].clientId)).toMatchObject({ syncedAt: t });
+	});
+
+	it('that the server refuses stay local and are not sent another way', async () => {
+		const { solves, has } = await synced(2);
+		for (const s of solves) await updateSolve(db, s.clientId, { comment: s.clientId });
+		const happy = newServer(has);
+		const { c, calls } = client((path, body) =>
+			path === '/api/solves/update' && (body as { solves: Sent }).solves.length === 2
+				? { status: 400, json: { fields: { 'solves.0.comment': ['x'] } } }
+				: happy(path, body)
+		);
+		await c.run();
+		expect(posts(calls).map((x) => x.path)).toEqual(['/api/solves/update', '/api/solves/update']);
+		const rows = await Promise.all(solves.map((s) => db.solves.get(s.clientId)));
+		expect(rows.map((r) => r?.syncedAt)).toEqual([-1, t]);
+	});
+
+	it.each([
+		['a move', { sessionId: 'elsewhere' }],
+		['a comment', { comment: 'Late' }]
+	])('%s made while the request runs is sent next time', async (_, change) => {
+		const { solves, has } = await synced(1);
+		const id = solves[0].clientId;
+		await updateSolve(db, id, { penalty: 'plus2' });
+		const happy = newServer(has);
+		let raced = false;
+		const requests: { path: string; body: unknown }[] = [];
+		const c = new SyncClient({
+			db,
+			userId: 'u1',
+			now,
+			fetch: (async (path: string, init?: RequestInit) => {
+				const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+				requests.push({ path, body });
+				if (path === '/api/solves/update' && !raced) {
+					raced = true;
+					await db.solves.update(id, { ...change, syncedAt: null });
+				}
+				const r = happy(path, body);
+				return new Response(JSON.stringify(r.json ?? {}), { status: r.status ?? 200 });
+			}) as unknown as typeof fetch
+		});
+		await c.run();
+		expect((await db.solves.get(id))?.syncedAt).toBeNull();
+		await c.run();
+		expect((await db.solves.get(id))?.syncedAt).toBe(t);
+		expect(posts(requests).map((x) => x.path)).toEqual([
+			'/api/solves/update',
+			'/api/solves/update'
+		]);
+		expect(posts(requests)[1].body).toMatchObject({ solves: [change] });
+	});
+
+	it('cut a long comment and tell the server of a removed one', async () => {
+		const { solves, has } = await synced(2);
+		await updateSolve(db, solves[0].clientId, { comment: ` ${'x'.repeat(300)}` });
+		await updateSolve(db, solves[1].clientId, { comment: '' });
+		const { c, calls } = client(newServer(has));
+		await c.run();
+		const sent = (posts(calls)[0].body as { solves: Sent }).solves;
+		expect(sent.map((s) => s.comment)).toEqual(['x'.repeat(200), '']);
+	});
+
+	describe('from other devices', () => {
+		const pulled = (s: StoredSolve, extra: Partial<PulledSolve>): PulledSolve => ({
+			...s,
+			source: 'timer',
+			comment: null,
+			syncedAt: t + 1000,
+			...extra
+		});
+		/** What this device has after a pull that brings `extra`. */
+		async function after(comment: string | undefined, extra: Partial<PulledSolve>) {
+			const { solves } = await synced(1);
+			const id = solves[0].clientId;
+			if (comment !== undefined) await db.solves.update(id, { comment });
+			const { c } = client(happyServer([pulled(solves[0], extra)]));
+			const changed = await c.pull();
+			return { changed, row: await db.solves.get(id) };
+		}
+
+		it('a move arrives, with its session', async () => {
+			const { changed, row } = await after(undefined, { sessionId: 'their-session' });
+			expect(changed).toBe(1);
+			expect(row).toMatchObject({ sessionId: 'their-session', syncedAt: t + 1000 });
+			expect(await db.sessions.get('their-session')).toMatchObject({ name: 'Synced session' });
+		});
+
+		it('a comment arrives, is replaced and is removed', async () => {
+			expect((await after(undefined, { comment: 'New' })).row?.comment).toBe('New');
+			expect((await after('Old', { comment: 'New' })).row?.comment).toBe('New');
+			expect((await after('Old', { comment: '' })).row?.comment).toBe('');
+			expect(await after('Same', { comment: 'Same' })).toMatchObject({ changed: 0 });
+		});
+
+		it('a server without comments wipes none', async () => {
+			const { changed, row } = await after('Mine', { comment: undefined });
+			expect(changed).toBe(0);
+			expect(row).toMatchObject({ comment: 'Mine', syncedAt: t });
+		});
+
+		it('a comment that an old version dropped on the server is sent there again', async () => {
+			const { row } = await after('Mine', { comment: null });
+			expect(row).toMatchObject({ comment: 'Mine', syncedAt: null, serverKnown: true });
+		});
+	});
+
+	it('a deleted session stays away, unless a solve in it lives', async () => {
+		const session = await createSession(db, '333', 'Two');
+		const make = () =>
+			saveSolve(db, {
+				eventId: '333',
+				sessionId: session.id,
+				timeMs: 9000,
+				penalty: 'none',
+				scramble: 'R'
+			});
+		const a = await make();
+		await client(happyServer()).c.run();
+		await deleteSession(db, session);
+		const visible = async () => (await listSessions(db, '333')).map((s) => s.name);
+
+		// The pull still has the solve: the delete was not sent yet, then that it was not heard of.
+		const again: PulledSolve = { ...a, source: 'timer', syncedAt: t };
+		await client(happyServer([again])).c.pull();
+		expect(await visible()).toEqual([]);
+		await client(happyServer()).c.run();
+		expect(await visible()).toEqual([]);
+		expect(await db.solves.get(a.clientId)).toMatchObject({ deleted: true, serverKnown: false });
+
+		// Another device had one more there, which must not be lost or hidden.
+		const other = { ...again, clientId: '33333333-3333-4333-8333-333333333333' };
+		await client(happyServer([other])).c.pull();
+		expect(await visible()).toEqual(['Two']);
 	});
 });
 

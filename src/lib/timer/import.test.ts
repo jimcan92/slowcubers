@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { SlowCubersDb, deleteSolve, listSessions, listSolves } from './db.ts';
+import { SlowCubersDb, deleteSession, deleteSolve, listSessions, listSolves } from './db.ts';
 import { ImportError, importSolves, parseImport } from './import.ts';
 
 const cstimer = (over: Record<string, unknown> = {}) =>
@@ -218,6 +218,19 @@ describe('importSolves', () => {
 		});
 		expect(await importSolves(d, parseImport(newer, '333'))).toEqual({ added: 1, duplicates: 4 });
 		expect(await listSolves(d, '333', session.id)).toHaveLength(2);
+	});
+
+	it('brings a deleted session back when a newer backup adds to it', async () => {
+		const d = db();
+		await importSolves(d, parseImport(cstimer(), '333'));
+		const [session] = await listSessions(d, '333');
+		await deleteSession(d, session);
+		await importSolves(d, parseImport(cstimer(), '333'));
+		expect(await listSessions(d, '333')).toEqual([]);
+		const newer = cstimer({ session1: [[[0, 7_000], 'U R', '', 1_700_009_000]] });
+		expect(await importSolves(d, parseImport(newer, '333'))).toMatchObject({ added: 1 });
+		expect((await listSessions(d, '333')).map((s) => s.name)).toEqual(['Main']);
+		expect((await listSolves(d, '333', session.id)).map((s) => s.timeMs)).toEqual([7_000]);
 	});
 
 	it('keeps identical solves within one file', async () => {

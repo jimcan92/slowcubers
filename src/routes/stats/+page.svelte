@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
+	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -117,7 +118,6 @@
 					value={all ? ALL : timer.sessionId}
 					onselect={changeSession}
 					oncreate={createSession}
-					onrename={(id, name) => timer.renameSession(id, name)}
 				/>
 			</div>
 		{/if}
@@ -220,6 +220,10 @@
 											{#if s.source === 'manual'}<span class="badge badge-ghost badge-sm">
 													manual
 												</span>{/if}
+											{#if s.comment}<MessageSquareIcon
+													class="inline size-3.5 text-base-content/70"
+													aria-hidden="true"
+												/><span class="sr-only">Has a comment</span>{/if}
 										</td>
 										<!-- Takes the width that is left, and no more. -->
 										<td

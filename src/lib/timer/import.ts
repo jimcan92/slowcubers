@@ -1,4 +1,4 @@
-import type { SlowCubersDb, StoredSolve } from './db.ts';
+import { cleanComment, showSessions, type SlowCubersDb, type StoredSolve } from './db.ts';
 import type { EventId } from './events.ts';
 import type { Penalty } from './machine.ts';
 import { canHave, hasNoTime } from './stats.ts';
@@ -55,7 +55,6 @@ interface RawSession {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** As many as a move count here can have (see parseTimeInput). */
 const MAX_MOVES = 99;
-const MAX_COMMENT = 200;
 const NOT_AN_EXPORT =
 	'This does not look like a csTimer or Twisty Timer export. Export to a file there, then choose that file here.';
 
@@ -176,14 +175,7 @@ function contentKey(s: Result & Pick<StoredSolve, 'scramble' | 'createdAt'>): st
 	return [second, knownTime(s), s.scramble.trim()].join('|');
 }
 
-function cutComment(text: unknown): string {
-	if (typeof text !== 'string') return '';
-	// Not in the middle of an emoji.
-	return text
-		.trim()
-		.slice(0, MAX_COMMENT)
-		.replace(/[\uD800-\uDBFF]$/, '');
-}
+const commentOf = (text: unknown) => cleanComment(typeof text === 'string' ? text : '');
 
 class Skipped {
 	private counts = new Map<string, number>();
@@ -251,7 +243,7 @@ function parseCsTimer(text: string): ParsedImport {
 				timeMs: validTime(timeMs) ? timeMs : 0,
 				penalty: flag === -1 ? 'dnf' : flag > 0 ? 'plus2' : 'none',
 				scramble: typeof scramble === 'string' ? scramble.trim() : '',
-				comment: cutComment(comment),
+				comment: commentOf(comment),
 				idTime,
 				at: typeof seconds === 'number' && seconds > 0 ? Math.round(seconds * 1000) : 0
 			});
@@ -330,7 +322,7 @@ function parseTwistyBackup(body: string): ParsedImport {
 			timeMs: validTime(timeMs) ? Math.round(timeMs) : 0,
 			penalty,
 			scramble: scramble === 'null' ? '' : scramble.trim(),
-			comment: comment === 'null' ? '' : cutComment(comment),
+			comment: comment === 'null' ? '' : commentOf(comment),
 			at: Number(date) > 0 ? Number(date) : 0
 		});
 	}
@@ -474,6 +466,7 @@ export async function importSolves(
 					createdAt: Date.now()
 				});
 			}
+			await showSessions(db, [s.id]);
 			await db.solves.bulkAdd(
 				fresh.map((x): StoredSolve => ({
 					...x,

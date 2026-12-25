@@ -3,10 +3,11 @@ import { and, eq } from 'drizzle-orm';
 import { schema, type Db } from '../../src/lib/server/db/index.ts';
 import { POST as syncPOST } from '../../src/routes/api/solves/sync/+server.ts';
 import { POST as deletePOST } from '../../src/routes/api/solves/delete/+server.ts';
+import { POST as updatePOST } from '../../src/routes/api/solves/update/+server.ts';
 import { GET as pullGET } from '../../src/routes/api/solves/+server.ts';
 import { GET as deletionsGET } from '../../src/routes/api/solves/deletions/+server.ts';
 import { purge, softDeleteAccount } from '../../src/lib/server/accounts/deletion.ts';
-import { MAX_PER_HOUR } from '../../src/lib/server/solves.ts';
+import { MAX_PER_HOUR, MAX_UPDATES } from '../../src/lib/server/solves.ts';
 import { event, freshDb, jsonRequest, login, restoreEnv, solve, type Login } from './helpers.ts';
 
 let db: Db;
@@ -22,6 +23,13 @@ afterAll(restoreEnv);
 async function sync(body: unknown, who: Login | null = me) {
 	const res = (await syncPOST(
 		event(jsonRequest('http://x/api/solves/sync', body), who?.locals) as never
+	)) as Response;
+	return { status: res.status, body: await res.json() };
+}
+
+async function update(solves: unknown[], who: Login | null = me) {
+	const res = (await updatePOST(
+		event(jsonRequest('http://x/api/solves/update', { solves }), who?.locals) as never
 	)) as Response;
 	return { status: res.status, body: await res.json() };
 }
@@ -184,6 +192,125 @@ describe('POST /api/solves/delete', () => {
 	});
 });
 
+describe('POST /api/solves/update', () => {
+	const row = async (clientId: string) =>
+		(await db.select().from(schema.solves).where(eq(schema.solves.clientId, clientId)))[0];
+	const bests = async () =>
+		(await db.select().from(schema.memberBests).where(eq(schema.memberBests.userId, me.userId)))[0];
+	const history = async () =>
+		(await pbs(me.userId))
+			.map(({ kind, valueMs, solveIds, achievedAt }) => ({ kind, valueMs, solveIds, achievedAt }))
+			.sort((a, b) => a.kind.localeCompare(b.kind) || b.valueMs - a.valueMs);
+
+	/** Five solves in one session, all ranked, with an Ao5 of 11.00. */
+	async function five() {
+		const batch = [12_000, 10_000, 11_000, 9_000, 15_000].map((timeMs) => solve({ timeMs }));
+		await sync({ solves: batch });
+		await db.update(schema.solves).set({ ranked: true });
+		return batch;
+	}
+
+	it('needs a member, valid edits and no more than fit', async () => {
+		const s = solve();
+		expect((await update([s], null)).status).toBe(401);
+		const noProfile = await login({ email: 'np3@test.invalid' });
+		expect((await update([s], noProfile)).status).toBe(403);
+		expect((await update([])).status).toBe(400);
+		expect((await update([{ ...s, timeMs: 0 }])).status).toBe(400);
+		const long = await update([s, { ...s, comment: 'x'.repeat(201) }]);
+		expect(long.status).toBe(400);
+		expect(Object.keys(long.body.fields)).toEqual(['solves.1.comment']);
+		const many = (n: number) =>
+			Array.from({ length: n }, () => ({ ...s, clientId: crypto.randomUUID() }));
+		expect((await update(many(MAX_UPDATES + 1))).status).toBe(400);
+		expect((await update(many(MAX_UPDATES))).body).toEqual({ updated: [] });
+	});
+
+	it('a moved or commented solve keeps its id, rank and place in the PBs', async () => {
+		const batch = await five();
+		const before = await history();
+		const old = await row(batch[3].clientId);
+		expect((await bests()).ao5Ms).toBe(11_000);
+
+		const moved = { ...batch[3], sessionId: 'session-b', comment: ' Lucky\0 skip ' };
+		expect((await update([moved])).body).toEqual({ updated: [moved.clientId] });
+		const now = await row(moved.clientId);
+		expect(now).toMatchObject({ id: old.id, ranked: true, comment: 'Lucky skip' });
+		expect(now.syncedAt).toEqual(old.syncedAt);
+		expect(now.sessionId).not.toBe(old.sessionId);
+		expect(await history()).toEqual(before);
+		// Friends see averages per session, as the timer counts them.
+		expect(await bests()).toMatchObject({ singleMs: 9_000, ao5Ms: null });
+
+		await update([batch[3]]);
+		expect((await bests()).ao5Ms).toBe(11_000);
+		expect((await row(moved.clientId)).comment).toBe('Lucky skip');
+	});
+
+	it('a new result loses the rank and counts for the PBs at once', async () => {
+		const batch = await five();
+		await update([{ ...batch[3], penalty: 'dnf' }, batch[0]]);
+		expect((await row(batch[3].clientId)).ranked).toBe(false);
+		expect((await row(batch[0].clientId)).ranked).toBe(true);
+		expect((await bests()).singleMs).toBe(10_000);
+	});
+
+	it('edits only own solves and leaves out those that are gone', async () => {
+		const other = await login({ email: 'o6@test.invalid', handle: 'other_six' });
+		const [mine, gone, theirs] = [solve(), solve(), solve()];
+		await sync({ solves: [mine, gone] });
+		await sync({ solves: [theirs] }, other);
+		await remove([gone.clientId]);
+		const res = await update([mine, gone, theirs].map((s) => ({ ...s, comment: 'Hi' })));
+		expect(res.body).toEqual({ updated: [mine.clientId] });
+		expect((await row(theirs.clientId)).comment).toBeNull();
+	});
+
+	it('reaches devices that already have the solve, and is no new solve', async () => {
+		const s = solve();
+		await sync({ solves: [s, solve()] });
+		const [first] = (await pull('since=0')).body.solves;
+		expect(first).toMatchObject({ comment: null });
+		const after = `since=${first.syncedAt + 1}`;
+		expect((await pull(after)).body.solves).toEqual([]);
+
+		await new Promise((r) => setTimeout(r, 5));
+		await update([{ ...s, sessionId: 'session-b', comment: 'Hi' }]);
+		const { solves } = (await pull(after)).body;
+		expect(solves).toHaveLength(1);
+		expect(solves[0]).toMatchObject({
+			clientId: s.clientId,
+			sessionId: 'session-b',
+			comment: 'Hi'
+		});
+		expect(solves[0].syncedAt).toBeGreaterThan(first.syncedAt);
+		// The pages go on after an edit, also in the same millisecond.
+		const page = (await pull('since=0&limit=1')).body;
+		const rest = await pull(`since=${page.next.since}&afterId=${page.next.afterId}&limit=1`);
+		expect([...page.solves, ...rest.body.solves].map((x) => x.sessionId)).toEqual([
+			'session-a',
+			'session-b'
+		]);
+		expect((await deletions()).body.clientIds).toEqual([]);
+	});
+
+	it('a removed comment is told apart from one that never was', async () => {
+		const s = { ...solve(), comment: 'Hi' };
+		await sync({ solves: [s] });
+		const comment = async () => (await pull('since=0')).body.solves[0].comment;
+		expect(await comment()).toBe('Hi');
+		await update([{ ...s, comment: '' }]);
+		expect(await comment()).toBe('');
+
+		// An older version edits: delete and send again, without the field.
+		await update([s]);
+		await remove([s.clientId]);
+		const { comment: _, ...old } = s;
+		await sync({ solves: [old] });
+		expect(await comment()).toBeNull();
+	});
+});
+
 describe('GET /api/solves', () => {
 	it('pulls own solves after a cursor, in pages', async () => {
 		const other = await login({ email: 'o2@test.invalid', handle: 'other_two' });
@@ -330,6 +457,7 @@ describe('the account header', () => {
 			[syncPOST, () => jsonRequest('http://x/api/solves/sync', { solves: [s] })],
 			[pullGET, () => new Request('http://x/api/solves')],
 			[deletionsGET, () => new Request('http://x/api/solves/deletions')],
+			[updatePOST, () => jsonRequest('http://x/api/solves/update', { solves: [s] })],
 			[deletePOST, () => jsonRequest('http://x/api/solves/delete', { clientIds: [s.clientId] })]
 		] as const;
 		const call = async (i: number, user?: string) => {

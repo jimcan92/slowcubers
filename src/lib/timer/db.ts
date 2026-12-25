@@ -15,11 +15,11 @@ export interface StoredSolve {
 	scramble: string;
 	source: SolveSource;
 	createdAt: number;
-	/** At most 200 characters. */
-	comment?: string;
 	/** Last sync time; `null` = needs a push; `-1` = the server refused it (stays local). */
 	syncedAt: number | null;
 	deleted: boolean;
+	/** The member's own note. '' = removed here, which the server must hear; missing = not known. */
+	comment?: string;
 	/** The server has a copy (so an edit or delete must reach it). */
 	serverKnown?: boolean;
 	/** Made logged out. Only in the shared database (see accounts.ts). */
@@ -31,6 +31,8 @@ export interface StoredSession {
 	eventId: string;
 	name: string;
 	createdAt: number;
+	/** Hidden. The row stays, so a solve that still turns up for it brings the session back by name. */
+	deleted?: true;
 	guest?: true;
 }
 
@@ -59,6 +61,15 @@ export function defaultSessionId(eventId: string): string {
 	return `${eventId}:default`;
 }
 
+export const COMMENT_MAX = 200;
+
+/** A comment as it is stored, here and on the server (Postgres takes no NUL). */
+export function cleanComment(text: string | null | undefined): string {
+	const cut = (text ?? '').replaceAll('\0', '').trim().slice(0, COMMENT_MAX);
+	// Not in the middle of an emoji.
+	return cut.replace(/[\uD800-\uDBFF]$/, '').trim();
+}
+
 function uuid(): string {
 	return crypto.randomUUID();
 }
@@ -78,7 +89,7 @@ export async function ensureDefaultSession(
 export async function listSessions(db: SlowCubersDb, eventId: string): Promise<StoredSession[]> {
 	const rows = await db.sessions.where('eventId').equals(eventId).toArray();
 	return rows
-		.filter((s) => db.shows(s) || s.id === defaultSessionId(eventId))
+		.filter((s) => s.id === defaultSessionId(eventId) || (db.shows(s) && !s.deleted))
 		.sort((a, b) => a.createdAt - b.createdAt);
 }
 
@@ -94,6 +105,15 @@ export async function createSession(
 
 export async function renameSession(db: SlowCubersDb, id: string, name: string): Promise<void> {
 	await db.sessions.update(id, { name: name.trim() || 'Session' });
+}
+
+/** A solve must never be out of sight: a deleted session that gets one is back. */
+export async function showSessions(db: SlowCubersDb, ids: string[]): Promise<number> {
+	return db.sessions
+		.where('id')
+		.anyOf(ids)
+		.filter((s) => !!s.deleted)
+		.modify((s) => void delete s.deleted);
 }
 
 export type NewSolve = Pick<
@@ -117,6 +137,8 @@ export async function saveSolve(db: SlowCubersDb, input: NewSolve): Promise<Stor
 		deleted: false
 	};
 	await db.solves.put(solve);
+	// Another tab may have deleted the session meanwhile.
+	await showSessions(db, [solve.sessionId]);
 	return solve;
 }
 
@@ -151,7 +173,7 @@ export async function listOtherSolves(
 export async function updateSolve(
 	db: SlowCubersDb,
 	clientId: string,
-	changes: Partial<Pick<StoredSolve, 'penalty' | 'timeMs' | 'source' | 'deleted'>>
+	changes: Partial<Pick<StoredSolve, 'penalty' | 'timeMs' | 'source' | 'deleted' | 'comment'>>
 ): Promise<StoredSolve | undefined> {
 	const { penalty } = changes;
 	await db.solves
@@ -167,8 +189,88 @@ export async function deleteSolve(db: SlowCubersDb, clientId: string): Promise<v
 	await updateSolve(db, clientId, { deleted: true });
 }
 
-export async function restoreSolve(db: SlowCubersDb, clientId: string): Promise<void> {
-	await updateSolve(db, clientId, { deleted: false });
+/** False when the solve is not in this database. */
+export async function restoreSolve(db: SlowCubersDb, clientId: string): Promise<boolean> {
+	return (await restoreSolves(db, [clientId])) > 0;
+}
+
+/** Undo of a delete. Returns how many of the solves are in this database. */
+export async function restoreSolves(db: SlowCubersDb, clientIds: string[]): Promise<number> {
+	return db.transaction('rw', db.solves, db.sessions, async () => {
+		const rows = (await db.solves.bulkGet(clientIds)).filter((s) => !!s);
+		await db.solves.bulkPut(rows.map((s) => ({ ...s, deleted: false, syncedAt: null })));
+		await showSessions(db, [...new Set(rows.map((s) => s.sessionId))]);
+		return rows.length;
+	});
+}
+
+type SessionKey = Pick<StoredSession, 'id' | 'eventId'>;
+
+async function visibleRows(db: SlowCubersDb, { id, eventId }: SessionKey) {
+	// Filtered after the read, see listOtherSolves.
+	const rows = await db.solves
+		.where('[eventId+sessionId+createdAt]')
+		.between([eventId, id, Dexie.minKey], [eventId, id, Dexie.maxKey])
+		.toArray();
+	return rows.filter((s) => db.shows(s));
+}
+
+/** Deletes the solves of a session, as `deleteSolve` does. Returns their ids, for Undo. */
+export async function clearSession(db: SlowCubersDb, session: SessionKey): Promise<string[]> {
+	return db.transaction('rw', db.solves, async () => {
+		const rows = (await visibleRows(db, session)).filter((s) => !s.deleted);
+		await db.solves.bulkPut(rows.map((s) => ({ ...s, deleted: true, syncedAt: null })));
+		return rows.map((s) => s.clientId);
+	});
+}
+
+const isDefault = ({ id, eventId }: SessionKey) => id === defaultSessionId(eventId);
+
+/** Deletes a session with its solves. The default session always exists. */
+export async function deleteSession(db: SlowCubersDb, session: SessionKey): Promise<string[]> {
+	if (isDefault(session)) throw new Error('The default session cannot be deleted');
+	return db.transaction('rw', db.solves, db.sessions, async () => {
+		const ids = await clearSession(db, session);
+		await db.sessions.update(session.id, { deleted: true });
+		return ids;
+	});
+}
+
+/**
+ * Puts solves that are in session `from` into session `to`. Returns how many of `clientIds` are in
+ * this database.
+ */
+export async function moveSolves(
+	db: SlowCubersDb,
+	clientIds: string[],
+	from: string,
+	to: string
+): Promise<number> {
+	return db.transaction('rw', db.solves, db.sessions, async () => {
+		const rows = (await db.solves.bulkGet(clientIds)).filter((s) => !!s);
+		await db.solves.bulkPut(
+			rows
+				.filter((s) => s.sessionId === from)
+				// A deleted solve only moves for its own Undo; the server need not know.
+				.map((s) => ({ ...s, sessionId: to, syncedAt: s.deleted ? s.syncedAt : null }))
+		);
+		await showSessions(db, [to]);
+		return rows.length;
+	});
+}
+
+/** Moves all solves of a session to another one; only the default session stays, empty. */
+export async function mergeSession(
+	db: SlowCubersDb,
+	session: SessionKey,
+	into: string
+): Promise<string[]> {
+	return db.transaction('rw', db.solves, db.sessions, async () => {
+		const ids = (await visibleRows(db, session)).map((s) => s.clientId);
+		await moveSolves(db, ids, session.id, into);
+		if (!isDefault(session)) await db.sessions.update(session.id, { deleted: true });
+		return ids;
+	});
 }
 
 interface LegacySolve {

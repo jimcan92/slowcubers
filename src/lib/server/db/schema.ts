@@ -284,8 +284,12 @@ export const solves = pgTable(
 		source: solveSource('source').notNull().default('timer'),
 		ranked: boolean('ranked').notNull().default(false),
 		flagged: boolean('flagged').notNull().default(false),
+		/** Private. '' = the member removed it; null = no device ever sent one. */
+		comment: text('comment'),
 		createdAt: createdAt(),
 		syncedAt: ts('synced_at').notNull().defaultNow(),
+		/** The last edit, for the other devices. Apart from `syncedAt`, which counts new solves. */
+		changedAt: ts('changed_at'),
 		clientId: text('client_id').notNull()
 	},
 	(t) => [

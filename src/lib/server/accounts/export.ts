@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { schema, type Db } from '../db/index.ts';
 import { exportFriends } from '../friends.ts';
 
@@ -14,8 +14,11 @@ const solveColumns = {
 	scramble: schema.solves.scramble,
 	source: schema.solves.source,
 	ranked: schema.solves.ranked,
+	/** '' only tells the devices that it was removed. */
+	comment: sql<string | null>`nullif(${schema.solves.comment}, '')`,
 	createdAt: schema.solves.createdAt,
-	syncedAt: schema.solves.syncedAt
+	syncedAt: schema.solves.syncedAt,
+	changedAt: schema.solves.changedAt
 };
 
 /** Own solves in id order, one page at a time, so memory stays flat for big histories. */
@@ -193,7 +196,8 @@ const CSV_HEADER = [
 	'inspection_ms',
 	'source',
 	'scramble',
-	'client_id'
+	'client_id',
+	'comment'
 ];
 
 export function csvCell(value: unknown): string {
@@ -219,7 +223,8 @@ async function* csvChunks(db: Db, userId: string) {
 				s.inspectionMs,
 				s.source,
 				s.scramble,
-				s.clientId
+				s.clientId,
+				s.comment
 			]
 				.map(csvCell)
 				.join(',');
