@@ -30,7 +30,10 @@ const PROTECTED = [
 	'/friends',
 	'/friends/someone',
 	'/friends/add/AbCdEfGhIjKlMnOpQrStUv-_',
-	'/me/settings',
+	'/me/profile',
+	'/me/privacy',
+	'/me/theme',
+	'/me/login',
 	'/me/wca',
 	'/me/data',
 	'/store/new',
@@ -44,7 +47,7 @@ const OLD = [
 	['/timer', '/'],
 	['/solves', '/'],
 	['/leaderboard', '/leaderboards/official'],
-	['/profile', '/me/settings']
+	['/profile', '/more']
 ] as const;
 
 const pathOf = (location: string) => new URL(location, 'http://x').pathname;
@@ -69,6 +72,18 @@ for (const [from, to] of OLD) {
 		const res = await request.get(from, { maxRedirects: 0 });
 		expect(res.status()).toBe(308);
 		expect(pathOf(res.headers()['location'])).toBe(to);
+	});
+}
+
+for (const [from, to] of [
+	['/me', '/more'],
+	['/me/settings', '/more'],
+	['/me/settings?a=1', '/more?a=1']
+]) {
+	test(`${from} redirects to ${to}`, async ({ request }) => {
+		const res = await request.get(from, { maxRedirects: 0 });
+		expect(res.status()).toBe(307);
+		expect(res.headers()['location']).toBe(to);
 	});
 }
 

@@ -14,14 +14,14 @@ describe('needsRestoreRedirect', () => {
 		]) {
 			expect(needsRestoreRedirect(p), p).toBe(false);
 		}
-		for (const p of ['/', '/me/settings', '/me/data', '/stats', '/u/someone', '/welcome']) {
+		for (const p of ['/', '/me/profile', '/me/data', '/stats', '/u/someone', '/welcome']) {
 			expect(needsRestoreRedirect(p), p).toBe(true);
 		}
 	});
 
 	it('onboarding exemptions are unchanged', () => {
 		expect(needsOnboardingRedirect('/welcome')).toBe(false);
-		expect(needsOnboardingRedirect('/me/settings')).toBe(true);
+		expect(needsOnboardingRedirect('/me/profile')).toBe(true);
 	});
 });
 

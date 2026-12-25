@@ -13,9 +13,9 @@ export const accountItem = (page: Page) =>
 		? tabs(page).getByRole('link', { name: /^More/ })
 		: page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: /^Me/ });
 
-/** A row of /more, the page behind the last tab of phones. */
+/** The link of a card on /more. The legal links below the cards have a "Privacy" too. */
 export const moreRow = (page: Page, name: string) =>
-	page.locator('main').getByRole('link', { name, exact: true });
+	page.locator('main').getByRole('listitem').getByRole('link', { name, exact: true });
 
 /** On the timer page: desktop shows the solves beside the timer; phones open them with a tab. */
 export async function showSolves(page: Page) {

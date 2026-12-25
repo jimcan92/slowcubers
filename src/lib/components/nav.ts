@@ -52,7 +52,7 @@ export function navItems({ loggedIn = false, canLogin = false, phone = false } =
 	});
 	if (loggedIn || canLogin) {
 		items.push({
-			href: loggedIn ? resolve('/me/settings') : resolve('/login'),
+			href: loggedIn ? resolve('/more') : resolve('/login'),
 			label: 'Me',
 			icon: UserIcon,
 			match: ME_PAGES

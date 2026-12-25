@@ -25,7 +25,7 @@ export const actions: Actions = {
 		});
 		if (result === 'expired')
 			return fail(410, { error: 'This account can no longer be restored.' });
-		redirect(303, '/me/settings');
+		redirect(303, '/more');
 	},
 	keep: async ({ locals, cookies }) => {
 		const db = await getDb();

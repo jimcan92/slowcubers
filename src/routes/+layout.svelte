@@ -306,7 +306,7 @@
 				{@render children()}
 			</main>
 			{#if !isFull}
-				<!-- Phones have these links on /more, in the settings and on /login. Here they stay for
+				<!-- Phones have these links on /more, in the timer settings and on /login. Here they stay for
 				     crawlers and the reviewers of the login providers. -->
 				<footer class="border-t border-base-300 p-4 text-sm text-base-content/70 max-lg:hidden">
 					<LegalLinks />

@@ -105,7 +105,7 @@ test('offline: /more opens after one online visit', async ({ page, context }) =>
 test('offline: a page that needs the server goes to the timer', async ({ page, context }) => {
 	await visit(page, '/');
 	await context.setOffline(true);
-	await page.goto('/me/settings');
+	await page.goto('/me/profile');
 	await expect(page.getByText('That page needs an internet connection.')).toBeVisible();
 	await expect(page).toHaveURL(/:\d+\/$/);
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
@@ -157,21 +157,22 @@ test('offline: no trace of the member after logging out', async ({ page, context
 		data: { email: `${handle}@test.invalid`, name: 'Pwa', handle }
 	});
 	expect(login.ok()).toBe(true);
-	const settings = page.locator('a[href="/me/settings"]');
+	const account = page.locator('[aria-label="Sidebar"] a[href="/more"], a[href="/me/login"]');
 
 	await visit(page, '/');
 	await context.setOffline(true);
 	await page.reload();
 	await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
-	// Phones have the link on /more.
+	// Phones have the links on /more.
 	if (isPhone(page)) await page.goto('/more');
-	await expect(settings.first()).toBeVisible({ timeout: 30_000 });
+	await expect(account.first()).toBeVisible({ timeout: 30_000 });
 
 	await context.setOffline(false);
-	await page.goto('/me/settings');
+	await page.goto('/me/login');
 	await page.getByRole('button', { name: 'Log out of all devices' }).click();
 	await page.getByRole('button', { name: 'Log out everywhere' }).click();
-	await expect(page).toHaveURL(/\/login/);
+	// From the start of the path: the page of the button ends in /login too.
+	await expect(page).toHaveURL(/:\d+\/login/);
 
 	await context.setOffline(true);
 	for (const [path, shown] of [
@@ -181,6 +182,6 @@ test('offline: no trace of the member after logging out', async ({ page, context
 	] as const) {
 		await page.goto(path);
 		await expect(shown).toBeVisible({ timeout: 30_000 });
-		await expect(settings).toHaveCount(0);
+		await expect(account).toHaveCount(0);
 	}
 });

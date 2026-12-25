@@ -1,4 +1,4 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = ({ url }) => redirect(308, '/me/settings' + url.search);
+export const GET: RequestHandler = ({ url }) => redirect(308, '/more' + url.search);

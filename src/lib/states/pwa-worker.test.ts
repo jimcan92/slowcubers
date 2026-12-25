@@ -156,7 +156,7 @@ describe('service worker', () => {
 			'/_app/immutable/a.js',
 			'/manifest.webmanifest'
 		]);
-		for (const page of ['/me/settings', '/admin', '/mod', '/store', '/u/ana']) {
+		for (const page of ['/me/login', '/admin', '/mod', '/store', '/u/ana']) {
 			await open(page);
 			expect(await send(`${page}/__data.json`)).toBeUndefined();
 		}
@@ -165,7 +165,7 @@ describe('service worker', () => {
 		expect(saved()).toEqual(before);
 	});
 
-	it.each(['/me/settings', '/admin', '/terms', '/nope/deep/er'])(
+	it.each(['/me/login', '/admin', '/terms', '/nope/deep/er'])(
 		'offline, %s goes to the timer',
 		async (page) => {
 			await lifecycle('install');
@@ -176,7 +176,7 @@ describe('service worker', () => {
 		}
 	);
 
-	it.each(['/me/settings?/revokeAll', '/api/auth/sign-out'])(
+	it.each(['/me/login?/revokeAll', '/api/auth/sign-out'])(
 		'forgets the member after %s, even with no connection right after',
 		async (url) => {
 			user = 'ana';
@@ -198,7 +198,7 @@ describe('service worker', () => {
 		let release = () => {};
 		gate = new Promise((resolve) => (release = resolve));
 		const early = data('/');
-		const logout = send('/me/settings?/revokeAll', { method: 'POST' });
+		const logout = send('/me/login?/revokeAll', { method: 'POST' });
 		await vi.waitFor(() => expect(user).toBeNull());
 		await vi.waitFor(() => expect(saved()).not.toContain('/__data.json'));
 		release();
@@ -210,7 +210,7 @@ describe('service worker', () => {
 	it('notices a login or logout on the next server-rendered page', async () => {
 		await lifecycle('install');
 		user = 'ana';
-		await open('/me/settings');
+		await open('/me/login');
 		user = null;
 		online = false;
 		expect(await data('/')).toBe(dataFor('ana'));

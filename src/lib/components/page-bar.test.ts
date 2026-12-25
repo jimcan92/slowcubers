@@ -18,12 +18,15 @@ describe('pageBar', () => {
 		['/leaderboards/official', 'Official WCA rankings', '/more'],
 		['/leaderboards/records', 'WCA records', '/more'],
 		['/leaderboards/friends', 'Friends ranking', '/more'],
-		['/me/settings', 'Settings', '/more'],
 		['/login', 'Log in', '/more'],
-		['/me/wca', 'WCA ID', '/me/settings'],
-		['/me/data', 'Your data', '/me/settings'],
-		['/friends', 'Friends', '/me/settings'],
-		['/admin', 'App usage', '/me/settings'],
+		['/friends', 'Friends', '/more'],
+		['/me/profile', 'Edit profile', '/more'],
+		['/me/wca', 'WCA ID', '/more'],
+		['/me/privacy', 'Privacy settings', '/more'],
+		['/me/theme', 'Theme', '/more'],
+		['/me/login', 'Login', '/more'],
+		['/me/data', 'Your data', '/more'],
+		['/admin', 'App usage', '/more'],
 		['/friends/add/[code]', 'Add a friend', '/friends'],
 		['/privacy', 'Privacy notice', '/'],
 		['/privacy/kids', 'Kids privacy', '/privacy']
@@ -67,7 +70,7 @@ describe('Trail', () => {
 	});
 
 	it('goes back to the page before', () => {
-		expect(walk('/me/settings', '/me/wca').steps).toBe(1);
+		expect(walk('/more', '/me/wca').steps).toBe(1);
 	});
 
 	it('goes past filters of the same page', () => {

@@ -46,7 +46,7 @@ describe('Sidebar', () => {
 		['/practice', 'Algs'],
 		['/leaderboards/official', 'Ranks'],
 		['/leaderboards/records', 'Ranks'],
-		['/me/settings', 'Me'],
+		['/me/profile', 'Me'],
 		['/friends/ana', 'Me'],
 		['/login', 'Me'],
 		['/more', 'Me']
@@ -62,7 +62,7 @@ describe('Sidebar', () => {
 	});
 
 	it('shows a spinner on the marked item while its page loads', () => {
-		render(Sidebar, { pathname: '/me/settings', loggedIn: true, loading: true });
+		render(Sidebar, { pathname: '/me/profile', loggedIn: true, loading: true });
 		const spinners = document.querySelectorAll('.loading');
 		expect(spinners).toHaveLength(1);
 		expect(spinners[0].closest('a')).toBe(screen.getByRole('link', { name: 'Me' }));

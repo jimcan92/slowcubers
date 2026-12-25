@@ -37,7 +37,7 @@
 	<div>
 		<nav class="breadcrumbs max-lg:hidden" aria-label="Breadcrumb">
 			<ul>
-				<li><a href={resolve('/me/settings')}>Settings</a></li>
+				<li><a href={resolve('/more')}>More</a></li>
 				<li><span aria-current="page">Your data</span></li>
 			</ul>
 		</nav>

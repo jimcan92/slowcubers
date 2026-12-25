@@ -24,7 +24,7 @@ describe('AppNav', () => {
 		'/more',
 		'/leaderboards/official',
 		'/leaderboards/records',
-		'/me/settings',
+		'/me/profile',
 		'/friends/ana',
 		'/admin',
 		'/login',
@@ -35,7 +35,7 @@ describe('AppNav', () => {
 	});
 
 	it('shows a spinner on the marked item while its page loads', () => {
-		render(AppNav, { pathname: '/me/settings', loading: true });
+		render(AppNav, { pathname: '/me/profile', loading: true });
 		const spinners = document.querySelectorAll('.loading');
 		expect(spinners).toHaveLength(1);
 		expect(spinners[0].closest('a')).toBe(screen.getByRole('link', { name: 'More' }));

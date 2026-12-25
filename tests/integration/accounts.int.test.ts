@@ -7,7 +7,23 @@ import {
 	load as welcomeLoad
 } from '../../src/routes/welcome/+page.server.ts';
 import { load as profileLoad } from '../../src/routes/u/[handle]/+page.server.ts';
-import { actions as settingsActions } from '../../src/routes/me/settings/+page.server.ts';
+import {
+	actions as profileActions,
+	load as editProfileLoad
+} from '../../src/routes/me/profile/+page.server.ts';
+import {
+	actions as privacyActions,
+	load as privacyLoad
+} from '../../src/routes/me/privacy/+page.server.ts';
+import {
+	actions as themeActions,
+	load as themeLoad
+} from '../../src/routes/me/theme/+page.server.ts';
+import {
+	actions as loginActions,
+	load as loginPageLoad
+} from '../../src/routes/me/login/+page.server.ts';
+import { GET as settingsGET } from '../../src/routes/me/settings/+server.ts';
 import { loadPublicProfile } from '../../src/lib/server/accounts/profile.ts';
 import {
 	countWhere,
@@ -287,13 +303,64 @@ describe('public profile /u/[handle]', () => {
 	});
 });
 
-describe('settings', () => {
+describe('account pages', () => {
+	const settingsActions = { ...profileActions, ...privacyActions, ...themeActions };
 	const act = (
 		name: keyof typeof settingsActions,
 		locals: App.Locals,
 		data: Record<string, string>
-	) =>
-		run(settingsActions[name], event(formRequest(`http://x/me/settings?/${name}`, data), locals));
+	) => run(settingsActions[name], event(formRequest(`http://x/me/${name}?/${name}`, data), locals));
+
+	it('load only what they show, and only for a login with a profile', async () => {
+		const { locals } = await login({ email: 'l@test.invalid', handle: 'loader' });
+		const incomplete = await login({ email: 'nop@test.invalid' });
+		const nobody = { user: null, session: null, profile: null };
+		for (const [name, load, keys, ofProfile] of [
+			[
+				'profile',
+				editProfileLoad,
+				['countries', 'place', 'profile'],
+				['countryCode', 'displayName', 'handle']
+			],
+			['privacy', privacyLoad, ['profile'], ['hideWcaId', 'minor', 'showSchool']],
+			['theme', themeLoad, ['profile'], ['theme']],
+			[
+				'login',
+				loginPageLoad,
+				['accounts', 'fresh', 'freshUntil', 'profile', 'providers'],
+				['notice']
+			]
+		] as const) {
+			const visit = (who: App.Locals) => run(load, event(new Request(`http://x/me/${name}`), who));
+			const out = await visit(locals);
+			const data = (out as { data: { profile: object } }).data;
+			expect(Object.keys(data).sort(), name).toEqual(keys);
+			expect(Object.keys(data.profile).sort(), name).toEqual(ofProfile);
+			expect(await visit(nobody)).toMatchObject({ kind: 'redirect', location: '/login' });
+			expect(await visit(incomplete.locals)).toMatchObject({
+				kind: 'redirect',
+				location: '/welcome'
+			});
+		}
+	});
+
+	it('/me/settings leads to the cards on /more, with its query', async () => {
+		const out = await run(settingsGET, event(new Request('http://x/me/settings?a=1')));
+		expect(out).toEqual({ kind: 'redirect', status: 307, location: '/more?a=1' });
+	});
+
+	it('dismisses the notice about the Facebook link', async () => {
+		const { userId, locals } = await login({ email: 'fb@test.invalid', handle: 'fb_notice' });
+		const mine = eq(schema.profiles.userId, userId);
+		await db.update(schema.profiles).set({ notice: 'fb_removed' }).where(mine);
+		const out = await run(
+			loginActions.dismissNotice,
+			event(formRequest('http://x/me/login?/dismissNotice', {}), locals)
+		);
+		expect(out.kind).toBe('data');
+		const [p] = await db.select().from(schema.profiles).where(mine);
+		expect(p.notice).toBeNull();
+	});
 
 	it('persists privacy toggles, theme and profile edits', async () => {
 		const { userId, locals } = await login({ email: 's@test.invalid', handle: 'set_user' });
@@ -344,8 +411,8 @@ describe('settings', () => {
 		const a = await login({ email: 'r@test.invalid', handle: 'revoker' });
 		const b = await login({ email: 'r@test.invalid' });
 		expect(await countWhere(db, 'session', 'user_id', a.userId)).toBe(2);
-		const e = event(formRequest('http://x/me/settings?/revokeAll', {}), a.locals);
-		const out = await run(settingsActions.revokeAll, e);
+		const e = event(formRequest('http://x/me/login?/revokeAll', {}), a.locals);
+		const out = await run(loginActions.revokeAll, e);
 		expect(out.kind).toBe('redirect');
 		expect(await countWhere(db, 'session', 'user_id', a.userId)).toBe(0);
 		expect((await localsFor(b.cookieHeader)).user).toBeNull();
