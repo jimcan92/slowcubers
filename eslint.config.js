@@ -17,6 +17,7 @@ export default defineConfig(
 			'test-results/',
 			'playwright-report/',
 			'data/',
+			'promo/',
 			'src/lib/vendor/'
 		]
 	},

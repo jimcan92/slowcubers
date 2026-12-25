@@ -7,6 +7,7 @@ test-results/
 playwright-report/
 /data/
 .briefs/
+promo/
 pnpm-lock.yaml
 pnpm-workspace.yaml
 static/
