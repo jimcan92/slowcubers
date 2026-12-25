@@ -1,11 +1,23 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import type { ClassValue } from 'svelte/elements';
 	import WifiOffIcon from '@lucide/svelte/icons/wifi-off';
 	import { toasts } from '#lib/states/toast.svelte.ts';
 
 	const MESSAGE = "You're offline. Your solves are saved and will sync when you're back online.";
 
-	let offline = $state(false);
+	let {
+		offline = $bindable(false),
+		button = 'btn btn-square btn-sm btn-warning',
+		children
+	}: {
+		/** Only to read. */
+		offline?: boolean;
+		button?: ClassValue;
+		/** What the button shows. Only an icon without it, for the header. */
+		children?: Snippet;
+	} = $props();
+
 	let shown: number | undefined;
 
 	onMount(() => {
@@ -26,17 +38,17 @@
 	}
 </script>
 
-<!-- Only an icon, for the header. A tap says what it means. -->
+<!-- A tap says what it means. -->
 <span role="status" class="sr-only">{offline ? "You're offline" : ''}</span>
 {#if offline}
 	<button
 		type="button"
-		class="btn btn-square btn-sm btn-warning"
+		class={button}
 		aria-label="Offline"
-		title="Offline"
+		title={children ? undefined : 'Offline'}
 		data-testid="offline-status"
 		onclick={explain}
 	>
-		<WifiOffIcon class="size-4" aria-hidden="true" />
+		{#if children}{@render children()}{:else}<WifiOffIcon class="size-4" aria-hidden="true" />{/if}
 	</button>
 {/if}

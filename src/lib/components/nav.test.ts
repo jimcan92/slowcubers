@@ -13,11 +13,11 @@ describe('navItems', () => {
 		expect(existsSync('src/routes/more/+page.svelte')).toBe(true);
 	});
 
-	it('the rail has room for Ranks and Me', () => {
+	it('the sidebar has room for Ranks and Me', () => {
 		expect(labels({ loggedIn: true })).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks', 'Me']);
 	});
 
-	it('the 3D cube is below More, and Me on the rail', () => {
+	it('the 3D cube is below More, and Me in the sidebar', () => {
 		const marked = (phone: boolean) =>
 			navItems({ loggedIn: true, phone })
 				.filter((i) => isActive(i, '/cube'))

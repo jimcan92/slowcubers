@@ -1,11 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import type { ClassValue } from 'svelte/elements';
 	import PaletteIcon from '@lucide/svelte/icons/palette';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import { SYSTEM, THEMES, theme } from '#lib/states/theme.svelte.ts';
 
-	let { placement = 'dropdown-end' }: { placement?: string } = $props();
+	let {
+		placement = 'dropdown-end',
+		button = 'btn btn-ghost btn-square',
+		children
+	}: {
+		placement?: string;
+		button?: ClassValue;
+		/** What the button shows. Only an icon without it, for the header. */
+		children?: Snippet;
+	} = $props();
 	let dropdown = $state<HTMLDetailsElement>();
 	let trigger = $state<HTMLElement>();
 	let menu = $state<HTMLElement>();
@@ -52,14 +62,20 @@
 		if (to && dropdown && !dropdown.contains(to)) dropdown.open = false;
 	}}
 >
-	<summary bind:this={trigger} class="btn btn-ghost btn-square" aria-label="Theme" title="Theme">
-		<PaletteIcon class="size-5" />
+	<summary
+		bind:this={trigger}
+		class={button}
+		aria-label="Theme"
+		title={children ? undefined : 'Theme'}
+	>
+		{#if children}{@render children()}{:else}<PaletteIcon class="size-5" />{/if}
 	</summary>
-	<!-- As high as five themes and a part of the sixth, to show that it scrolls. -->
+	<!-- As high as five themes and a part of the sixth, to show that it scrolls. In the sidebar it would
+	     get the line of a submenu. -->
 	<ul
 		bind:this={menu}
 		tabindex="-1"
-		class="dropdown-content menu z-40 my-2 max-h-[min(13.5rem,70dvh)] w-56 flex-nowrap overflow-y-auto overscroll-contain border border-base-300 rounded-box bg-base-200 p-2 shadow-lg"
+		class="dropdown-content menu z-40 before:hidden my-2 max-h-[min(13.5rem,70dvh)] w-56 flex-nowrap overflow-y-auto overscroll-contain border border-base-300 rounded-box bg-base-200 p-2 shadow-lg"
 	>
 		<li>
 			<button

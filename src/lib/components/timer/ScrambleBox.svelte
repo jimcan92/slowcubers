@@ -251,9 +251,14 @@
 		}
 	}
 	@media (min-width: 1024px) {
+		.space {
+			container-type: inline-size;
+		}
+		/* Between the sidebar and the solves every 3x3 scramble still takes two lines (see lineChars), or
+		   the digits below would move. */
 		.scramble {
 			min-height: 2lh;
-			--base: 1.75rem;
+			--base: min(1.75rem, 100cqw / (32 * 0.62));
 		}
 		.scramble[data-length='medium'] {
 			--base: 1.35rem;

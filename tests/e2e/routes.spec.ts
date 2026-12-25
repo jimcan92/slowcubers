@@ -104,7 +104,7 @@ test('pages carry x-robots-tag noindex', async ({ request }) => {
 for (const width of [360, 1280]) {
 	test.describe(`navigation at ${width}px`, () => {
 		test.use({ viewport: { width, height: 800 } });
-		test('rail or tabs replace the drawer and mark the active route', async ({ page }) => {
+		test('sidebar or tabs replace the drawer and mark the active route', async ({ page }) => {
 			await page.goto('/');
 			await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
 			const nav = page.getByRole('navigation', { name: width >= 1024 ? 'Sidebar' : 'Tabs' });
@@ -126,6 +126,10 @@ for (const width of [360, 1280]) {
 			const picker = page.locator('header .dropdown');
 			await picker.getByLabel('Theme', { exact: true }).focus();
 			await page.keyboard.press('Tab');
+			if (width >= 1280) {
+				await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeFocused();
+				await page.keyboard.press('Tab');
+			}
 			await expect(picker).not.toHaveAttribute('open');
 			await expect(picker.locator('ul')).toBeHidden();
 			await expect(page.locator('main :focus')).toHaveCount(1);
