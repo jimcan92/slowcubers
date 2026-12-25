@@ -171,8 +171,8 @@ test('offline: no trace of the member after logging out', async ({ page, context
 	await page.goto('/me/login');
 	await page.getByRole('button', { name: 'Log out of all devices' }).click();
 	await page.getByRole('button', { name: 'Log out everywhere' }).click();
-	// With its query: the page of the button ends in /login too.
-	await expect(page).toHaveURL(/\/login\?/);
+	// From the start of the path: the page of the button ends in /login too.
+	await expect(page).toHaveURL(/:\d+\/login/);
 
 	await context.setOffline(true);
 	for (const [path, shown] of [
