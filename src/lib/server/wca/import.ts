@@ -3,7 +3,6 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
@@ -103,8 +102,11 @@ export function toResult(value: string | undefined): number | null {
 	return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-/** Reads an entry of the zip as lines without extracting it. */
-async function* zipLines(zipPath: string, entry: string): AsyncGenerator<string> {
+/**
+ * Reads an entry of the zip as lines without extracting it. Splits the lines itself: the iterator of
+ * node:readline throws "readline was closed" when unzip ends while the caller is still saving a batch.
+ */
+export async function* zipLines(zipPath: string, entry: string): AsyncGenerator<string> {
 	const child = spawn('unzip', ['-p', zipPath, entry], { stdio: ['ignore', 'pipe', 'pipe'] });
 	let stderr = '';
 	child.stderr.on('data', (d) => (stderr = (stderr + d).slice(-500)));
@@ -112,12 +114,19 @@ async function* zipLines(zipPath: string, entry: string): AsyncGenerator<string>
 		child.on('error', reject);
 		child.on('close', (code) => resolve(code ?? 1));
 	});
-	const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
+	child.stdout.setEncoding('utf8');
+	let rest = '';
+	let ended = false;
 	try {
-		for await (const line of rl) yield line;
+		for await (const chunk of child.stdout as AsyncIterable<string>) {
+			const lines = (rest + chunk).split('\n');
+			rest = lines.pop() ?? '';
+			for (const line of lines) yield line.endsWith('\r') ? line.slice(0, -1) : line;
+		}
+		if (rest) yield rest.endsWith('\r') ? rest.slice(0, -1) : rest;
+		ended = true;
 	} finally {
-		rl.close();
-		if (child.exitCode === null) child.kill();
+		if (!ended) child.kill();
 	}
 	const code = await exit;
 	if (code !== 0) throw new Error(`unzip ${entry} failed (${code}): ${stderr.trim()}`);
