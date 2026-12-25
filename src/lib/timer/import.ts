@@ -1,4 +1,4 @@
-import type { SlowCubersDb, StoredSolve } from './db.ts';
+import { showSessions, type SlowCubersDb, type StoredSolve } from './db.ts';
 import type { EventId } from './events.ts';
 import type { Penalty } from './machine.ts';
 
@@ -394,6 +394,7 @@ export async function importSolves(
 					createdAt: Date.now()
 				});
 			}
+			await showSessions(db, [s.id]);
 			await db.solves.bulkAdd(
 				fresh.map((x): StoredSolve => ({
 					...x,

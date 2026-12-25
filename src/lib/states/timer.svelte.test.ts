@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openMemberDb, openSharedDb } from '#lib/timer/accounts.ts';
 import { LEGACY_KEY, SlowCubersDb } from '#lib/timer/db.ts';
 import { parseImport } from '#lib/timer/import.ts';
-import { DEFAULT_SETTINGS, TimerState, readSettings } from './timer.svelte.ts';
+import { DEFAULT_SETTINGS, TimerState, UNDO_MS, readSettings } from './timer.svelte.ts';
 
 let n = 0;
 
@@ -304,6 +304,125 @@ describe('records over all sessions', () => {
 	});
 });
 
+describe('sessions', () => {
+	// Solves in one millisecond have no order.
+	beforeEach(() => {
+		let ms = Date.now();
+		vi.spyOn(Date, 'now').mockImplementation(() => ++ms);
+	});
+	afterEach(() => void vi.restoreAllMocks());
+
+	const five = { timeMs: 5000, penalty: 'none', inspectionMs: null } as const;
+	const names = (t: TimerState) => t.sessions.map((s) => s.name);
+	const here = (t: TimerState) => t.sessions.find((s) => s.id === t.sessionId)?.name;
+
+	/** One solve in Session 1, two in "Two", which is open. */
+	async function two(name?: string) {
+		const t = await started(name);
+		await t.addSolve(five, 'A');
+		await t.newSession('Two');
+		await t.addSolve(five, 'B');
+		await t.addSolve(five, 'C');
+		return { t, first: t.sessions[0].id, second: t.sessionId };
+	}
+
+	it('clear empties the session, and Undo fills it', async () => {
+		const { t, second } = await two();
+		const undo = await t.clearSession(second);
+		expect(t.solves).toEqual([]);
+		expect(here(t)).toBe('Two');
+		await vi.waitFor(() => expect(t.others).toHaveLength(1));
+		await undo();
+		expect(t.solves.map((s) => s.scramble)).toEqual(['B', 'C']);
+	});
+
+	it('delete opens the newest other session, and Undo goes back', async () => {
+		const { t, second } = await two();
+		await t.newSession('Three');
+		await t.selectSession(second);
+		const undo = await t.deleteSession(second);
+		expect(names(t)).toEqual(['Session 1', 'Three']);
+		expect(here(t)).toBe('Three');
+		expect(JSON.parse(localStorage.getItem('slowcubers:timer-current')!).sessionId).toBe(
+			t.sessionId
+		);
+		await undo();
+		expect(names(t)).toEqual(['Session 1', 'Two', 'Three']);
+		expect(here(t)).toBe('Two');
+		expect(t.solves).toHaveLength(2);
+	});
+
+	it('Undo brings an empty session back too, and stays where the user went', async () => {
+		const { t, first } = await two();
+		await t.newSession('Empty');
+		await t.newSession('Newest');
+		const empty = t.sessions[2].id;
+		await t.selectSession(empty);
+		const undo = await t.deleteSession(empty);
+		await t.selectSession(first);
+		await undo();
+		expect(names(t)).toEqual(['Session 1', 'Two', 'Empty', 'Newest']);
+		expect(here(t)).toBe('Session 1');
+	});
+
+	it('merge opens the session the solves went to, and Undo takes them apart', async () => {
+		const { t, first, second } = await two();
+		const undo = await t.mergeSession(second, first);
+		expect(names(t)).toEqual(['Session 1']);
+		expect(t.solves.map((s) => s.scramble)).toEqual(['A', 'B', 'C']);
+		await undo();
+		expect(here(t)).toBe('Two');
+		expect(t.solves.map((s) => s.scramble)).toEqual(['B', 'C']);
+
+		await t.selectSession(first);
+		await t.mergeSession(first, second);
+		expect(names(t)).toEqual(['Session 1', 'Two']);
+		expect(here(t)).toBe('Two');
+		expect(t.solves).toHaveLength(3);
+	});
+
+	it('moving a solve leaves the session open and counts it once', async () => {
+		const { t, first } = await two();
+		const undo = await t.moveSolve(t.solves[0], first);
+		expect(here(t)).toBe('Two');
+		expect(t.solves.map((s) => s.scramble)).toEqual(['C']);
+		await vi.waitFor(() => expect(t.others).toHaveLength(2));
+		await undo();
+		// The other sessions may not be read again yet.
+		expect(t.allSolves.map((s) => s.scramble)).toEqual(['A', 'B', 'C']);
+		expect(t.solves).toHaveLength(2);
+	});
+
+	it('another tab leaves a session that is gone, and its solve is never lost', async () => {
+		const name = `state-${++n}`;
+		const { t: a, second } = await two(name);
+		const [b, c] = [await started(name), await started(name)];
+		expect(here(b)).toBe('Two');
+		await a.deleteSession(second);
+		await vi.waitFor(() => expect(b.stale).toBe(true));
+		await b.refresh();
+		expect(names(b)).toEqual(['Session 1']);
+		expect(here(b)).toBe('Session 1');
+		expect(b.solves).toHaveLength(1);
+
+		// This one was still solving.
+		await c.addSolve(five, 'D');
+		await a.refresh();
+		expect(names(a)).toEqual(['Session 1', 'Two']);
+		await a.selectSession(second);
+		expect(a.solves.map((s) => s.scramble)).toEqual(['D']);
+	});
+
+	it('comments are saved clean, and an empty one removes it', async () => {
+		const { t } = await two();
+		const { clientId } = t.last!;
+		await t.setComment(clientId, '  Lucky ');
+		expect(t.last).toMatchObject({ comment: 'Lucky', syncedAt: null });
+		await t.setComment(clientId, ' ');
+		expect(t.last?.comment).toBe('');
+	});
+});
+
 describe('accounts', () => {
 	const result = (timeMs: number) => ({ timeMs, penalty: 'none' as const, inspectionMs: null });
 	const times = (t: TimerState) => t.solves.map((s) => s.timeMs);
@@ -432,6 +551,47 @@ describe('accounts', () => {
 		expect(t.solves).toEqual([]);
 		await t.setAccount(a);
 		expect(times(t)).toEqual([9000]);
+	});
+
+	it('Undo of a deleted session after a switch works in its own account only', async () => {
+		const t = tab();
+		await t.setAccount(a);
+		await t.newSession('Two');
+		await t.addSolve(result(9000), 'R');
+		const undo = await t.deleteSession(t.sessionId);
+		await t.setAccount(b);
+		await undo();
+		expect(t.solves).toEqual([]);
+		expect(t.sessions.map((s) => s.name)).toEqual(['Session 1']);
+		await t.setAccount(a);
+		expect(t.sessions.map((s) => s.name)).toEqual(['Session 1', 'Two']);
+		await t.selectSession(t.sessions[1].id);
+		expect(times(t)).toEqual([9000]);
+	});
+
+	it('Undo of a deleted session still works when a login moved it', async () => {
+		const t = tab();
+		await t.setAccount(null);
+		await t.newSession('Two');
+		await t.addSolve(result(9000), 'R');
+		const undo = await t.deleteSession(t.sessionId);
+		await t.setAccount(a);
+		expect(t.sessions.map((s) => s.name)).toEqual(['Session 1']);
+		await undo();
+		expect(t.sessions.map((s) => s.name)).toEqual(['Session 1', 'Two']);
+		expect(times(t)).toEqual([9000]);
+	});
+
+	it('a deleted session is not sent to the server while Undo is offered', async () => {
+		const t = tab();
+		await t.setAccount(a);
+		await t.addSolve(result(9000), 'R');
+		await vi.waitFor(() => expect(t.syncStatus).toBe('idle'));
+		const schedule = vi.spyOn(t['sync']!, 'schedule');
+		const undo = await t.clearSession(t.sessionId);
+		expect(schedule.mock.lastCall![0]).toBeGreaterThan(UNDO_MS);
+		await undo();
+		expect(schedule.mock.lastCall).toEqual([undefined]);
 	});
 
 	it('Undo still works when a login moved the deleted solve', async () => {

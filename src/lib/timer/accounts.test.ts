@@ -6,6 +6,7 @@ import {
 	SlowCubersDb,
 	createSession,
 	defaultSessionId,
+	deleteSession,
 	ensureDefaultSession,
 	listSessions,
 	listSolves,
@@ -142,6 +143,23 @@ describe('claimSolves', () => {
 		expect([...left, ...(await ids(to1))].sort()).toHaveLength(51);
 		expect([...left, ...(await ids(to1))]).toContain(late.clientId);
 	});
+});
+
+it('a session deleted logged out stays deleted after the login, until a solve needs it', async () => {
+	const from = shared();
+	const two = await createSession(from, '333', 'Two');
+	await saveSolve(from, { ...base, sessionId: two.id });
+	await deleteSession(from, two);
+	const to = member(a);
+	expect(await claimSolves(from, to, a, memoryStorage())).toBe(1);
+	expect(await listSessions(to, '333')).toEqual([]);
+
+	// Such as an import of the same file, whose sessions keep their ids.
+	const again = shared();
+	await again.sessions.put({ ...two, createdAt: 2 });
+	await saveSolve(again, { ...base, sessionId: two.id });
+	expect(await claimSolves(again, to, a, memoryStorage())).toBe(1);
+	expect((await listSessions(to, '333')).map((s) => s.name)).toEqual(['Two']);
 });
 
 describe('rows of the version with one database', () => {

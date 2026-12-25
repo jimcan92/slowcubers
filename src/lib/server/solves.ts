@@ -1,37 +1,55 @@
 import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { effectiveTime, pbProgression } from '#lib/stats-core.ts';
+import { COMMENT_MAX } from '#lib/timer/db.ts';
 import { saveBests, solvesForBests } from './bests.ts';
 import { schema, type Db } from './db/index.ts';
 import { inTurn, limitWaits, lockMembers, MemberBusy } from './member-turn.ts';
 
 export const MAX_BATCH = 100;
+/** Fits the server's body limit (512 KB) with full comments. */
+export const MAX_UPDATES = 250;
 export const MAX_PER_HOUR = 600;
 export const MIN_GAP_MS = 1000;
 export const FUTURE_SKEW_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EARLIEST = Date.UTC(2010, 0, 1);
 
-export const clientSolveSchema = z
-	.object({
-		clientId: z.uuid(),
+/** What an edit can change. */
+const editFields = z.object({
+	clientId: z.uuid(),
+	sessionId: z.string().min(1).max(64).nullish(),
+	timeMs: z.number().int().min(0).lt(DAY_MS),
+	penalty: z.enum(['none', 'plus2', 'dnf']),
+	source: z.enum(['timer', 'manual', 'offline']),
+	/** Missing = the client does not know of one, '' = removed. */
+	comment: z
+		.string()
+		// Postgres takes no NUL.
+		.transform((s) => s.replaceAll('\0', '').trim())
+		.pipe(z.string().max(COMMENT_MAX))
+		.nullish()
+});
+
+const hasTime = (s: { timeMs: number; penalty: string }) => s.timeMs > 0 || s.penalty === 'dnf';
+const NO_TIME = { message: 'A zero time is only valid for a DNF', path: ['timeMs'] };
+
+export const clientSolveSchema = editFields
+	.extend({
 		eventId: z.string().min(1).max(10),
-		sessionId: z.string().min(1).max(64).nullish(),
-		timeMs: z.number().int().min(0).lt(DAY_MS),
-		penalty: z.enum(['none', 'plus2', 'dnf']),
 		inspectionMs: z.number().int().min(0).max(60_000).nullish(),
 		scramble: z.string().max(2000),
-		source: z.enum(['timer', 'manual', 'offline']),
 		createdAt: z.number().int().min(EARLIEST)
 	})
-	.refine((s) => s.timeMs > 0 || s.penalty === 'dnf', {
-		message: 'A zero time is only valid for a DNF',
-		path: ['timeMs']
-	});
+	.refine(hasTime, NO_TIME);
+
+const solveEditSchema = editFields.refine(hasTime, NO_TIME);
 
 export type ClientSolve = z.infer<typeof clientSolveSchema>;
+export type SolveEdit = z.infer<typeof solveEditSchema>;
 
 export const syncBody = z.object({ solves: z.array(clientSolveSchema).min(1).max(MAX_BATCH) });
+export const updateBody = z.object({ solves: z.array(solveEditSchema).min(1).max(MAX_UPDATES) });
 export const deleteBody = z.object({ clientIds: z.array(z.uuid()).min(1).max(500) });
 export const pullQuery = z.object({
 	since: z.coerce.number().int().min(0).default(0),
@@ -43,6 +61,7 @@ export type SyncResult =
 	| { ok: true; accepted: string[]; duplicates: string[] }
 	| { ok: false; status: 400 | 429; error: string; fields?: Record<string, string[]> };
 
+export type UpdateResult = { ok: true; updated: string[] } | typeof BUSY;
 export type DeleteResult = { ok: true; deleted: string[] } | typeof BUSY;
 
 async function knownEvents(db: Db): Promise<Set<string>> {
@@ -147,6 +166,7 @@ async function sync(
 				scramble: s.scramble,
 				source: s.source,
 				ranked: false,
+				comment: s.comment,
 				createdAt: new Date(s.createdAt),
 				syncedAt
 			}))
@@ -172,8 +192,84 @@ async function sync(
 	return { ok: true, accepted, duplicates: ids.filter((id) => !acceptedSet.has(id)) };
 }
 
+/**
+ * Edits solves in place, so they keep their id and place in the PB history, and the rank while the
+ * result stays. Solves that the member does not have here are left out of the answer.
+ */
+export function updateSolves(
+	db: Db,
+	userId: string,
+	input: SolveEdit[],
+	now = Date.now()
+): Promise<UpdateResult> {
+	return inTurn(userId, () => locked(db, userId, (tx) => update(tx, userId, input, now))).then(
+		(updated) => ({ ok: true, updated }) as const,
+		busyOr
+	);
+}
+
+async function update(db: Db, userId: string, input: SolveEdit[], now: number): Promise<string[]> {
+	const s = schema.solves;
+	const edits = new Map(input.map((e) => [e.clientId, e]));
+	const rows = await db
+		.select({
+			id: s.id,
+			clientId: s.clientId,
+			eventId: s.eventId,
+			sessionId: s.sessionId,
+			timeMs: s.timeMs,
+			penalty: s.penalty
+		})
+		.from(s)
+		.where(and(eq(s.userId, userId), inArray(s.clientId, [...edits.keys()])));
+	const pairs = rows.map((row) => ({ row, edit: edits.get(row.clientId)! }));
+	const sessionIds = await mapSessions(
+		db,
+		userId,
+		pairs.map(({ row, edit }) => ({ eventId: row.eventId, sessionId: edit.sessionId }))
+	);
+
+	/** A big move makes the same change to many solves: one statement each. */
+	const groups = new Map<string, { set: Partial<typeof s.$inferInsert>; ids: number[] }>();
+	const stale = new Set<string>();
+	for (const { row, edit } of pairs) {
+		const set: Partial<typeof s.$inferInsert> = {};
+		if (edit.penalty !== row.penalty || edit.timeMs !== row.timeMs) {
+			Object.assign(set, {
+				timeMs: edit.timeMs,
+				penalty: edit.penalty,
+				source: edit.source,
+				ranked: false
+			});
+		}
+		const sessionId = edit.sessionId && sessionIds.get(edit.sessionId);
+		if (sessionId && sessionId !== row.sessionId) set.sessionId = sessionId;
+		if (Object.keys(set).length) stale.add(row.eventId);
+		if (typeof edit.comment === 'string') set.comment = edit.comment;
+		const key = JSON.stringify(set);
+		const group = groups.get(key);
+		if (group) group.ids.push(row.id);
+		else groups.set(key, { set, ids: [row.id] });
+	}
+	const changedAt = new Date(now);
+	for (const { set, ids } of groups.values()) {
+		await db
+			.update(s)
+			// Always a new time: the device may have passed over a change of another one.
+			.set({ ...set, changedAt })
+			.where(inArray(s.id, ids));
+	}
+	// Averages never cross sessions, so a move can change the bests too.
+	for (const eventId of stale) await refreshEvent(db, userId, eventId);
+	return rows.map((r) => r.clientId);
+}
+
 /** Client session ids → practice_sessions.id, creating rows for new ones. */
-async function mapSessions(db: Db, userId: string, solves: ClientSolve[]) {
+async function mapSessions(
+	db: Db,
+	userId: string,
+	solves: Pick<ClientSolve, 'sessionId' | 'eventId'>[]
+) {
 	const first = new Map<string, string>();
 	for (const s of solves)
 		if (s.sessionId && !first.has(s.sessionId)) first.set(s.sessionId, s.eventId);
@@ -288,8 +384,9 @@ export async function pullSolves(
 	userId: string,
 	q: z.infer<typeof pullQuery>
 ): Promise<{ solves: PulledSolve[]; next: { since: number; afterId: number } | null }> {
-	const since = new Date(q.since);
 	const s = schema.solves;
+	const since = sql.param(new Date(q.since), s.syncedAt);
+	const at = sql`coalesce(${s.changedAt}, ${s.syncedAt})`.mapWith(s.syncedAt);
 	const rows = await db
 		.select({
 			id: s.id,
@@ -301,18 +398,14 @@ export async function pullSolves(
 			inspectionMs: s.inspectionMs,
 			scramble: s.scramble,
 			source: s.source,
+			comment: s.comment,
 			createdAt: s.createdAt,
-			syncedAt: s.syncedAt
+			syncedAt: at
 		})
 		.from(s)
 		.leftJoin(schema.practiceSessions, eq(schema.practiceSessions.id, s.sessionId))
-		.where(
-			and(
-				eq(s.userId, userId),
-				or(gt(s.syncedAt, since), and(eq(s.syncedAt, since), gt(s.id, q.afterId)))
-			)
-		)
-		.orderBy(asc(s.syncedAt), asc(s.id))
+		.where(and(eq(s.userId, userId), or(gt(at, since), and(eq(at, since), gt(s.id, q.afterId)))))
+		.orderBy(asc(at), asc(s.id))
 		.limit(q.limit);
 	const solves = rows.map((r) => ({
 		clientId: r.clientId,
@@ -323,6 +416,7 @@ export async function pullSolves(
 		inspectionMs: r.inspectionMs,
 		scramble: r.scramble,
 		source: r.source,
+		comment: r.comment,
 		createdAt: r.createdAt.getTime(),
 		syncedAt: r.syncedAt.getTime()
 	}));
