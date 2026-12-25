@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	LEGACY_KEY,
 	SlowCubersDb,
@@ -36,10 +36,14 @@ let db: SlowCubersDb;
 let n = 0;
 
 beforeEach(async () => {
+	// Tests are quicker than people: without this, sessions share a millisecond and have no order.
+	let ms = Date.now();
+	vi.spyOn(Date, 'now').mockImplementation(() => ++ms);
 	db = new SlowCubersDb(`test-${++n}`);
 	await db.open();
 });
 
+afterEach(() => void vi.restoreAllMocks());
 afterEach(async () => {
 	await db.delete();
 });
