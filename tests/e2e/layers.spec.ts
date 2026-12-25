@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openScrambleMenu } from './helpers';
+import { isPhone, openScrambleMenu } from './helpers';
 
 /** Points of the open menu that something else covers. */
 const covered = (menu: Element) => {
@@ -28,6 +28,8 @@ const rowsInView = (menu: Element) => {
 
 test('the theme menu is short and opens at the chosen theme', async ({ page }) => {
 	await page.goto('/privacy');
+	// Until the page runs, a desktop shows the header of phones.
+	if (!isPhone(page)) await expect(page.getByRole('navigation', { name: 'Sidebar' })).toBeVisible();
 	const trigger = page.getByLabel('Theme', { exact: true });
 	const themes = page.locator('details[open] ul');
 	for (const next of ['Nord', 'Silk', 'System']) {

@@ -49,7 +49,9 @@
 			(session.length ? `, session best: ${names(session)}` : '')
 		);
 	}
-	const grid = 'grid w-full grid-cols-[2.75rem_1.2fr_1fr_1fr] items-center gap-1 px-2 text-right';
+	// The number gives way to times over ten minutes, also beside a scrollbar.
+	const grid =
+		'grid w-full grid-cols-[minmax(1.625rem,2.75rem)_1.2fr_1fr_1fr] items-center gap-1 px-2 text-right';
 </script>
 
 {#snippet cell(kind: PbKind, index: number, text: string)}

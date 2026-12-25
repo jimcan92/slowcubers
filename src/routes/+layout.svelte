@@ -10,9 +10,9 @@
 	import { navItems, tabIndex } from '#lib/components/nav.ts';
 	import { goBack, pageBar, trail } from '#lib/components/page-bar.ts';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
-	import DownloadIcon from '@lucide/svelte/icons/download';
 	import InstallDialog from '#lib/components/InstallDialog.svelte';
 	import OfflineStatus from '#lib/components/OfflineStatus.svelte';
+	import Sidebar from '#lib/components/Sidebar.svelte';
 	import ThemePicker from '#lib/components/ThemePicker.svelte';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
@@ -204,7 +204,7 @@
 		class={['btn px-2 text-lg btn-ghost', bar && 'max-lg:hidden']}
 		aria-label="SlowCubers home"
 	>
-		<img src="/favicon.svg" alt="" class="size-7" />
+		<img src="/icons/app.svg" alt="" class="size-7" />
 		SlowCubers
 	</a>
 {/snippet}
@@ -222,46 +222,17 @@
 	>
 		{#if desktop.current && !isTwoHand}
 			<!-- Hidden, not removed, while solving: nothing may move when the timer starts. -->
-			<header
-				class={[
-					'sticky top-0 z-20 flex h-dvh w-19 shrink-0 flex-col items-center gap-4 border-r border-base-300 bg-base-200 py-3',
-					ui.focus && 'invisible'
-				]}
-			>
-				<a
-					href={resolve('/')}
-					class="btn btn-square btn-ghost"
-					aria-label="SlowCubers home"
-					title="SlowCubers"
-				>
-					<img src="/favicon.svg" alt="" class="size-8" />
-				</a>
-				<AppNav
+			<header class={['sticky top-0 z-20 h-dvh shrink-0 bg-base-200', ui.focus && 'invisible']}>
+				<Sidebar
 					pathname={navPath}
 					loading={slowNav}
 					{loggedIn}
 					{canLogin}
 					requests={friendRequests.count}
-					variant="rail"
+					{brand}
 					panelShown={timer.settings.panel}
 					ontoggle={togglePanel}
 				/>
-				<div class="mt-auto flex flex-col items-center gap-1">
-					{#if pwa.offered}
-						<button
-							type="button"
-							class="btn btn-square btn-ghost"
-							aria-label="Install app"
-							title="Install app"
-							aria-haspopup="dialog"
-							onclick={() => (pwa.dialog = true)}
-						>
-							<DownloadIcon class="size-5" aria-hidden="true" />
-						</button>
-					{/if}
-					<OfflineStatus />
-					<ThemePicker placement="dropdown-right dropdown-end" />
-				</div>
 			</header>
 		{/if}
 		<div class="flex min-w-0 flex-1 flex-col">
@@ -351,10 +322,7 @@
 					<AppNav
 						pathname={navPath}
 						loading={slowNav}
-						{loggedIn}
-						{canLogin}
 						requests={friendRequests.count}
-						variant="tabs"
 						panelShown={ui.panel}
 						ontoggle={togglePanel}
 						ontimer={() => (ui.panel = false)}

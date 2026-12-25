@@ -409,10 +409,11 @@
 		</div>
 	</section>
 	{#if desktop.current ? timer.settings.panel : ui.panel}
+		<!-- As wide as the expanded sidebar (Sidebar.svelte): the timer is in the middle. -->
 		<aside
 			class={[
 				'min-h-0 overflow-y-auto p-4',
-				desktop.current ? 'w-80 shrink-0 border-l border-base-300' : 'min-w-0 flex-1',
+				desktop.current ? 'w-76 shrink-0 border-l border-base-300' : 'min-w-0 flex-1',
 				ui.focus && 'invisible'
 			]}
 			aria-label="Session"

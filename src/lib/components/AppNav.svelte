@@ -1,11 +1,9 @@
 <script lang="ts">
 	import { isActive, navItems, type NavItem } from './nav.ts';
 
+	/** The tabs at the bottom of phones. Desktops have Sidebar.svelte. */
 	let {
 		pathname,
-		loggedIn = false,
-		canLogin = false,
-		variant = 'rail',
 		panelShown = false,
 		loading = false,
 		requests = 0,
@@ -13,54 +11,44 @@
 		ontimer = () => {}
 	}: {
 		pathname: string;
-		loggedIn?: boolean;
-		canLogin?: boolean;
-		/** Rail at the left on desktop, tabs at the bottom on phones. */
-		variant?: 'rail' | 'tabs';
-		/** The solves panel is shown on the timer page (on phones: in place of the timer). */
+		/** The solves are shown in place of the timer. */
 		panelShown?: boolean;
 		/** `pathname` is still on its way: its item shows a spinner. */
 		loading?: boolean;
-		/** Friend requests waiting for an answer: a badge on Me, or on More where that holds Me. */
+		/** Friend requests waiting for an answer: a badge on More. */
 		requests?: number;
 		ontoggle?: () => void;
 		/** The Timer link was used, also when already on the timer page. */
 		ontimer?: () => void;
 	} = $props();
 
-	const items = $derived(navItems({ loggedIn, canLogin, phone: variant === 'tabs' }));
+	const items = navItems({ phone: true });
 	const panel = $derived(pathname === '/' && panelShown);
 
 	function marked(item: NavItem) {
 		if (!item.href) return panel;
-		// On phones the panel covers the timer, so only Solves is marked then.
-		if (item.label === 'Timer' && variant === 'tabs' && panel) return false;
+		// The solves cover the timer, so only they are marked then.
+		if (item.label === 'Timer' && panel) return false;
 		return isActive(item, pathname);
 	}
 </script>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- hrefs are resolve()d in nav.ts -->
 
-<nav
-	aria-label={variant === 'rail' ? 'Sidebar' : 'Tabs'}
-	class={variant === 'rail' ? 'flex flex-col gap-1' : 'flex'}
->
+<nav aria-label="Tabs" class="flex">
 	{#each items as item (item.label)}
 		{@const active = marked(item)}
 		{@const cls = [
-			'group flex cursor-pointer flex-col items-center justify-center gap-1 rounded-field text-xs',
+			'group flex h-16 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-field text-xs',
 			// Lower on a phone on its side, where the page needs the height.
-			variant === 'rail' ? 'h-15 w-15' : 'h-16 min-w-0 flex-1 [@media(max-height:500px)]:h-14',
+			'[@media(max-height:500px)]:h-14',
 			active ? 'font-semibold' : 'font-medium text-base-content/70'
 		]}
-		{@const badge = item.label === 'Me' || item.label === 'More' ? requests : 0}
+		{@const badge = item.label === 'More' ? requests : 0}
 		{#snippet content()}
 			<!-- The look of Material 3: only the pill around the icon shows the state, not the whole item. -->
 			<span
-				class={[
-					'relative grid h-8 max-w-full place-items-center rounded-full group-active:bg-base-content/15',
-					variant === 'rail' ? 'w-14 group-hover:bg-base-content/10' : 'w-16'
-				]}
+				class="relative grid h-8 w-16 max-w-full place-items-center rounded-full group-active:bg-base-content/15"
 			>
 				<span
 					class={[
