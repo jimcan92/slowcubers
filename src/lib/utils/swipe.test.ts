@@ -161,7 +161,7 @@ describe('tabIndex', () => {
 		['/algs', false, 3],
 		['/more', false, 4],
 		['/leaderboards/official', false, -1],
-		['/me/settings', false, -1],
+		['/me/profile', false, -1],
 		['/me/wca', false, -1],
 		['/login', false, -1],
 		['/practice', false, -1],

@@ -17,6 +17,13 @@ describe('navItems', () => {
 		expect(labels({ loggedIn: true })).toEqual(['Timer', 'Solves', 'Stats', 'Algs', 'Ranks', 'Me']);
 	});
 
+	it('Me leads to More, or to the login page', () => {
+		const me = (loggedIn: boolean) =>
+			navItems({ loggedIn, canLogin: true }).find((i) => i.label === 'Me')?.href;
+		expect(me(true)).toBe('/more');
+		expect(me(false)).toBe('/login');
+	});
+
 	it('the 3D cube is below More, and Me in the sidebar', () => {
 		const marked = (phone: boolean) =>
 			navItems({ loggedIn: true, phone })

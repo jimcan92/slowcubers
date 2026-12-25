@@ -221,7 +221,7 @@ describe('restore', () => {
 			restoreActions.restore,
 			event(formRequest('http://x/me/restore?/restore', {}), again.locals)
 		);
-		expect(out).toEqual({ kind: 'redirect', status: 303, location: '/me/settings' });
+		expect(out).toEqual({ kind: 'redirect', status: 303, location: '/more' });
 		const [p] = await db
 			.select()
 			.from(schema.profiles)

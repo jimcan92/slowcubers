@@ -12,7 +12,6 @@ type Person = { handle: string; displayName: string };
 type Shown = { route: { id: string | null }; data: App.PageData; error?: unknown };
 
 const MORE = resolve('/more');
-const SETTINGS = resolve('/me/settings');
 const RANKS = resolve('/leaderboards/official');
 const TIMER = resolve('/');
 
@@ -25,12 +24,15 @@ const PAGES: Record<string, PageBar> = {
 	'/leaderboards/official': { title: 'Official WCA rankings', parent: MORE },
 	'/leaderboards/records': { title: 'WCA records', parent: MORE },
 	'/leaderboards/friends': { title: 'Friends ranking', parent: MORE },
-	'/me/settings': { title: 'Settings', parent: MORE },
 	'/login': { title: 'Log in', parent: MORE },
-	'/me/wca': { title: 'WCA ID', parent: SETTINGS },
-	'/me/data': { title: 'Your data', parent: SETTINGS },
-	'/friends': { title: 'Friends', parent: SETTINGS },
-	'/admin': { title: 'App usage', parent: SETTINGS },
+	'/friends': { title: 'Friends', parent: MORE },
+	'/me/profile': { title: 'Edit profile', parent: MORE },
+	'/me/wca': { title: 'WCA ID', parent: MORE },
+	'/me/privacy': { title: 'Privacy settings', parent: MORE },
+	'/me/theme': { title: 'Theme', parent: MORE },
+	'/me/login': { title: 'Login', parent: MORE },
+	'/me/data': { title: 'Your data', parent: MORE },
+	'/admin': { title: 'App usage', parent: MORE },
 	'/friends/add/[code]': { title: 'Add a friend', parent: resolve('/friends') },
 	'/privacy': { title: 'Privacy notice', parent: TIMER },
 	'/privacy/kids': {

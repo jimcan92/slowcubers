@@ -18,7 +18,7 @@
 		!urlError
 			? null
 			: urlError === 'account_not_linked'
-				? "There's already an account with this email. Log in with Google, then link Facebook in Settings."
+				? "There's already an account with this email. Log in with Google, then link Facebook in Login under More."
 				: 'Login failed. Try again.'
 	);
 

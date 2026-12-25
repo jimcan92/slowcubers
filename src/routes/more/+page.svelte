@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
+	import InstallApp from '#lib/components/InstallApp.svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { bestOnDevice } from '#lib/components/more/best-on-device.ts';
 	import MoreDrawing, { type Drawing } from '#lib/components/more/MoreDrawing.svelte';
 	import { friendRequests } from '#lib/states/friends.svelte.ts';
+	import { pwa } from '#lib/states/pwa.svelte.ts';
 	import { timer } from '#lib/states/timer.svelte.ts';
 	import { initials } from '#lib/utils/initials.ts';
 	import { goSidewaysOnTap } from '#lib/utils/sideways.ts';
@@ -55,31 +57,78 @@
 
 	const requestsText = (n: number) => `${n} friend ${n === 1 ? 'request' : 'requests'}`;
 
+	/** The pages of a member's account. */
 	const account = $derived.by((): Card[] => {
-		if (data.profile) {
-			const requests = friendRequests.count;
-			return [
-				{
-					href: resolve('/u/[handle]', { handle: data.profile.handle }),
-					label: 'My profile',
-					detail: profileDetail,
-					drawing: 'profile'
-				},
-				{
-					href: resolve('/friends'),
-					label: 'Friends',
-					detail: requests ? requestsText(requests) : 'Compare your times',
-					drawing: 'friends',
-					requests
-				},
-				{
-					href: resolve('/me/settings'),
-					label: 'Settings',
-					detail: 'Account, privacy and data',
-					drawing: 'settings'
-				}
-			];
-		}
+		if (!data.user || !data.profile) return [];
+		const requests = friendRequests.count;
+		return [
+			{
+				href: resolve('/u/[handle]', { handle: data.profile.handle }),
+				label: 'My profile',
+				detail: profileDetail,
+				drawing: 'profile'
+			},
+			{
+				href: resolve('/friends'),
+				label: 'Friends',
+				detail: requests ? requestsText(requests) : 'Compare your times',
+				drawing: 'friends',
+				requests
+			},
+			{
+				href: resolve('/me/profile'),
+				label: 'Edit profile',
+				detail: 'Name, country and place',
+				drawing: 'edit-profile'
+			},
+			{
+				href: resolve('/me/wca'),
+				label: 'WCA ID',
+				detail: 'Your official results',
+				drawing: 'wca-id'
+			},
+			{
+				href: resolve('/me/privacy'),
+				label: 'Privacy',
+				detail: 'What others can see',
+				drawing: 'privacy'
+			},
+			{
+				href: resolve('/me/theme'),
+				label: 'Theme',
+				detail: 'Colours of the app',
+				drawing: 'theme'
+			},
+			{
+				href: resolve('/me/login'),
+				label: 'Login',
+				detail:
+					data.profile.notice === 'fb_removed'
+						? 'Your Facebook link was removed'
+						: 'Login methods and log out',
+				drawing: 'login-methods'
+			},
+			{
+				href: resolve('/me/data'),
+				label: 'Your data',
+				detail: 'Download or delete',
+				drawing: 'your-data'
+			},
+			...(data.profile.role === 'admin'
+				? [
+						{
+							href: resolve('/admin'),
+							label: 'App usage',
+							detail: 'How many people use SlowCubers',
+							drawing: 'app-usage' as const
+						}
+					]
+				: [])
+		];
+	});
+	/** What leads a visitor to an account. */
+	const start = $derived.by((): Card[] => {
+		if (member) return [];
 		// Every other account page sends them there too.
 		if (data.user) {
 			return [
@@ -127,21 +176,18 @@
 					}
 				]
 			: []),
-		...account
+		...start
 	]);
 </script>
 
-<svelte:head><title>More · SlowCubers</title></svelte:head>
-
-<section class="mx-auto flex max-w-3xl flex-col gap-4 lg:gap-5">
-	<PageTitle />
-	<!-- The first card takes two columns, and the last one what is left of its row: of two columns, or
-	     of three where there is room. -->
-	<!-- eslint-disable svelte/no-navigation-without-resolve -- hrefs are resolve()d above -->
+<!-- The first card takes two columns, and the last one what is left of its row: of two columns, or
+     of three where there is room. -->
+<!-- eslint-disable svelte/no-navigation-without-resolve -- hrefs are resolve()d above -->
+{#snippet list(of: Card[])}
 	<ul
 		class="grid grid-cols-2 gap-3 *:first:col-span-2 max-[30rem]:*:last:even:col-span-2 min-[30rem]:grid-cols-3 min-[30rem]:*:last:nth-[3n]:col-span-3 min-[30rem]:*:last:nth-[3n+4]:col-span-2"
 	>
-		{#each cards as { href, label, detail, drawing, requests, onclick }, i (href)}
+		{#each of as { href, label, detail, drawing, requests, onclick } (href)}
 			<li
 				class="group @container relative grid rounded-box border border-base-300 bg-base-200 p-3 transition-[scale,border-color] duration-200 hover:border-base-content/40 active:border-base-content/40 motion-safe:active:scale-98 sm:p-4"
 			>
@@ -164,7 +210,7 @@
 								{href}
 								{onclick}
 								class="outline-none after:absolute after:inset-0 after:rounded-box after:outline-offset-2 after:outline-primary focus-visible:after:outline-2"
-								aria-describedby={requests ? undefined : `${uid}-${i}`}
+								aria-describedby={requests ? undefined : `${uid}-${drawing}`}
 							>
 								<span>{label}</span>
 								{#if requests}
@@ -177,12 +223,32 @@
 								{/if}
 							</a>
 						</p>
-						<p id="{uid}-{i}" class="min-h-5 text-sm text-pretty text-base-content/90">{detail}</p>
+						<p id="{uid}-{drawing}" class="min-h-5 text-sm text-pretty text-base-content/90">
+							{detail}
+						</p>
 					</div>
 				</div>
 			</li>
 		{/each}
 	</ul>
-	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/snippet}
+<!-- eslint-enable svelte/no-navigation-without-resolve -->
+
+<svelte:head><title>More · SlowCubers</title></svelte:head>
+
+<section class="mx-auto flex max-w-3xl flex-col gap-4 lg:gap-5">
+	<PageTitle />
+	{@render list(cards)}
+	{#if member}
+		<section aria-labelledby="{uid}-account" class="flex flex-col gap-3">
+			<h2 id="{uid}-account" class="text-lg font-semibold">Account</h2>
+			{@render list(account)}
+			{#if pwa.install}
+				<div class="card border border-base-300 bg-base-100">
+					<div class="card-body"><InstallApp /></div>
+				</div>
+			{/if}
+		</section>
+	{/if}
 	<div class="border-t border-base-300 pt-4 lg:hidden"><LegalLinks /></div>
 </section>

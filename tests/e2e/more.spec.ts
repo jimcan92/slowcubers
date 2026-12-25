@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoSideways, isPhone, moreRow } from './helpers.ts';
 
-async function login(page: Page) {
+async function login(page: Page, role: 'member' | 'admin' = 'member') {
 	const handle = `more_${Math.random().toString(36).slice(2, 8)}`;
 	const res = await page.request.post('/api/test/login', {
-		data: { email: `${handle}@test.invalid`, name: 'Ana Cruz', handle }
+		data: { email: `${handle}@test.invalid`, name: 'Ana Cruz', handle, role }
 	});
 	expect(res.ok()).toBe(true);
 	return handle;
@@ -77,12 +77,13 @@ test('the cards fit small screens', async ({ page, hasTouch }) => {
 		await expectNoSideways(page);
 	}
 	await page.setViewportSize({ width: 360, height: 640 });
-	await expect(card(page, 'Settings')).toBeInViewport({ ratio: 1 });
+	// The account starts on the first screen.
+	await expect(card(page, 'My profile')).toBeInViewport({ ratio: 1 });
 	const rankings = (await card(page, 'Rankings').boundingBox())!;
-	// The two-hand timer is only offered on touch screens.
+	// The two-hand timer is only offered on touch screens. Without it the cube has the whole row.
 	const [cube, beside] = [
 		(await card(page, '3D cube').boundingBox())!,
-		(await card(page, hasTouch ? 'Two-hand timer' : 'My profile').boundingBox())!
+		(await card(page, hasTouch ? 'Two-hand timer' : '3D cube').boundingBox())!
 	];
 	expect(cube.y).toBe(beside.y);
 	expect(rankings.width).toBeCloseTo(beside.x + beside.width - cube.x, 0);
@@ -95,8 +96,8 @@ test('the two-hand timer has a card on touch screens, and no row of cards has a 
 	await page.goto('/more');
 	await expect(card(page, '3D cube')).toBeVisible({ timeout: 30_000 });
 	await expect(card(page, 'Two-hand timer')).toHaveCount(hasTouch ? 1 : 0);
-	for (const member of [false, true]) {
-		if (member) await login(page);
+	for (const role of [undefined, 'member', 'admin'] as const) {
+		if (role) await login(page, role);
 		for (const [width, height] of [
 			[320, 568],
 			[640, 360],
@@ -105,11 +106,11 @@ test('the two-hand timer has a card on touch screens, and no row of cards has a 
 			await page.setViewportSize({ width, height });
 			await page.goto('/more');
 			await expect(card(page, '3D cube')).toBeVisible({ timeout: 30_000 });
+			await expect(page.locator('main ul')).toHaveCount(role ? 2 : 1);
+			await expect(card(page, 'App usage')).toHaveCount(role === 'admin' ? 1 : 0);
 			await expectNoSideways(page);
-			const ends = await page
-				.locator('main ul')
-				.first()
-				.evaluate((ul) => {
+			const ends = await page.locator('main ul').evaluateAll((lists) =>
+				lists.flatMap((ul) => {
 					const right = new Map<number, number>();
 					for (const li of ul.children) {
 						const r = li.getBoundingClientRect();
@@ -117,7 +118,8 @@ test('the two-hand timer has a card on touch screens, and no row of cards has a 
 					}
 					const end = ul.getBoundingClientRect().right;
 					return [...right.values()].map((r) => Math.round(end - r));
-				});
+				})
+			);
 			expect(ends.every((gap) => gap === 0)).toBe(true);
 		}
 	}

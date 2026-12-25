@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSideways } from './helpers.ts';
+import { expectNoSideways, moreRow } from './helpers.ts';
 
 // Needs the mock WCA server from playwright.config.ts (tests/mocks/wca-mock.ts on :4319).
 const MOCK = 'http://127.0.0.1:4319';
@@ -50,12 +50,10 @@ test('claim happy path shows the ID and the badge on the profile', async ({ page
 	await expect(page.getByTestId('wca-claimed')).toHaveText(`Claimed ${wcaId} ✓`);
 	await expect(page.getByTestId('wca-pending')).toBeVisible();
 
-	await page.goto('/me/settings');
-	await expect(page.getByTestId('wca-card')).toContainText(wcaId);
-	await expect(page.getByRole('link', { name: 'Manage WCA ID' })).toHaveAttribute(
-		'href',
-		'/me/wca'
-	);
+	await page.goto('/more');
+	await moreRow(page, 'WCA ID').click();
+	await expect(page).toHaveURL(/\/me\/wca$/);
+	await expect(page.getByTestId('wca-id')).toHaveText(wcaId);
 
 	await page.goto(`/u/${handle}`);
 	await expect(page.getByTestId('wca-badge')).toBeVisible();

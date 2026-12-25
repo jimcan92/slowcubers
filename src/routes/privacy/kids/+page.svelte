@@ -31,8 +31,9 @@
 	<p>
 		People who are not your friends can see your display name, handle, best times and your city or
 		province, or your country if you live outside the Philippines. If you link your WCA ID, they
-		also see that ID and your official WCA results, unless you hide it in Settings. Your school is
-		hidden unless you turn it on, and you can only turn it on if your parent or guardian knows.
+		also see that ID and your official WCA results, unless you hide it in Privacy settings. Your
+		school is hidden unless you turn it on, and you can only turn it on if your parent or guardian
+		knows.
 	</p>
 	<p>
 		Friends see more only if you turn it on: how much you solve, your latest solves with the day, or
@@ -54,7 +55,9 @@
 	<h2 class="mt-4 text-xl font-semibold">You are in control</h2>
 	<ul class="list-disc pl-6">
 		<li>
-			Change your profile any time in <a class="link" href={resolve('/me/settings')}>Settings</a>.
+			Change your profile any time in <a class="link" href={resolve('/me/profile')}>
+				Edit profile
+			</a>.
 		</li>
 		<li>
 			Choose what friends see, remove a friend or block someone in

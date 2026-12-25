@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import { accountItem, expectNoSideways, isPhone } from './helpers.ts';
+import { accountItem, expectNoSideways, isPhone, moreRow } from './helpers.ts';
 
 const rand = () => Math.random().toString(36).slice(2, 8);
 
@@ -279,17 +279,17 @@ test('the notices say what others see and how long requests are kept', async ({ 
 	expect(await text()).toContain(
 		'People who are not your friends can see your display name, handle, best times and your city ' +
 			'or province, or your country if you live outside the Philippines. If you link your WCA ' +
-			'ID, they also see that ID and your official WCA results, unless you hide it in Settings.'
+			'ID, they also see that ID and your official WCA results, unless you hide it in Privacy settings.'
 	);
 	await signIn(page, 'fr_help');
 	await page.goto('/friends');
 	await expect(page.getByText('New best times show right away.')).toBeVisible();
 });
 
-test('settings lead to friends', async ({ page }) => {
+test('More leads to friends', async ({ page }) => {
 	await signIn(page, 'Ana');
-	await open(page, '/me/settings');
-	await page.getByRole('link', { name: 'Friends and sharing' }).click();
+	await open(page, '/more');
+	await moreRow(page, 'Friends').click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Friends' })).toBeVisible();
 	await expect(accountItem(page)).toHaveAttribute('aria-current', 'page');
 });

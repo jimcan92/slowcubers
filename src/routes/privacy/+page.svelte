@@ -125,7 +125,7 @@
 		</li>
 		<li>
 			<b>Correction:</b> edit your profile in
-			<a class="link" href={resolve('/me/settings')}>Settings</a>.
+			<a class="link" href={resolve('/me/profile')}>Edit profile</a>.
 		</li>
 		<li>
 			<b>Erasure:</b> delete your account from

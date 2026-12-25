@@ -42,7 +42,7 @@ test.describe('phones', () => {
 		expect(html).toMatch(/<footer[\s\S]*href="\/privacy"[\s\S]*<\/footer>/);
 	});
 
-	test('the legal links are on More, the login page, in Settings and in the timer settings', async ({
+	test('the legal links are on More, the login page and in the timer settings', async ({
 		page
 	}) => {
 		for (const path of ['/more', '/login']) {
@@ -55,8 +55,8 @@ test.describe('phones', () => {
 		await expectLinks(page);
 
 		await login(page);
-		await page.goto('/me/settings');
-		await expect(page.getByTestId('about').getByRole('heading', { name: 'About' })).toBeVisible();
+		await page.goto('/more');
+		await expect(moreRow(page, 'Your data')).toBeVisible({ timeout: 30_000 });
 		await expectLinks(page);
 	});
 
@@ -86,7 +86,12 @@ test.describe('phones', () => {
 			['3D cube', '/cube', '3D cube'],
 			['My profile', `/u/${handle}`, 'Ana Cruz'],
 			['Friends', '/friends', 'Friends'],
-			['Settings', '/me/settings', 'Settings']
+			['Edit profile', '/me/profile', 'Edit profile'],
+			['WCA ID', '/me/wca', 'WCA ID'],
+			['Privacy', '/me/privacy', 'Privacy settings'],
+			['Theme', '/me/theme', 'Theme'],
+			['Login', '/me/login', 'Login'],
+			['Your data', '/me/data', 'Your data']
 		]) {
 			await moreRow(page, row).click();
 			await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -98,7 +103,13 @@ test.describe('phones', () => {
 			['/leaderboards/official', 'Official WCA rankings'],
 			['/leaderboards/records', 'WCA records'],
 			['/leaderboards/friends', 'Friends ranking'],
-			['/me/settings', 'Settings']
+			['/friends', 'Friends'],
+			['/me/profile', 'Edit profile'],
+			['/me/wca', 'WCA ID'],
+			['/me/privacy', 'Privacy settings'],
+			['/me/theme', 'Theme'],
+			['/me/login', 'Login'],
+			['/me/data', 'Your data']
 		]) {
 			await page.goto(path);
 			await expect(header(page).getByRole('heading', { level: 1 })).toHaveText(title);
@@ -130,7 +141,7 @@ test.describe('phones', () => {
 		await expect(page).toHaveURL(/\/leaderboards\/friends$/);
 
 		await tabs(page).getByRole('link', { name: 'More', exact: true }).click();
-		await moreRow(page, 'Settings').click();
+		await moreRow(page, 'Edit profile').click();
 		await page.getByRole('link', { name: 'View public profile' }).click();
 		await expect(page).toHaveURL(new RegExp(`/u/${handle}$`));
 		// The handle is in the header, the name is the heading of the page.
@@ -139,7 +150,7 @@ test.describe('phones', () => {
 		await expect(h1(page)).toHaveCount(1);
 		await expect(h1(page)).toHaveText('Ana Cruz');
 		await back(page).click();
-		await expect(page).toHaveURL(/\/me\/settings$/);
+		await expect(page).toHaveURL(/\/me\/profile$/);
 	});
 
 	test('Back goes to the parent when the page was opened directly', async ({ page }) => {
@@ -219,7 +230,10 @@ test.describe('phones', () => {
 			'/cube',
 			'/leaderboards/official',
 			'/privacy/kids',
-			'/me/settings',
+			'/me/profile',
+			'/me/privacy',
+			'/me/theme',
+			'/me/login',
 			'/me/data',
 			'/friends',
 			`/u/${handle}`
@@ -243,7 +257,10 @@ test('desktop keeps its footer, its brand and the title in the page', async ({ p
 		['/algs', 'Algorithms'],
 		['/more', 'More'],
 		['/privacy', 'Privacy notice'],
-		['/me/settings', 'Settings'],
+		['/me/profile', 'Edit profile'],
+		['/me/privacy', 'Privacy settings'],
+		['/me/theme', 'Theme'],
+		['/me/login', 'Login'],
 		['/me/data', 'Your data']
 	]) {
 		await page.goto(path);
@@ -256,6 +273,4 @@ test('desktop keeps its footer, its brand and the title in the page', async ({ p
 		await expect(back(page)).toHaveCount(0);
 	}
 	await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
-	await page.goto('/me/settings');
-	await expect(page.getByTestId('about')).toBeHidden();
 });

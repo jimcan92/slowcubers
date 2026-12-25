@@ -42,7 +42,7 @@ describe('hooks', () => {
 		await softDeleteAccount(db, me.userId);
 		const again = await login({ email: 'h@test.invalid' });
 
-		const page = await visit('/me/settings', again.cookieHeader);
+		const page = await visit('/me/profile', again.cookieHeader);
 		expect(page.response.status).toBe(303);
 		expect(page.response.headers.get('location')).toBe('/me/restore');
 

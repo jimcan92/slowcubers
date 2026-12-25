@@ -21,14 +21,16 @@ Live target: https://cubers.jimcan.net → `http://localhost:3007` (systemd user
   dialog of `/algs`, and has its own page `/cube` with scramble and solve.
 - Link previews (Facebook): tags in `src/app.html`, image `static/og.png`.
 - Skeleton pages: `/stats`, `/login` (Google and Facebook only), `/welcome`, `/u/[handle]`,
-  `/me/settings`, `/me/wca`, `/me/data`, `/leaderboards/official` (Philippines, `?scope=world`),
+  `/me/profile`, `/me/wca`, `/me/privacy`, `/me/theme`, `/me/login`, `/me/data`,
+  `/leaderboards/official` (Philippines, `?scope=world`),
   `/leaderboards/records`, `/store`,
   `/store/new`, `/store/[id]`, `/store/[id]/edit`, `/store/mine`, `/mod`, `/admin`,
   `/privacy`, `/privacy/kids`, `/terms`, `/store-rules`, `/data-deletion`.
 - Login required: `/me/*`, `/store/new`, `/store/mine`, `/store/[id]/edit`, `/mod` (mod or
   admin), `/admin` (admin). Others answer 404 for the wrong role.
 - Old routes redirect (308): `/timer` → `/`, `/leaderboard` → `/leaderboards/official`,
-  `/profile` → `/me/settings`. `/leaderboards` redirects (307) to `/leaderboards/official` until the
+  `/profile` → `/more`. `/me` and `/me/settings` redirect (307) to `/more`, which has a card for each
+  account page. `/leaderboards` redirects (307) to `/leaderboards/official` until the
   practice leaderboards exist.
 - Search engines are blocked (`robots.txt`, `noindex` meta) until the public launch.
 

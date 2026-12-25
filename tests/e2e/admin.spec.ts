@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoSideways, isPhone } from './helpers.ts';
+import { expectNoSideways, isPhone, moreRow } from './helpers.ts';
 
 async function login(page: Page, role: 'member' | 'mod' | 'admin') {
 	const handle = `ad_${Math.random().toString(36).slice(2, 8)}`;
@@ -41,25 +41,25 @@ test('members and mods get a 404, visitors the login page', async ({ page }) => 
 	for (const role of ['member', 'mod'] as const) {
 		await login(page, role);
 		expect((await page.goto('/admin'))?.status()).toBe(404);
-		await page.goto('/me/settings');
-		await expect(page.getByRole('link', { name: 'View public profile' })).toBeVisible();
+		await page.goto('/more');
+		await expect(moreRow(page, 'Your data')).toBeVisible({ timeout: 30_000 });
 		await expect(page.getByRole('link', { name: 'App usage' })).toHaveCount(0);
 	}
 });
 
-test('an admin opens it from Settings', async ({ page }) => {
+test('an admin opens it from More', async ({ page }) => {
 	await login(page, 'admin');
-	await page.goto('/me/settings');
-	await page.getByRole('link', { name: 'App usage' }).click();
+	await page.goto('/more');
+	await moreRow(page, 'App usage').click();
 	const h1 = page.getByRole('heading', { level: 1 });
 	await expect(h1).toHaveText('App usage');
 	await expect(h1).toHaveCount(1);
 	const back = page.getByRole('link', { name: 'Back', exact: true });
 	if (isPhone(page)) {
 		await back.click();
-		await expect(page).toHaveURL(/\/me\/settings$/);
+		await expect(page).toHaveURL(/\/more$/);
 		await page.goto('/admin');
-		await expect(back).toHaveAttribute('href', '/me/settings');
+		await expect(back).toHaveAttribute('href', '/more');
 	} else {
 		await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
 	}

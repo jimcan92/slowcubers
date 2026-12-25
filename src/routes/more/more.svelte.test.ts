@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { friendRequests } from '#lib/states/friends.svelte.ts';
+import { pwa } from '#lib/states/pwa.svelte.ts';
 import { timer } from '#lib/states/timer.svelte.ts';
 import { openMemberDb } from '#lib/timer/accounts.ts';
 import { saveSolve, type NewSolve } from '#lib/timer/db.ts';
@@ -19,14 +20,22 @@ function open(who: object, providers = ['google']) {
 	const data = { user: null, profile: null, features: { providers }, ...who };
 	render(More, { data, params: {}, form: null } as never);
 }
-const rows = () =>
-	within(screen.getByRole('list'))
-		.getAllByRole('link')
-		.map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
+/** The cards of each list. */
+const lists = () =>
+	screen.getAllByRole('list').map((list) =>
+		within(list)
+			.getAllByRole('link')
+			.map((a) => [a.textContent?.trim(), a.getAttribute('href')])
+	);
+/** The link of a card. The legal links below have a "Privacy" too. */
+const cardLink = (name: string | RegExp) => {
+	const found = screen.getAllByRole('link', { name }).filter((a) => a.closest('li'));
+	expect(found).toHaveLength(1);
+	return found[0];
+};
 /** The line below the label of a card: what a screen reader says after its name. */
 const detail = (name: string | RegExp) =>
-	document.getElementById(screen.getByRole('link', { name }).getAttribute('aria-describedby')!)
-		?.textContent;
+	document.getElementById(cardLink(name).getAttribute('aria-describedby')!)?.textContent;
 
 async function addSolves(userId: string, ...solves: Partial<NewSolve>[]) {
 	const db = openMemberDb(userId);
@@ -45,18 +54,70 @@ describe('/more', () => {
 	afterEach(() => {
 		cleanup();
 		friendRequests.count = 0;
+		vi.restoreAllMocks();
 	});
 
-	it('leads a member to their pages', () => {
+	const general = [
+		['Rankings', '/leaderboards/official'],
+		['3D cube', '/cube']
+	];
+	const account = [
+		['My profile', '/u/ana'],
+		['Friends', '/friends'],
+		['Edit profile', '/me/profile'],
+		['WCA ID', '/me/wca'],
+		['Privacy', '/me/privacy'],
+		['Theme', '/me/theme'],
+		['Login', '/me/login'],
+		['Your data', '/me/data']
+	];
+
+	it('leads a member to their pages, in a section of their own', () => {
 		open(ANA);
-		expect(rows()).toEqual([
-			['Rankings', '/leaderboards/official'],
-			['3D cube', '/cube'],
-			['My profile', '/u/ana'],
-			['Friends', '/friends'],
-			['Settings', '/me/settings']
-		]);
+		expect(lists()).toEqual([general, account]);
+		const section = screen.getByRole('region', { name: 'Account' });
+		expect(within(section).getByRole('heading', { level: 2, name: 'Account' })).toBeTruthy();
+		expect(section.contains(screen.getAllByRole('list')[1])).toBe(true);
 		expect(document.querySelector('.badge')).toBeNull();
+	});
+
+	it('leads only an admin to the app usage', () => {
+		open({ ...ANA, profile: { ...ANA.profile, role: 'admin' } });
+		expect(lists()).toEqual([general, [...account, ['App usage', '/admin']]]);
+		expect(detail('App usage')).toBe('How many people use SlowCubers');
+		cleanup();
+		open({ ...ANA, profile: { ...ANA.profile, role: 'mod' } });
+		expect(lists()).toEqual([general, account]);
+	});
+
+	it('offers a member the app while it can be installed', () => {
+		const install = () => screen.queryByRole('button', { name: 'Install' });
+		open(ANA);
+		expect(install()).toBeNull();
+		cleanup();
+		vi.spyOn(pwa, 'install', 'get').mockReturnValue('prompt');
+		open(ANA);
+		expect(screen.getByRole('region', { name: 'Account' }).contains(install())).toBe(true);
+		install()!.click();
+		expect(pwa.dialog).toBe(true);
+		pwa.dialog = false;
+		cleanup();
+		open({});
+		expect(install()).toBeNull();
+	});
+
+	it('says on Login that the Facebook link was removed', () => {
+		open({ ...ANA, profile: { ...ANA.profile, notice: 'fb_removed' } });
+		expect(detail('Login')).toBe('Your Facebook link was removed');
+	});
+
+	it('describes every card of both lists with a line of its own', () => {
+		open(ANA);
+		const ids = screen
+			.getAllByRole('listitem')
+			.map((card) => within(card).getByRole('link').getAttribute('aria-describedby')!);
+		expect(new Set(ids).size).toBe(general.length + account.length);
+		for (const id of ids) expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
 	});
 
 	it('counts friend requests on Friends, and says what the number is', () => {
@@ -69,26 +130,16 @@ describe('/more', () => {
 
 	it('leads a login without a profile to the page that makes one', () => {
 		open({ user: ANA.user });
-		expect(rows()).toEqual([
-			['Rankings', '/leaderboards/official'],
-			['3D cube', '/cube'],
-			['Finish your profile', '/welcome']
-		]);
+		expect(lists()).toEqual([[...general, ['Finish your profile', '/welcome']]]);
 	});
 
 	it('offers to log in only when that is possible', () => {
 		open({});
-		expect(rows()).toEqual([
-			['Rankings', '/leaderboards/official'],
-			['3D cube', '/cube'],
-			['Log in', '/login']
-		]);
+		expect(lists()).toEqual([[...general, ['Log in', '/login']]]);
+		expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
 		cleanup();
 		open({}, []);
-		expect(rows()).toEqual([
-			['Rankings', '/leaderboards/official'],
-			['3D cube', '/cube']
-		]);
+		expect(lists()).toEqual([general]);
 	});
 
 	describe('on a touch screen', () => {
@@ -106,11 +157,7 @@ describe('/more', () => {
 			for (const who of [{}, { user: ANA.user }, ANA]) {
 				open(who, []);
 				// At once, so nothing jumps.
-				expect(rows().slice(0, 3)).toEqual([
-					['Rankings', '/leaderboards/official'],
-					['3D cube', '/cube'],
-					['Two-hand timer', '/two-hand']
-				]);
+				expect(lists()[0].slice(0, 3)).toEqual([...general, ['Two-hand timer', '/two-hand']]);
 				expect(detail('Two-hand timer')).toBe('Use the phone like a Stackmat');
 				const card = screen.getByRole('link', { name: 'Two-hand timer' }).closest('li')!;
 				expect(card.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
@@ -142,7 +189,12 @@ describe('/more', () => {
 		expect(detail('Rankings')).toBe('World and Philippines, all events');
 		expect(detail('3D cube')).toBe('Turn it, scramble it, watch it solve');
 		expect(detail('Friends')).toBe('Compare your times');
-		expect(detail('Settings')).toBe('Account, privacy and data');
+		expect(detail('Edit profile')).toBe('Name, country and place');
+		expect(detail('WCA ID')).toBe('Your official results');
+		expect(detail('Privacy')).toBe('What others can see');
+		expect(detail('Theme')).toBe('Colours of the app');
+		expect(detail('Login')).toBe('Login methods and log out');
+		expect(detail('Your data')).toBe('Download or delete');
 		cleanup();
 		open({ user: ANA.user });
 		expect(detail('Finish your profile')).toBe('Keep your solves on all devices');
@@ -159,11 +211,16 @@ describe('/more', () => {
 		expect(link.closest('li')?.textContent).toMatch(/1 friend request$/);
 	});
 
-	it('has a drawing on every card, hidden from screen readers', () => {
-		open(ANA);
+	it('has its own drawing on every card, hidden from screen readers', () => {
+		open({ ...ANA, profile: { ...ANA.profile, role: 'admin' } });
+		const drawings = new Set<string>();
 		for (const card of screen.getAllByRole('listitem')) {
-			expect(card.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
+			const found = card.querySelectorAll('svg[aria-hidden="true"]');
+			expect(found).toHaveLength(1);
+			expect(found[0].childElementCount).toBeGreaterThan(0);
+			drawings.add(found[0].innerHTML);
 		}
+		expect(drawings.size).toBe(general.length + account.length + 1);
 		const profile = screen.getByRole('link', { name: 'My profile' }).closest('li')!;
 		expect(profile.querySelector('svg text')?.textContent).toBe('AC');
 	});

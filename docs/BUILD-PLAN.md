@@ -62,7 +62,7 @@ Ang 20 ka routes sa ubos ang tibuok site; ang usa ka page “done” ra kung mop
 | `/login` | Google ug Facebook buttons ra | Walay password field; ang balik nga user mosulod sa wala pay 3 ka clicks; ang error mopakita og rason ug retry |
 | `/welcome` | Onboarding: handle, display name, age bracket, country/lugar, privacy | Dili makasulod sa ubang pages hangtod mahuman; ang ubos sa 13 dili makapadayon ug walay data nga ma-save |
 | `/u/[handle]` | Public profile: PBs, WCA badge, ranks, listings | Ang minors display name ra; ang school makita ra kung opt-in; 404 sa banned o deleted |
-| `/me/settings` | Profile, privacy toggles, linked accounts, theme | Ma-link ug ma-unlink ang Google/Facebook; dili ma-unlink ang katapusan nga login |
+| `/me/profile`, `/me/privacy`, `/me/theme`, `/me/login` | Profile; privacy toggles; theme; linked accounts ug log out. Ang `/more` adunay card sa matag usa | Ma-link ug ma-unlink ang Google/Facebook; dili ma-unlink ang katapusan nga login |
 | `/me/wca` | WCA claim ug unlink | Tan-awa ang WCA claim section; ang tanang conflict cases adunay klarong mensahe |
 | `/me/data` | Download data (JSON) ug delete account | Ang export naa sulod sa 1 minuto; ang delete mangayo og fresh login ug mo-type sa handle |
 | `/leaderboards` | Practice boards: event, single/average, scope, period | Filters naa sa URL (ma-share); 50 kada page; ang pending rows adunay label |
@@ -155,13 +155,13 @@ Walay password ug walay kaugalingong account system; ang member mo-login sa Goog
 - Adto sa `/welcome`: handle, display name, age bracket (13–17 o 18+), lugar, ug pag-uyon sa privacy notice. Kung “ubos sa 13” ang pili, tangtangon dayon ang account ug ipakita ang timer nga walay account.
 
 **Linking ug conflicts**
-- **Explicit linking ra:** naka-on ang `disableImplicitLinking`, busa ang Facebook login nga parehas og email sa usa ka Google account dili mo-link sa iyang kaugalingon. Ipakita: “Naa nay account nga naggamit niini nga email. Mo-login sa Google, dayon i-link ang Facebook sa Settings.” Rason: lisod mapamatud-an ang email sa Facebook, ug ang auto-link mahimong account takeover ([Better Auth accounts](https://better-auth.com/docs/concepts/users-accounts)).
-- **Link sa Settings:** “Link Facebook” o “Link Google” sa `/me/settings` (`linkSocial`). Kung ang Google o Facebook account naka-link na sa laing SlowCubers user, mapakyas kini uban ang mensahe ug walay mausab.
+- **Explicit linking ra:** naka-on ang `disableImplicitLinking`, busa ang Facebook login nga parehas og email sa usa ka Google account dili mo-link sa iyang kaugalingon. Ipakita: “Naa nay account nga naggamit niini nga email. Mo-login sa Google, dayon i-link ang Facebook sa Login ubos sa More.” Rason: lisod mapamatud-an ang email sa Facebook, ug ang auto-link mahimong account takeover ([Better Auth accounts](https://better-auth.com/docs/concepts/users-accounts)).
+- **Link sa Login:** “Link Facebook” o “Link Google” sa `/me/login` (`linkSocial`). Kung ang Google o Facebook account naka-link na sa laing SlowCubers user, mapakyas kini uban ang mensahe ug walay mausab.
 - **Facebook nga walay email** (phone-only nga account): `allowDifferentEmails` on; butangan og placeholder nga email nga dili mapadad-an, ug walay feature nga nanginahanglan og email.
 - **Unlink:** pwede kung naa pay laing login method; ang katapusan dili ma-unlink (`allowUnlinkingAll` off).
 
 **Sessions ug security**
-- Cookie session (httpOnly, Secure, SameSite=Lax), 30 ka adlaw, mo-renew kung gigamit. “Log out sa tanang devices” sa Settings.
+- Cookie session (httpOnly, Secure, SameSite=Lax), 30 ka adlaw, mo-renew kung gigamit. “Log out sa tanang devices” sa `/me/login`.
 - Fresh login (sulod sa 10 minutos) kinahanglan sa: delete account, WCA unlink, role change, ug pag-unlink og provider.
 - Rate limit sa auth routes: 10 ka sulay kada minuto kada IP.
 
